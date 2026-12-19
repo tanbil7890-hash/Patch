@@ -430,14 +430,15 @@ pub fn drive(
         let level = look(pos, pos + tangent);
         view.plane =
             level.with_rotation(level.rotation * Quat::from_rotation_z(0.38 * (t * 1.13).sin()));
-        let eye = pos - 6.2 * tangent
+        // Keep the full wingspan clear of the dialogue area throughout the crane pass.
+        let eye = pos - 8.4 * tangent
             + Vec3::Y * 2.12
             + Vec3::new(
                 (t * 0.57).sin() * 3.6,
                 3.1 * (1. - t / 4.).max(0.),
                 1.6 * (t * 0.7).cos(),
             );
-        view.camera = look(eye, pos + Vec3::Y * 0.62 + tangent * 3.8);
+        view.camera = look(eye, pos - Vec3::Y * 0.35 + tangent * 3.8);
     } else {
         view.plane_visible = false;
         view.camera = match *moment {
@@ -459,8 +460,8 @@ pub fn drive(
                 view.plane = Transform::from_translation(pos)
                     .with_rotation(Quat::from_rotation_z(0.2 * (t * 1.1).sin()));
                 look(
-                    Vec3::new(1.1 * (t * 0.58).sin(), 8.5, 21.6),
-                    Vec3::new(0., 7.65, 2.),
+                    Vec3::new(1.1 * (t * 0.58).sin(), 10., 25.),
+                    Vec3::new(0., 4.2, 2.),
                 )
             }
             DemoMoment::SourPatchBeat => {

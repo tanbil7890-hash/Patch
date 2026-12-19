@@ -80,3 +80,13 @@ cargo build --release -p game
 bash tools/valley/package_macos.sh target/dist
 open "target/dist/Caramel Valley.app"
 ```
+
+## Record the backup movie
+
+Use Bash and FFmpeg on macOS or Linux after exporting the score. Pick a new filename on a local disk. The example renders its own frames and adds the exported stereo mix. It leaves the microphone and desktop alone.
+
+~~~sh
+bash tools/valley/record_tour.sh "target/soundtrack/Valley Tour.wav" "target/Valley Tour.mp4"
+~~~
+
+The recording fits the complete dialogue into 123 seconds by showing full lines in the two longest scenes. The interactive demo gives the story more time. The recorder checks that all 3,690 frames arrived before publishing the movie.

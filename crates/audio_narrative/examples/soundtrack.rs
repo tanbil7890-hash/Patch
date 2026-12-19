@@ -1,8 +1,11 @@
 //! Offline stereo export. From the workspace root run
 //! cargo run --release -p audio_narrative --example soundtrack -- <new-or-empty-dir>
 use audio_narrative::{
-    music::CROSSFADE_SECS,
-    synth::{air_score::Layer, render_sfx_samples, render_track_samples, wav_bytes, SAMPLE_RATE},
+    music::{AudioMix, CROSSFADE_SECS},
+    synth::{
+        air_score::Layer, flight_sounds, render_sfx_samples, render_track_samples, wav_bytes,
+        SAMPLE_RATE,
+    },
     Sfx, TrackId,
 };
 use shared_core::DemoMoment;
@@ -105,11 +108,37 @@ fn gain(layer: Layer, t: f32) -> f32 {
     }
 }
 
-fn pursuit(flight: &[f32]) -> io::Result<Vec<f32>> {
+// Follow courier_audio::dynamics over a single continuous Flight cue, including
+// the cottage cut. Release the parts under the crossfade into Battle.
+fn tour_target(layer: Layer, t: f32) -> f32 {
+    let collapse = t - DemoMoment::FlightReveal.duration_secs();
+    if collapse < 0. {
+        match layer {
+            Layer::Rush => (t / 6.).min(0.9),
+            Layer::Bank => (1.13 * t).sin().abs(),
+            Layer::Pursuit => (t / 18.).powi(3).min(1.),
+        }
+    } else if collapse < DemoMoment::GingerbreadCollapse.duration_secs() {
+        match layer {
+            Layer::Rush => 0.05,
+            Layer::Bank => 0.12,
+            Layer::Pursuit => (1. - collapse / 9.).max(0.),
+        }
+    } else {
+        0.
+    }
+}
+
+fn flight_mixes(flight: &[f32]) -> io::Result<(Vec<f32>, Vec<f32>)> {
     let mut mix = flight.to_vec();
+    let mut tour = flight.to_vec();
+    // Same attack and release as FlightLoop::update, evaluated per sample.
+    let attack = -(-10.0 / SAMPLE_RATE as f32).exp_m1();
+    let release = -(-7.5 / SAMPLE_RATE as f32).exp_m1();
     for layer in Layer::ALL {
         let stem = layer.render();
         levels("Flight layer", &stem, frames(38.4))?;
+        let mut level = 0.;
         for (i, (frame, src)) in mix
             .chunks_exact_mut(2)
             .zip(stem.chunks_exact(2))
@@ -118,13 +147,22 @@ fn pursuit(flight: &[f32]) -> io::Result<Vec<f32>> {
             let volume = gain(layer, i as f32 / SAMPLE_RATE as f32);
             frame[0] += src[0] * volume;
             frame[1] += src[1] * volume;
+
+            let target = tour_target(layer, i as f32 / SAMPLE_RATE as f32);
+            level += (target - level) * if target > level { attack } else { release };
+            tour[2 * i] += src[0] * level;
+            tour[2 * i + 1] += src[1] * level;
         }
     }
-    Ok(mix)
+    Ok((mix, tour))
 }
 
 fn accent(mix: &mut [f32], start: usize, sfx: Sfx, volume: f32) {
-    for (out, x) in mix.iter_mut().skip(2 * start).zip(render_sfx_samples(sfx)) {
+    overlay(mix, start, &render_sfx_samples(sfx), volume);
+}
+
+fn overlay(mix: &mut [f32], start: usize, clip: &[f32], volume: f32) {
+    for (out, &x) in mix.iter_mut().skip(2 * start).zip(clip) {
         *out += x * volume;
     }
 }
@@ -162,6 +200,21 @@ fn tour(tracks: &HashMap<TrackId, Vec<f32>>) -> io::Result<Vec<f32>> {
                 0.65,
             ),
             RhythmEncounter => {
+                // One volley on each whole Battle beat, including beat zero.
+                // The export uses unity music gain, so preserve the live bus ratio.
+                let bolt = flight_sounds::mint_bolt();
+                let bus = AudioMix::default();
+                let volume = 0.33 * bus.sfx / bus.music;
+                let beat_secs = 60. / music.bpm();
+                let beats = (f64::from(moment.duration_secs()) / beat_secs).ceil() as usize;
+                for beat in 0..beats {
+                    overlay(
+                        &mut mix,
+                        cursor + frames(beat as f64 * beat_secs),
+                        &bolt,
+                        volume,
+                    );
+                }
                 // Bolts meet their targets 58% of a beat after launch.
                 for (beat, sound) in [
                     (8., Sfx::HitGood),
@@ -239,11 +292,9 @@ fn main() -> io::Result<()> {
         export(&dir, &format!("{id:?}"), &pcm, frames(id.length_secs()))?;
         tracks.insert(id, pcm);
     }
-    export_mix(
-        &dir,
-        "Peppermint Pursuit",
-        pursuit(&tracks[&TrackId::Flight])?,
-        38.4,
-    )?;
+    let (pursuit, demo_flight) = flight_mixes(&tracks[&TrackId::Flight])?;
+    export_mix(&dir, "Peppermint Pursuit", pursuit, 38.4)?;
+    // The six original loops and the separate Pursuit arrangement are on disk.
+    tracks.insert(TrackId::Flight, demo_flight);
     export_mix(&dir, "Valley Tour", tour(&tracks)?, 123.)
 }
