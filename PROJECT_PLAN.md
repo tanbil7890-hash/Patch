@@ -50,6 +50,7 @@ We have worked extensively to obtain **official, project-specific permission** t
   * **Diabetes Lose Condition:** Manage blood sugar levels; spiking into critical diabetes loses the game.
   * **Hardware Immersion:** Laptop fans spin dynamically in sync with in-game flight speed.
 * **Audio & Narrative:** Heavenly, breathtaking original music and voice/SFX (via **ElevenLabs** through Claude in Chrome) paired with a deeply emotional, unhurried storyline featuring **Ralsei** and **Sour Patch Kids** laborers.
+  * **ElevenLabs owner: Shloak.** Shloak is the one using ElevenLabs, logged in on Shloak's own account in Chrome on the Linux laptop (Framework 13, Fedora); Shloak's Claude drives it through Claude in Chrome. Nobody else generates ElevenLabs audio. Ask Shloak for any new music, voice or SFX; finished files land in `assets/audio/` (Git LFS).
 
 ---
 
