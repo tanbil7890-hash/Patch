@@ -99,7 +99,12 @@ pub fn parse(src: &str) -> Deck {
     let mut after_demo = false;
     let mut current: Option<Slide> = None;
 
-    fn finish(slide: Option<Slide>, after_demo: bool, intro: &mut Vec<Slide>, outro: &mut Vec<Slide>) {
+    fn finish(
+        slide: Option<Slide>,
+        after_demo: bool,
+        intro: &mut Vec<Slide>,
+        outro: &mut Vec<Slide>,
+    ) {
         if let Some(slide) = slide {
             // A window slide is worth keeping even without words.
             if !slide.is_empty() || slide.layout == Layout::Window {
@@ -126,8 +131,12 @@ pub fn parse(src: &str) -> Deck {
             }
             continue;
         }
-        let Some(slide) = current.as_mut() else { continue };
-        let Some((key, value)) = line.split_once(':') else { continue };
+        let Some(slide) = current.as_mut() else {
+            continue;
+        };
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
         let value = substitute(value.trim());
         match key.trim().to_ascii_lowercase().as_str() {
             "title" => slide.title = value,
@@ -153,7 +162,10 @@ pub fn parse(src: &str) -> Deck {
     }
     let intro_len = intro.len();
     intro.extend(outro);
-    Deck { slides: intro, intro_len }
+    Deck {
+        slides: intro,
+        intro_len,
+    }
 }
 
 #[cfg(test)]
@@ -172,13 +184,20 @@ mod tests {
         // here and verify exact punctuation with a fixed example below.
         let count = &deck.slides[3];
         assert_eq!(count.layout, Layout::Number);
-        assert!(count.title.replace(',', "").parse::<u64>().is_ok_and(|n| n > 0));
+        assert!(count
+            .title
+            .replace(',', "")
+            .parse::<u64>()
+            .is_ok_and(|n| n > 0));
         assert!(count.title.chars().all(|c| c.is_ascii_digit() || c == ','));
         assert_eq!(deck.slides[4].lines.len(), 2);
         let last = deck.slides.last().unwrap();
         assert_eq!(last.layout, Layout::Closing);
         assert_eq!(last.lines[0], format!("{PROJECT_NAME}, 100% Rust."));
-        assert!(deck.slides.iter().all(|s| !s.title.contains("{PROJECT_NAME}")));
+        assert!(deck
+            .slides
+            .iter()
+            .all(|s| !s.title.contains("{PROJECT_NAME}")));
         assert_eq!(deck.slides[0].speaker, "Shloak");
     }
 
@@ -191,7 +210,9 @@ mod tests {
 
     #[test]
     fn section_split_at_demo_marker() {
-        let d = parse("=== statement\ntitle: A\n=== demo\n=== statement\ntitle: B\n=== closing\ntitle: C\n");
+        let d = parse(
+            "=== statement\ntitle: A\n=== demo\n=== statement\ntitle: B\n=== closing\ntitle: C\n",
+        );
         assert_eq!(d.intro_len, 1);
         assert_eq!(d.slides[1].title, "B");
         assert_eq!(d.slides[2].layout, Layout::Closing);
@@ -199,15 +220,30 @@ mod tests {
 
     #[test]
     fn substitution() {
-        assert_eq!(substitute("{PROJECT_NAME} rocks"), format!("{PROJECT_NAME} rocks"));
-        let d = parse("=== title\ntitle: {PROJECT_NAME}\nsub: it's {PROJECT_NAME}: a sub with a colon\n");
+        assert_eq!(
+            substitute("{PROJECT_NAME} rocks"),
+            format!("{PROJECT_NAME} rocks")
+        );
+        let d = parse(
+            "=== title\ntitle: {PROJECT_NAME}\nsub: it's {PROJECT_NAME}: a sub with a colon\n",
+        );
         assert_eq!(d.slides[0].title, PROJECT_NAME);
-        assert_eq!(d.slides[0].sub, format!("it's {PROJECT_NAME}: a sub with a colon"));
+        assert_eq!(
+            d.slides[0].sub,
+            format!("it's {PROJECT_NAME}: a sub with a colon")
+        );
     }
 
     #[test]
     fn bad_input_never_panics_and_falls_back() {
-        for src in ["", "garbage\n\n:::\n", "=== demo", "=== demo\n=== demo\n", "title: orphan", "===\n:\n"] {
+        for src in [
+            "",
+            "garbage\n\n:::\n",
+            "=== demo",
+            "=== demo\n=== demo\n",
+            "title: orphan",
+            "===\n:\n",
+        ] {
             let d = parse(src);
             assert!(d.intro_len >= 1, "{src:?}");
             assert!(d.len() > d.intro_len, "{src:?}");
@@ -219,7 +255,8 @@ mod tests {
 
     #[test]
     fn unknown_layout_and_keys() {
-        let d = parse("=== wobble\ntitle: X\ncolour: red\nno colon here\n=== statement\n=== demo\n");
+        let d =
+            parse("=== wobble\ntitle: X\ncolour: red\nno colon here\n=== statement\n=== demo\n");
         // Empty statement is dropped; unknown layout becomes a statement.
         assert_eq!(d.intro_len, 1);
         assert_eq!(d.slides[0].layout, Layout::Statement);

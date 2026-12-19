@@ -224,10 +224,19 @@ impl StoryBook {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let mut err = |msg: String| errors.push(StoryError { line: line_no, message: msg });
+            let mut err = |msg: String| {
+                errors.push(StoryError {
+                    line: line_no,
+                    message: msg,
+                })
+            };
 
             if let Some(rest) = line.strip_prefix("==") {
-                finish_block(&mut book, std::mem::replace(&mut block, Block::None), &mut err);
+                finish_block(
+                    &mut book,
+                    std::mem::replace(&mut block, Block::None),
+                    &mut err,
+                );
                 match parse_id(rest) {
                     Ok(id) => {
                         block = Block::Scene(Scene {
@@ -241,7 +250,11 @@ impl StoryBook {
                 continue;
             }
             if let Some(rest) = line.strip_prefix("~~") {
-                finish_block(&mut book, std::mem::replace(&mut block, Block::None), &mut err);
+                finish_block(
+                    &mut book,
+                    std::mem::replace(&mut block, Block::None),
+                    &mut err,
+                );
                 match parse_id(rest) {
                     Ok(id) => {
                         block = Block::Bark(BarkPool {
@@ -363,7 +376,10 @@ impl StoryBook {
                         for c in cs {
                             check_text(&at, &c.text, &mut problems);
                             if !self.scenes.contains_key(&c.target) {
-                                problems.push(format!("{at}: choice target `{}` does not exist", c.target));
+                                problems.push(format!(
+                                    "{at}: choice target `{}` does not exist",
+                                    c.target
+                                ));
                             }
                         }
                     }
@@ -394,12 +410,18 @@ fn check_text(at: &str, text: &str, problems: &mut Vec<String>) {
     let shown = expand_placeholders(text);
     let n = shown.chars().count();
     if n > MAX_LINE_CHARS {
-        problems.push(format!("{at}: line is {n} chars (max {MAX_LINE_CHARS}): `{}`", short(&shown)));
+        problems.push(format!(
+            "{at}: line is {n} chars (max {MAX_LINE_CHARS}): `{}`",
+            short(&shown)
+        ));
     }
     let lower = shown.to_lowercase();
     for phrase in BANNED_PHRASES {
         if lower.contains(phrase) {
-            problems.push(format!("{at}: banned phrase `{phrase}` in `{}`", short(&shown)));
+            problems.push(format!(
+                "{at}: banned phrase `{phrase}` in `{}`",
+                short(&shown)
+            ));
         }
     }
 }
@@ -481,7 +503,9 @@ fn parse_scene_statement(scene: &mut Scene, line: &str) -> Result<(), String> {
         if text.is_empty() {
             return Err("empty narration".into());
         }
-        scene.statements.push(Statement::Line(Line::narration(text)));
+        scene
+            .statements
+            .push(Statement::Line(Line::narration(text)));
         return Ok(());
     }
     if line.starts_with('(') {
@@ -504,7 +528,10 @@ fn parse_scene_statement(scene: &mut Scene, line: &str) -> Result<(), String> {
 
 fn parse_spoken(line: &str) -> Result<Line, String> {
     let Some((head, text)) = line.split_once(':') else {
-        return Err(format!("can't read `{}` (expected `Speaker: text`)", short(line)));
+        return Err(format!(
+            "can't read `{}` (expected `Speaker: text`)",
+            short(line)
+        ));
     };
     let head = head.trim();
     let text = text.trim();
@@ -526,7 +553,10 @@ fn parse_spoken(line: &str) -> Result<Line, String> {
         return Err("spoken line has no speaker".into());
     }
     if speaker.chars().count() > 32 || !speaker.chars().any(char::is_alphabetic) {
-        return Err(format!("`{}` doesn't look like a speaker name", short(speaker)));
+        return Err(format!(
+            "`{}` doesn't look like a speaker name",
+            short(speaker)
+        ));
     }
     if text.is_empty() {
         return Err(format!("`{speaker}` has an empty line"));
@@ -543,14 +573,18 @@ fn parse_id(s: &str) -> Result<String, String> {
         .chars()
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
     {
-        return Err(format!("`{id}` (ids use lowercase letters, digits and `_`)"));
+        return Err(format!(
+            "`{id}` (ids use lowercase letters, digits and `_`)"
+        ));
     }
     Ok(id.to_string())
 }
 
 fn parse_secs(s: &str) -> Result<f32, String> {
     let s = s.trim();
-    let v: f32 = s.parse().map_err(|_| format!("`{s}` is not a number of seconds"))?;
+    let v: f32 = s
+        .parse()
+        .map_err(|_| format!("`{s}` is not a number of seconds"))?;
     if !v.is_finite() || !(0.0..=60.0).contains(&v) {
         return Err(format!("{v} s is out of range (0-60)"));
     }
@@ -616,13 +650,31 @@ pub(crate) const DEMO_STORY: &str = include_str!("../../../assets/story/demo.sto
 /// Every compiled-in story file, in merge order (name, source).
 pub const STORY_FILES: &[(&str, &str)] = &[
     ("demo.story", DEMO_STORY),
-    ("world1.story", include_str!("../../../assets/story/world1.story")),
-    ("world1_ch2.story", include_str!("../../../assets/story/world1_ch2.story")),
-    ("world1_ch3.story", include_str!("../../../assets/story/world1_ch3.story")),
-    ("world1_ch4.story", include_str!("../../../assets/story/world1_ch4.story")),
-    ("world1_ch5.story", include_str!("../../../assets/story/world1_ch5.story")),
+    (
+        "world1.story",
+        include_str!("../../../assets/story/world1.story"),
+    ),
+    (
+        "world1_ch2.story",
+        include_str!("../../../assets/story/world1_ch2.story"),
+    ),
+    (
+        "world1_ch3.story",
+        include_str!("../../../assets/story/world1_ch3.story"),
+    ),
+    (
+        "world1_ch4.story",
+        include_str!("../../../assets/story/world1_ch4.story"),
+    ),
+    (
+        "world1_ch5.story",
+        include_str!("../../../assets/story/world1_ch5.story"),
+    ),
     // Chapter gate hints (crates/audio_narrative/src/chapters.rs).
-    ("hints.story", include_str!("../../../assets/story/hints.story")),
+    (
+        "hints.story",
+        include_str!("../../../assets/story/hints.story"),
+    ),
 ];
 
 /// The demo, all five chapters and the gate hints. Parse errors are logged and
@@ -655,7 +707,11 @@ mod tests {
         }
         let book = builtin_story();
         let problems = book.validate();
-        assert!(problems.is_empty(), "story problems:\n{}", problems.join("\n"));
+        assert!(
+            problems.is_empty(),
+            "story problems:\n{}",
+            problems.join("\n")
+        );
     }
 
     #[test]
@@ -690,7 +746,11 @@ mod tests {
                     _ => vec![],
                 };
                 for t in targets {
-                    assert!(demo.scene(t).is_some(), "demo scene `{}` jumps to `{t}` outside demo.story", scene.id);
+                    assert!(
+                        demo.scene(t).is_some(),
+                        "demo scene `{}` jumps to `{t}` outside demo.story",
+                        scene.id
+                    );
                 }
             }
         }
@@ -752,8 +812,14 @@ Ralsei: That one was close...
             s.statements[0],
             Statement::Line(Line::spoken("Ralsei", Some("soft"), "Hello there: friend."))
         );
-        assert_eq!(s.statements[1], Statement::Line(Line::spoken("Old Tart", None, "Mm.")));
-        assert_eq!(s.statements[2], Statement::Line(Line::narration("The wind picks up.")));
+        assert_eq!(
+            s.statements[1],
+            Statement::Line(Line::spoken("Old Tart", None, "Mm."))
+        );
+        assert_eq!(
+            s.statements[2],
+            Statement::Line(Line::narration("The wind picks up."))
+        );
         match s.statements[3] {
             Statement::Pause(p) => assert!((p - 1.2).abs() < 1e-6),
             ref o => panic!("{o:?}"),
@@ -761,11 +827,20 @@ Ralsei: That one was close...
         assert_eq!(
             s.statements[4],
             Statement::Choices(vec![
-                Choice { text: "Stay".into(), target: "stay_here".into() },
-                Choice { text: "Go".into(), target: "go_away".into() },
+                Choice {
+                    text: "Stay".into(),
+                    target: "stay_here".into()
+                },
+                Choice {
+                    text: "Go".into(),
+                    target: "go_away".into()
+                },
             ])
         );
-        assert_eq!(scene(&b, "stay_here").statements, vec![Statement::Goto("go_away".into())]);
+        assert_eq!(
+            scene(&b, "stay_here").statements,
+            vec![Statement::Goto("go_away".into())]
+        );
         let g = scene(&b, "go_away");
         assert_eq!(g.music_cue(), Some(None));
         assert!(!g.card);
@@ -773,19 +848,29 @@ Ralsei: That one was close...
         let pool = b.bark_pool("bark_x").unwrap();
         assert_eq!(pool.lines.len(), 2);
         assert_eq!(pool.lines[0].mood.as_deref(), Some("worried"));
-        assert!(b.validate().iter().all(|p| p.starts_with("missing required")));
+        assert!(b
+            .validate()
+            .iter()
+            .all(|p| p.starts_with("missing required")));
     }
 
     #[test]
     fn tolerant_whitespace_and_crlf() {
-        let src = "== a  \r\n   @auto 2\r\n\tRalsei:   hi  \r\n  >  Yes, ok ->  b \r\n== b\r\n* end\r\n";
+        let src =
+            "== a  \r\n   @auto 2\r\n\tRalsei:   hi  \r\n  >  Yes, ok ->  b \r\n== b\r\n* end\r\n";
         let b = StoryBook::parse(src).unwrap();
         let a = scene(&b, "a");
         assert!((a.auto.unwrap() - 2.0).abs() < 1e-6);
-        assert_eq!(a.statements[0], Statement::Line(Line::spoken("Ralsei", None, "hi")));
+        assert_eq!(
+            a.statements[0],
+            Statement::Line(Line::spoken("Ralsei", None, "hi"))
+        );
         assert_eq!(
             a.statements[1],
-            Statement::Choices(vec![Choice { text: "Yes, ok".into(), target: "b".into() }])
+            Statement::Choices(vec![Choice {
+                text: "Yes, ok".into(),
+                target: "b".into()
+            }])
         );
     }
 
@@ -794,7 +879,10 @@ Ralsei: That one was close...
         let b = StoryBook::parse("== a\n> left -> right -> b\n== b\n* x\n").unwrap();
         assert_eq!(
             scene(&b, "a").statements[0],
-            Statement::Choices(vec![Choice { text: "left -> right".into(), target: "b".into() }])
+            Statement::Choices(vec![Choice {
+                text: "left -> right".into(),
+                target: "b".into()
+            }])
         );
     }
 
@@ -826,7 +914,11 @@ Ralsei: That one was close...
             ("== a\n@end\nRalsei: late\n", 3, "@end"),
             ("== a\n* x\n== a\n* y\n", 4, "twice"),
             ("~~ p\n> a -> b\n", 2, "bark pool"),
-            ("== a\n> 1 -> a\n> 2 -> a\n> 3 -> a\n> 4 -> a\n> 5 -> a\n", 6, "at most"),
+            (
+                "== a\n> 1 -> a\n> 2 -> a\n> 3 -> a\n> 4 -> a\n> 5 -> a\n",
+                6,
+                "at most",
+            ),
         ];
         for (src, line, needle) in cases {
             let e = StoryBook::parse(src).expect_err(src);
@@ -838,7 +930,8 @@ Ralsei: That one was close...
 
     #[test]
     fn end_is_harmless_anywhere() {
-        let b = StoryBook::parse("@end\n== a\n* x\n@end\n@end\n~~ p\nKid: hi\n@end\n== b\n* y\n").unwrap();
+        let b = StoryBook::parse("@end\n== a\n* x\n@end\n@end\n~~ p\nKid: hi\n@end\n== b\n* y\n")
+            .unwrap();
         assert!(b.scene("a").is_some() && b.scene("b").is_some());
         assert_eq!(b.bark_pool("p").unwrap().lines.len(), 1);
     }
@@ -858,7 +951,10 @@ Ralsei: That one was close...
         a.merge(b);
         assert_eq!(a.scenes.len(), 2);
         assert_eq!(a.barks.len(), 1);
-        assert_eq!(scene(&a, "x").statements[0], Statement::Line(Line::narration("replaced")));
+        assert_eq!(
+            scene(&a, "x").statements[0],
+            Statement::Line(Line::narration("replaced"))
+        );
     }
 
     #[test]
@@ -913,12 +1009,20 @@ Ralsei: That one was close...
         assert_eq!(voice_for_speaker("Shopkeeper"), VoiceId::Generic);
         assert_eq!(display_speaker("Ralsei"), COMPANION_NAME);
         assert_eq!(Line::narration("x").voice(), None);
-        assert_eq!(Line::spoken("Pip", None, "x").voice(), Some(VoiceId::SourKid));
+        assert_eq!(
+            Line::spoken("Pip", None, "x").voice(),
+            Some(VoiceId::SourKid)
+        );
     }
 
     #[test]
     fn placeholders_and_typography() {
-        let s = expand_placeholders("{PROJECT_NAME}\u{2014}{COMPANION_NAME}\u{2019}s \u{201c}slice\u{201d}\u{2026}");
-        assert_eq!(s, format!("{PROJECT_NAME}--{COMPANION_NAME}'s \"slice\"..."));
+        let s = expand_placeholders(
+            "{PROJECT_NAME}\u{2014}{COMPANION_NAME}\u{2019}s \u{201c}slice\u{201d}\u{2026}",
+        );
+        assert_eq!(
+            s,
+            format!("{PROJECT_NAME}--{COMPANION_NAME}'s \"slice\"...")
+        );
     }
 }

@@ -1,9 +1,8 @@
 //! Bespoke hand-crafted HUD & UI for `gameplay_economy`.
 //!
 //! Styled as a warm editorial financial broadsheet + vintage glucometer +
-//! crisp 4-lane arcade rhythm highway (avoiding generic neon/glassmorphism
-//! AI styling). Anchored to the top and right edges so Shloak's bottom
-//! dialogue box always stays completely unobstructed.
+//! crisp 4-lane arcade rhythm highway. Anchored to the top and right edges
+//! so the dialogue box at the bottom always stays unobstructed.
 
 use std::collections::VecDeque;
 
@@ -35,10 +34,10 @@ const MINT: Color = Color::srgb(0.675, 0.804, 0.75);
 const CHERRY: Color = Color::srgb(0.916, 0.618, 0.686);
 const SPARK_BARS: usize = 10;
 const COLOR_LANE_ACCENT: [Color; 4] = [
-    Color::srgb(0.80, 0.39, 0.46), // D: Cherry Red
+    Color::srgb(0.80, 0.39, 0.46),   // D: Cherry Red
     Color::srgb(0.90, 0.717, 0.432), // F: Lemon Yellow
-    Color::srgb(0.48, 0.72, 0.53), // J: Sour Green
-    Color::srgb(0.48, 0.61, 0.81), // K: Blue Raspberry
+    Color::srgb(0.48, 0.72, 0.53),   // J: Sour Green
+    Color::srgb(0.48, 0.61, 0.81),   // K: Blue Raspberry
 ];
 
 const MAX_RENDERED_NOTES: usize = 24;
@@ -164,6 +163,7 @@ impl Plugin for GameplayUiPlugin {
 
 // Observe the final mode after Update, even when Escape and the HUD systems
 // ran in the opposite order. Hide the entire subtree before UI layout.
+#[allow(clippy::type_complexity)]
 fn sync_hosted_panels(
     mode: Res<GameMode>,
     moment: Res<DemoMoment>,
@@ -907,7 +907,10 @@ fn update_market_ui(
             };
             let next = format!(
                 "1-6 Select    B Buy 1    X Buy 5    V Sell 1\nQ  {} Mk.{}     {}\n{}",
-                combat.equipped_weapon.name(), combat.weapon_tier, upgrade, market.status_note
+                combat.equipped_weapon.name(),
+                combat.weapon_tier,
+                upgrade,
+                market.status_note
             );
             if s.0 != next {
                 s.0 = next;

@@ -24,7 +24,10 @@ pub struct GameplayDemoPlugin;
 
 impl Plugin for GameplayDemoPlugin {
     fn build(&self, app: &mut App) {
-        if !app.world().contains_resource::<Messages<ExitDemoRequested>>() {
+        if !app
+            .world()
+            .contains_resource::<Messages<ExitDemoRequested>>()
+        {
             app.add_message::<ExitDemoRequested>();
         }
         app.init_resource::<GameplayDemoTracker>().add_systems(
@@ -38,6 +41,7 @@ impl Plugin for GameplayDemoPlugin {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sync_demo_moment_system(
     moment: Res<DemoMoment>,
     clock: Res<DemoClock>,
@@ -116,8 +120,8 @@ fn sync_demo_moment_system(
         }
     }
 
-    // Halfway through Moment #5, deliver the critical blood-sugar peak so judges clearly see
-    // the consequence of the player's destruction and combat unfolding on the glucometer.
+    // Halfway through the market crash, deliver the critical blood-sugar peak so
+    // the glucometer clearly shows the cost of the destruction and combat.
     if *moment == DemoMoment::MarketCrash
         && !tracker.crash_aftershock_sent
         && clock.in_moment >= 4.5

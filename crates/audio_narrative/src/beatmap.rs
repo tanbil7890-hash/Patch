@@ -39,7 +39,10 @@ impl fmt::Display for BeatmapError {
 impl std::error::Error for BeatmapError {}
 
 fn err(line: usize, message: impl Into<String>) -> BeatmapError {
-    BeatmapError { line, message: message.into() }
+    BeatmapError {
+        line,
+        message: message.into(),
+    }
 }
 
 /// Parse the text chart format described in the module docs.
@@ -62,20 +65,27 @@ pub fn parse_beatmap(src: &str) -> Result<Beatmap, BeatmapError> {
                 continue;
             }
             let Some((key, val)) = line.split_once(':') else {
-                return Err(err(ln, format!("expected `key: value` or `notes:`, got `{line}`")));
+                return Err(err(
+                    ln,
+                    format!("expected `key: value` or `notes:`, got `{line}`"),
+                ));
             };
             let (key, val) = (key.trim(), val.trim());
             match key {
                 "name" => name = val.to_string(),
                 "bpm" => {
-                    let v: f64 = val.parse().map_err(|_| err(ln, format!("bad bpm `{val}`")))?;
+                    let v: f64 = val
+                        .parse()
+                        .map_err(|_| err(ln, format!("bad bpm `{val}`")))?;
                     if !v.is_finite() || v <= 0.0 {
                         return Err(err(ln, format!("bpm must be > 0, got {val}")));
                     }
                     bpm = Some(v);
                 }
                 "offset" => {
-                    let v: f64 = val.parse().map_err(|_| err(ln, format!("bad offset `{val}`")))?;
+                    let v: f64 = val
+                        .parse()
+                        .map_err(|_| err(ln, format!("bad offset `{val}`")))?;
                     if !v.is_finite() {
                         return Err(err(ln, "offset must be finite"));
                     }
@@ -106,7 +116,12 @@ pub fn parse_beatmap(src: &str) -> Result<Beatmap, BeatmapError> {
     }
     notes.sort_by(|a, b| a.beat.total_cmp(&b.beat).then(a.lane.cmp(&b.lane)));
     notes.dedup_by(|a, b| a.beat == b.beat && a.lane == b.lane);
-    Ok(Beatmap { name, bpm, offset_secs: offset, notes })
+    Ok(Beatmap {
+        name,
+        bpm,
+        offset_secs: offset,
+        notes,
+    })
 }
 
 /// Serialize a chart to the text format (inverse of [`parse_beatmap`]),
@@ -115,7 +130,10 @@ pub fn beatmap_to_text(map: &Beatmap) -> String {
     let mut s = String::new();
     s.push_str("# Rhythm chart. Format: see crates/audio_narrative/src/beatmap.rs.\n");
     s.push_str("# Lines are `beat lane` (lane 0..=3). Edit freely; tests keep it valid.\n");
-    s.push_str(&format!("name: {}\nbpm: {}\noffset: {}\nnotes:\n", map.name, map.bpm, map.offset_secs));
+    s.push_str(&format!(
+        "name: {}\nbpm: {}\noffset: {}\nnotes:\n",
+        map.name, map.bpm, map.offset_secs
+    ));
     let mut last_bar = None;
     for n in &map.notes {
         let bar = (n.beat / 4.0).floor() as u64 + 1;
@@ -133,13 +151,20 @@ type Bar<'a> = &'a [(f64, u8)];
 
 fn put(notes: &mut Vec<BeatNote>, bar0: u32, bar: Bar) {
     for &(b, lane) in bar {
-        notes.push(BeatNote { beat: bar0 as f64 * 4.0 + b, lane });
+        notes.push(BeatNote {
+            beat: bar0 as f64 * 4.0 + b,
+            lane,
+        });
     }
 }
 
 /// Eight eighth notes from a lane list.
 fn eighths(lanes: [u8; 8]) -> Vec<(f64, u8)> {
-    lanes.iter().enumerate().map(|(i, &l)| (i as f64 * 0.5, l)).collect()
+    lanes
+        .iter()
+        .enumerate()
+        .map(|(i, &l)| (i as f64 * 0.5, l))
+        .collect()
 }
 
 /// Eighths whose final eighth splits into two sixteenths (a pickup into the next bar).
@@ -163,20 +188,52 @@ pub fn battle_chart_code() -> Beatmap {
     put(&mut n, 6, &[(0.0, 0), (1.0, 2), (2.0, 1), (3.0, 3)]);
     put(&mut n, 7, &[(0.0, 3), (1.0, 1), (2.0, 2), (3.0, 0)]);
     // Bars 8-11: eighths join in.
-    put(&mut n, 8, &[(0.0, 0), (1.0, 1), (1.5, 2), (2.0, 3), (3.0, 2), (3.5, 1)]);
-    put(&mut n, 9, &[(0.0, 0), (0.5, 1), (1.0, 2), (2.0, 3), (2.5, 2), (3.0, 1)]);
+    put(
+        &mut n,
+        8,
+        &[(0.0, 0), (1.0, 1), (1.5, 2), (2.0, 3), (3.0, 2), (3.5, 1)],
+    );
+    put(
+        &mut n,
+        9,
+        &[(0.0, 0), (0.5, 1), (1.0, 2), (2.0, 3), (2.5, 2), (3.0, 1)],
+    );
     put(&mut n, 10, &eighths([0, 1, 2, 3, 3, 2, 1, 0]));
-    put(&mut n, 11, &[(0.0, 1), (1.0, 2), (2.0, 0), (2.5, 1), (3.0, 3), (3.5, 2)]);
+    put(
+        &mut n,
+        11,
+        &[(0.0, 1), (1.0, 2), (2.0, 0), (2.5, 1), (3.0, 3), (3.5, 2)],
+    );
     // Bars 12-15: syncopation, notes pushed onto the off-beats.
     put(&mut n, 12, &[(0.0, 0), (1.5, 1), (2.5, 2), (3.0, 3)]);
-    put(&mut n, 13, &[(0.5, 2), (1.0, 1), (2.0, 0), (2.5, 3), (3.5, 1)]);
-    put(&mut n, 14, &[(0.0, 0), (0.5, 1), (1.5, 2), (2.0, 3), (3.0, 2), (3.5, 1)]);
-    put(&mut n, 15, &[(0.0, 0), (1.0, 1), (1.5, 2), (2.5, 3), (3.0, 0)]);
+    put(
+        &mut n,
+        13,
+        &[(0.5, 2), (1.0, 1), (2.0, 0), (2.5, 3), (3.5, 1)],
+    );
+    put(
+        &mut n,
+        14,
+        &[(0.0, 0), (0.5, 1), (1.5, 2), (2.0, 3), (3.0, 2), (3.5, 1)],
+    );
+    put(
+        &mut n,
+        15,
+        &[(0.0, 0), (1.0, 1), (1.5, 2), (2.5, 3), (3.0, 0)],
+    );
     // Bars 16-19: call (lanes 0/1) and response (lanes 2/3), second pair busier.
     put(&mut n, 16, &[(0.0, 0), (1.0, 1), (1.5, 0), (2.0, 1)]);
     put(&mut n, 17, &[(0.0, 3), (1.0, 2), (1.5, 3), (2.0, 2)]);
-    put(&mut n, 18, &[(0.0, 0), (0.5, 1), (1.0, 0), (1.5, 1), (2.0, 0), (3.0, 1)]);
-    put(&mut n, 19, &[(0.0, 3), (0.5, 2), (1.0, 3), (1.5, 2), (2.0, 3), (3.0, 2)]);
+    put(
+        &mut n,
+        18,
+        &[(0.0, 0), (0.5, 1), (1.0, 0), (1.5, 1), (2.0, 0), (3.0, 1)],
+    );
+    put(
+        &mut n,
+        19,
+        &[(0.0, 3), (0.5, 2), (1.0, 3), (1.5, 2), (2.0, 3), (3.0, 2)],
+    );
     // Bars 20-21: the break. Silence; breathe.
     // Bars 22-23: gentle return.
     put(&mut n, 22, &[(0.0, 0), (2.0, 3)]);
@@ -191,12 +248,29 @@ pub fn battle_chart_code() -> Beatmap {
     put(&mut n, 29, &eighths_pickup([3, 2, 1, 0, 1, 2, 3, 2], 1));
     put(&mut n, 30, &eighths_pickup([0, 2, 1, 3, 1, 2, 0, 1], 3));
     // Bar 31: closing run and a final hit.
-    put(&mut n, 31, &[(0.0, 0), (0.5, 1), (1.0, 2), (1.5, 3), (2.0, 2), (2.5, 1), (3.0, 0)]);
+    put(
+        &mut n,
+        31,
+        &[
+            (0.0, 0),
+            (0.5, 1),
+            (1.0, 2),
+            (1.5, 3),
+            (2.0, 2),
+            (2.5, 1),
+            (3.0, 0),
+        ],
+    );
 
     // The code builder pushes in bar order, so notes are already sorted;
     // sort anyway to keep the invariant explicit.
     n.sort_by(|a, b| a.beat.total_cmp(&b.beat).then(a.lane.cmp(&b.lane)));
-    Beatmap { name: "battle_w1".into(), bpm: 128.0, offset_secs: 0.0, notes: n }
+    Beatmap {
+        name: "battle_w1".into(),
+        bpm: 128.0,
+        offset_secs: 0.0,
+        notes: n,
+    }
 }
 
 const BATTLE_CHART_SRC: &str = include_str!("../../../assets/beatmaps/battle_w1.chart");
@@ -303,7 +377,10 @@ mod tests {
         assert_eq!(parse_beatmap("bpm: 120\n1 0\n").unwrap_err().line, 2);
         assert_eq!(parse_beatmap("bpm: 120\n").unwrap_err().line, 0);
         assert_eq!(parse_beatmap("").unwrap_err().line, 0);
-        assert!(parse_beatmap("").unwrap_err().to_string().contains("beatmap"));
+        assert!(parse_beatmap("")
+            .unwrap_err()
+            .to_string()
+            .contains("beatmap"));
     }
 
     #[test]
@@ -316,14 +393,21 @@ mod tests {
     #[test]
     fn checked_in_file_matches_code() {
         let parsed = parse_beatmap(BATTLE_CHART_SRC).expect("battle_w1.chart parses");
-        assert_eq!(parsed, battle_chart_code(), "regenerate with: cargo test -p audio_narrative write_chart_file -- --ignored");
+        assert_eq!(
+            parsed,
+            battle_chart_code(),
+            "regenerate with: cargo test -p audio_narrative write_chart_file -- --ignored"
+        );
     }
 
     /// Regenerates assets/beatmaps/battle_w1.chart from the code version.
     #[test]
     #[ignore]
     fn write_chart_file() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/beatmaps/battle_w1.chart");
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/beatmaps/battle_w1.chart"
+        );
         std::fs::write(path, beatmap_to_text(&battle_chart_code())).unwrap();
     }
 
@@ -331,18 +415,29 @@ mod tests {
     fn battle_chart_properties() {
         let m = battle_chart();
         assert_eq!(m.bpm, TrackId::Battle.bpm());
-        assert!((120..=200).contains(&m.notes.len()), "{} notes", m.notes.len());
+        assert!(
+            (120..=200).contains(&m.notes.len()),
+            "{} notes",
+            m.notes.len()
+        );
         let first = m.notes.first().unwrap().beat;
         assert!(first >= 8.0, "starts after 2-bar count-in, got {first}");
         let last = m.notes.last().unwrap().beat;
         assert!(last < TrackId::Battle.bars() as f64 * 4.0);
         for w in m.notes.windows(2) {
             assert!(w[0].beat <= w[1].beat, "sorted");
-            assert!(w[1].beat - w[0].beat >= 0.25 - 1e-9, "min 16th spacing at {:?}", w);
+            assert!(
+                w[1].beat - w[0].beat >= 0.25 - 1e-9,
+                "min 16th spacing at {:?}",
+                w
+            );
         }
         assert!(m.notes.iter().all(|n| n.lane <= 3));
         for lane in 0..4 {
-            assert!(m.notes.iter().filter(|n| n.lane == lane).count() >= 20, "lane {lane} used enough");
+            assert!(
+                m.notes.iter().filter(|n| n.lane == lane).count() >= 20,
+                "lane {lane} used enough"
+            );
         }
         // the break (bars 20-21 zero-indexed = beats 80..88) is empty
         assert!(!m.notes.iter().any(|n| n.beat >= 80.0 && n.beat < 88.0));
@@ -382,7 +477,12 @@ mod tests {
         assert!(app.world().resource::<ActiveBeatmap>().0.is_none());
         app.world_mut().resource_mut::<NowPlaying>().track = Some(TrackId::Battle);
         app.update();
-        let name = app.world().resource::<ActiveBeatmap>().0.as_ref().map(|m| m.name.clone());
+        let name = app
+            .world()
+            .resource::<ActiveBeatmap>()
+            .0
+            .as_ref()
+            .map(|m| m.name.clone());
         assert_eq!(name.as_deref(), Some("battle_w1"));
         app.world_mut().resource_mut::<NowPlaying>().track = Some(TrackId::Lullaby);
         app.update();

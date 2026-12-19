@@ -135,18 +135,38 @@ impl DiabetesState {
     }
 }
 
+/// One frame of input to [`step_blood_sugar`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SugarTick<'a> {
+    /// Frame time, seconds.
+    pub dt: f32,
+    /// Player flight speed (m/s); flying burns sugar.
+    pub flight_speed: f32,
+    /// Dialogue on screen pauses spikes (outside the demo) and recovery.
+    pub dialogue_active: bool,
+    /// Demo mode caps the level below game over.
+    pub demo_mode: bool,
+    /// Sugar spikes this frame: (amount, cause).
+    pub spikes: &'a [(f32, &'a str)],
+    /// Sugar reliefs this frame.
+    pub reliefs: &'a [f32],
+}
+
 /// Pure step function for blood-sugar dynamics so unit tests can verify every
 /// threshold, hysteresis band, flight cardio burn, and lose condition without a window.
 pub fn step_blood_sugar(
     level: &mut f32,
     state: &mut DiabetesState,
-    dt: f32,
-    flight_speed: f32,
-    dialogue_active: bool,
-    demo_mode: bool,
-    spikes: &[(f32, &str)],
-    reliefs: &[f32],
+    tick: &SugarTick,
 ) -> Vec<NarrativeCue> {
+    let SugarTick {
+        dt,
+        flight_speed,
+        dialogue_active,
+        demo_mode,
+        spikes,
+        reliefs,
+    } = *tick;
     let mut cues = Vec::new();
     state.pulse_timer = (state.pulse_timer + dt.max(0.0)) % 60.0;
 
@@ -266,6 +286,7 @@ fn gingerbread_sugar_dust_system(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn update_blood_sugar_system(
     host: Option<Res<crate::DemoOnlyEconomy>>,
     time: Res<Time>,
@@ -288,15 +309,17 @@ fn update_blood_sugar_system(
     let emitted = step_blood_sugar(
         &mut sugar.0,
         &mut state,
-        time.delta_secs(),
-        match crate::activity(host.as_deref(), *mode) {
-            None | Some(crate::CampaignActivity::Flight) => flight.0,
-            _ => 0.,
+        &SugarTick {
+            dt: time.delta_secs(),
+            flight_speed: match crate::activity(host.as_deref(), *mode) {
+                None | Some(crate::CampaignActivity::Flight) => flight.0,
+                _ => 0.,
+            },
+            dialogue_active: dialogue.0,
+            demo_mode: *mode == GameMode::Demo,
+            spikes: &spike_refs,
+            reliefs: &reliefs,
         },
-        dialogue.0,
-        *mode == GameMode::Demo,
-        &spike_refs,
-        &reliefs,
     );
 
     for cue in emitted {
@@ -343,30 +366,35 @@ mod tests {
         let cues = step_blood_sugar(
             &mut level,
             &mut state,
-            0.016,
-            0.0,
-            false,
-            false,
-            &[(0.52, "Surplus taffy binge")],
-            &[],
+            &SugarTick {
+                dt: 0.016,
+                spikes: &[(0.52, "Surplus taffy binge")],
+                ..Default::default()
+            },
         );
         assert_eq!(cues, vec![NarrativeCue::SugarWarning]);
         assert_eq!(state.band, GlycemicBand::Warning);
 
         // Staying in warning band does NOT re-emit warning.
-        let cues = step_blood_sugar(&mut level, &mut state, 0.016, 0.0, false, false, &[], &[]);
+        let cues = step_blood_sugar(
+            &mut level,
+            &mut state,
+            &SugarTick {
+                dt: 0.016,
+                ..Default::default()
+            },
+        );
         assert!(cues.is_empty());
 
         // Cross into critical band.
         let cues = step_blood_sugar(
             &mut level,
             &mut state,
-            0.016,
-            0.0,
-            false,
-            false,
-            &[(0.28, "Nuclear candy fallout")],
-            &[],
+            &SugarTick {
+                dt: 0.016,
+                spikes: &[(0.28, "Nuclear candy fallout")],
+                ..Default::default()
+            },
         );
         assert_eq!(cues, vec![NarrativeCue::SugarCritical]);
         assert_eq!(state.band, GlycemicBand::Critical);
@@ -375,12 +403,11 @@ mod tests {
         let _ = step_blood_sugar(
             &mut level,
             &mut state,
-            0.016,
-            0.0,
-            false,
-            false,
-            &[],
-            &[0.50],
+            &SugarTick {
+                dt: 0.016,
+                reliefs: &[0.50],
+                ..Default::default()
+            },
         );
         assert!(!state.warning_sent);
         assert!(!state.critical_sent);
@@ -388,12 +415,11 @@ mod tests {
         let cues = step_blood_sugar(
             &mut level,
             &mut state,
-            0.016,
-            0.0,
-            false,
-            false,
-            &[(0.30, "Second sugar spike")],
-            &[],
+            &SugarTick {
+                dt: 0.016,
+                spikes: &[(0.30, "Second sugar spike")],
+                ..Default::default()
+            },
         );
         assert_eq!(cues, vec![NarrativeCue::SugarWarning]);
     }
@@ -405,12 +431,12 @@ mod tests {
         let demo_cues = step_blood_sugar(
             &mut demo_level,
             &mut demo_state,
-            0.016,
-            0.0,
-            false,
-            true,
-            &[(0.60, "Demo crash spike")],
-            &[],
+            &SugarTick {
+                dt: 0.016,
+                demo_mode: true,
+                spikes: &[(0.60, "Demo crash spike")],
+                ..Default::default()
+            },
         );
         assert!((demo_level - DEMO_CRITICAL_CAP).abs() < 1e-4);
         assert_eq!(demo_state.band, GlycemicBand::Critical);
@@ -421,12 +447,11 @@ mod tests {
         let full_cues = step_blood_sugar(
             &mut full_level,
             &mut full_state,
-            0.016,
-            0.0,
-            false,
-            false,
-            &[(0.40, "Unchecked frosting overload")],
-            &[],
+            &SugarTick {
+                dt: 0.016,
+                spikes: &[(0.40, "Unchecked frosting overload")],
+                ..Default::default()
+            },
         );
         assert!((full_level - 1.0).abs() < 1e-4);
         assert_eq!(full_state.band, GlycemicBand::GameOver);
@@ -445,22 +470,19 @@ mod tests {
             step_blood_sugar(
                 &mut idle_level,
                 &mut idle_state,
-                1.0 / 60.0,
-                0.0,
-                false,
-                false,
-                &[],
-                &[],
+                &SugarTick {
+                    dt: 1.0 / 60.0,
+                    ..Default::default()
+                },
             );
             step_blood_sugar(
                 &mut flying_level,
                 &mut flying_state,
-                1.0 / 60.0,
-                25.0,
-                false,
-                false,
-                &[],
-                &[],
+                &SugarTick {
+                    dt: 1.0 / 60.0,
+                    flight_speed: 25.0,
+                    ..Default::default()
+                },
             );
         }
         assert!(
@@ -476,12 +498,12 @@ mod tests {
         let cues = step_blood_sugar(
             &mut level,
             &mut state,
-            0.5,
-            0.0,
-            true,
-            false,
-            &[(0.70, "Cutscene hazard")],
-            &[],
+            &SugarTick {
+                dt: 0.5,
+                dialogue_active: true,
+                spikes: &[(0.70, "Cutscene hazard")],
+                ..Default::default()
+            },
         );
         assert!((level - 0.40).abs() < 1e-5);
         assert!(cues.is_empty());

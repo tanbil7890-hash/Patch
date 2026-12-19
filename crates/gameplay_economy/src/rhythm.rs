@@ -251,33 +251,96 @@ pub fn build_world1_beatmap(alien_index: usize) -> Beatmap {
         let base = (bar as f64) * 4.0;
         match (bar + alien_index) % 4 {
             0 => {
-                notes.push(BeatNote { beat: base + 0.0, lane: 0 });
-                notes.push(BeatNote { beat: base + 1.0, lane: 1 });
-                notes.push(BeatNote { beat: base + 2.0, lane: 2 });
-                notes.push(BeatNote { beat: base + 3.0, lane: 3 });
+                notes.push(BeatNote {
+                    beat: base + 0.0,
+                    lane: 0,
+                });
+                notes.push(BeatNote {
+                    beat: base + 1.0,
+                    lane: 1,
+                });
+                notes.push(BeatNote {
+                    beat: base + 2.0,
+                    lane: 2,
+                });
+                notes.push(BeatNote {
+                    beat: base + 3.0,
+                    lane: 3,
+                });
             }
             1 => {
-                notes.push(BeatNote { beat: base + 0.0, lane: 3 });
-                notes.push(BeatNote { beat: base + 1.0, lane: 2 });
-                notes.push(BeatNote { beat: base + 1.5, lane: 1 });
-                notes.push(BeatNote { beat: base + 2.0, lane: 0 });
-                notes.push(BeatNote { beat: base + 3.0, lane: 2 });
+                notes.push(BeatNote {
+                    beat: base + 0.0,
+                    lane: 3,
+                });
+                notes.push(BeatNote {
+                    beat: base + 1.0,
+                    lane: 2,
+                });
+                notes.push(BeatNote {
+                    beat: base + 1.5,
+                    lane: 1,
+                });
+                notes.push(BeatNote {
+                    beat: base + 2.0,
+                    lane: 0,
+                });
+                notes.push(BeatNote {
+                    beat: base + 3.0,
+                    lane: 2,
+                });
             }
             2 => {
-                notes.push(BeatNote { beat: base + 0.0, lane: 1 });
-                notes.push(BeatNote { beat: base + 0.5, lane: 2 });
-                notes.push(BeatNote { beat: base + 1.5, lane: 0 });
-                notes.push(BeatNote { beat: base + 2.0, lane: 3 });
-                notes.push(BeatNote { beat: base + 3.0, lane: 1 });
-                notes.push(BeatNote { beat: base + 3.5, lane: 2 });
+                notes.push(BeatNote {
+                    beat: base + 0.0,
+                    lane: 1,
+                });
+                notes.push(BeatNote {
+                    beat: base + 0.5,
+                    lane: 2,
+                });
+                notes.push(BeatNote {
+                    beat: base + 1.5,
+                    lane: 0,
+                });
+                notes.push(BeatNote {
+                    beat: base + 2.0,
+                    lane: 3,
+                });
+                notes.push(BeatNote {
+                    beat: base + 3.0,
+                    lane: 1,
+                });
+                notes.push(BeatNote {
+                    beat: base + 3.5,
+                    lane: 2,
+                });
             }
             _ => {
-                notes.push(BeatNote { beat: base + 0.0, lane: 0 });
-                notes.push(BeatNote { beat: base + 0.5, lane: 1 });
-                notes.push(BeatNote { beat: base + 1.0, lane: 2 });
-                notes.push(BeatNote { beat: base + 1.5, lane: 3 });
-                notes.push(BeatNote { beat: base + 2.5, lane: 2 });
-                notes.push(BeatNote { beat: base + 3.0, lane: 1 });
+                notes.push(BeatNote {
+                    beat: base + 0.0,
+                    lane: 0,
+                });
+                notes.push(BeatNote {
+                    beat: base + 0.5,
+                    lane: 1,
+                });
+                notes.push(BeatNote {
+                    beat: base + 1.0,
+                    lane: 2,
+                });
+                notes.push(BeatNote {
+                    beat: base + 1.5,
+                    lane: 3,
+                });
+                notes.push(BeatNote {
+                    beat: base + 2.5,
+                    lane: 2,
+                });
+                notes.push(BeatNote {
+                    beat: base + 3.0,
+                    lane: 1,
+                });
             }
         }
     }
@@ -583,7 +646,7 @@ impl ActiveEncounter {
                     self.slime_banner_timer = 1.1;
                     railgun_overcharge = true;
                     self.last_action_callout = "CARAMEL RAILGUN BEAM!!".to_string();
-                } else if self.combo % 8 == 0 {
+                } else if self.combo.is_multiple_of(8) {
                     // JAWBREAKER GRENADE on 8x streak + cardio sugar relief!
                     dmg += 16.0 * tier_scale;
                     jawbreaker_grenade = true;
@@ -784,6 +847,7 @@ impl Plugin for RhythmCombatPlugin {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn rhythm_hotkeys_system(
     host: Option<Res<crate::DemoOnlyEconomy>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
@@ -1157,7 +1221,10 @@ mod tests {
         assert!(won_cue);
         assert!(bounty_paid);
         assert!(saw_railgun, "expected Caramel Railgun overcharge beam");
-        assert!(saw_color_counter, "expected targeted candy-color counter hit");
+        assert!(
+            saw_color_counter,
+            "expected targeted candy-color counter hit"
+        );
         assert!(enc.max_combo >= 8);
         assert!((enc.accuracy_pct() - 100.0).abs() < 1e-4);
     }

@@ -1,4 +1,4 @@
-//! Shloak's crate: music, SFX, beat clock, beatmaps, dialogue and story.
+//! Music, SFX, beat clock, beatmaps, dialogue and story.
 //!
 //! Everything works with zero asset files: music and SFX are synthesized in
 //! code (`synth`), the story is compiled in from `assets/story/*.story`.

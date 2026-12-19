@@ -1,5 +1,5 @@
-//! The demo setlist (PROJECT_PLAN.md section 8) as one shared resource, plus a
-//! small director that walks through it on a timer.
+//! The demo setlist as one shared resource, plus a small director that walks
+//! through it on a timer.
 //!
 //! Every crate reacts to the current `DemoMoment` (e.g. with
 //! `resource_changed::<DemoMoment>` or by comparing to last frame). The
@@ -83,7 +83,9 @@ impl Plugin for DemoDirectorPlugin {
             .add_message::<ExitDemoRequested>()
             .add_systems(
                 Update,
-                (demo_keys, advance_demo).chain().run_if(resource_equals(GameMode::Demo)),
+                (demo_keys, advance_demo)
+                    .chain()
+                    .run_if(resource_equals(GameMode::Demo)),
             );
     }
 }
@@ -125,7 +127,10 @@ fn demo_keys(
 ) {
     let Some(keys) = keys else { return };
     // The live presenter owns navigation through slides and transitions.
-    if presenting.as_deref().is_some_and(|p| p.active || p.slides_on_screen) {
+    if presenting
+        .as_deref()
+        .is_some_and(|p| p.active || p.slides_on_screen)
+    {
         return;
     }
     if keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyN) {
@@ -173,7 +178,10 @@ mod tests {
     #[test]
     fn hold_blocks_advance() {
         let mut m = DemoMoment::RhythmEncounter;
-        let mut c = DemoClock { hold: true, ..default() };
+        let mut c = DemoClock {
+            hold: true,
+            ..default()
+        };
         for _ in 0..10_000 {
             assert!(!step_demo(&mut m, &mut c, 0.1));
         }

@@ -432,7 +432,7 @@ impl CandyMarket {
         self.push_headline("PHARMA DESK: Heavy sugar fallout pushes INSL bids up 10%.".to_string());
     }
 
-    /// Deterministic showcase crash for `DemoMoment::MarketCrash` (Moment #5).
+    /// Deterministic showcase crash for `DemoMoment::MarketCrash`.
     pub fn trigger_demo_crash(&mut self) -> NarrativeCue {
         // Give the player a visible GNGR position if empty so the crash feels personal.
         if self.holdings[CommodityId::Gngr.index()] == 0 && self.cash >= 300.0 {
@@ -475,7 +475,9 @@ impl Plugin for MarketPlugin {
                 (
                     market_tick_system,
                     market_world_reaction_system,
-                    market_keyboard_system.run_if(crate::market_enabled).run_if(crate::hotkeys_enabled),
+                    market_keyboard_system
+                        .run_if(crate::market_enabled)
+                        .run_if(crate::hotkeys_enabled),
                     process_market_orders_system.run_if(crate::market_enabled),
                     market_restart_system,
                 )
@@ -601,6 +603,7 @@ fn market_keyboard_system(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn process_market_orders_system(
     host: Option<Res<crate::DemoOnlyEconomy>>,
     mode: Res<GameMode>,

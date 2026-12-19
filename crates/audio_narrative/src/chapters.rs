@@ -45,7 +45,9 @@ use std::collections::{BinaryHeap, HashMap};
 use bevy::prelude::*;
 use shared_core::{FlightVelocity, GameMode, GingerbreadDestroyedEvent, NarrativeCue};
 
-use crate::dialogue::{ensure_common, DialogueRunner, NarrativeSet, SceneChainEnded, CHARS_PER_SEC};
+use crate::dialogue::{
+    ensure_common, DialogueRunner, NarrativeSet, SceneChainEnded, CHARS_PER_SEC,
+};
 use crate::story::{Statement, StoryBook, DEFAULT_AUTO_SECS};
 
 /// Any gate opens by itself after this much play once it starts counting.
@@ -204,7 +206,11 @@ impl GateTracker {
 
     /// Advance the clock. `speed` is `FlightVelocity` (m/s).
     pub fn tick(&mut self, dt: f32, speed: f32) {
-        let dt = if dt.is_finite() { dt.clamp(0.0, MAX_GATE_DT) } else { 0.0 };
+        let dt = if dt.is_finite() {
+            dt.clamp(0.0, MAX_GATE_DT)
+        } else {
+            0.0
+        };
         self.elapsed += dt;
         if speed.is_finite() && speed.abs() > FLY_MIN_SPEED {
             self.flown += dt;
@@ -253,13 +259,20 @@ impl GateTracker {
     /// What is left to do, in a few words ("fly 34 / 60 s").
     pub fn describe(&self) -> String {
         match self.gate {
-            Gate::FlyFor { secs } => format!("fly {:.0} / {:.0} s", self.flown.min(secs).floor(), secs),
-            Gate::PlayFor { secs } => format!("play {:.0} / {:.0} s", self.elapsed.min(secs).floor(), secs),
+            Gate::FlyFor { secs } => {
+                format!("fly {:.0} / {:.0} s", self.flown.min(secs).floor(), secs)
+            }
+            Gate::PlayFor { secs } => {
+                format!("play {:.0} / {:.0} s", self.elapsed.min(secs).floor(), secs)
+            }
             Gate::WinRhythm { count } => {
                 format!("win a rhythm fight ({} / {count})", self.wins.min(count))
             }
             Gate::Collapse { count } => {
-                format!("knock down gingerbread ({} / {count})", self.collapses.min(count))
+                format!(
+                    "knock down gingerbread ({} / {count})",
+                    self.collapses.min(count)
+                )
             }
             Gate::End => "World 1 complete".to_string(),
         }
@@ -315,7 +328,9 @@ impl Default for StoryProgress {
 
 impl StoryProgress {
     pub fn current(&self) -> &'static Chapter {
-        CHAPTERS.get(self.chapter).unwrap_or(&CHAPTERS[CHAPTERS.len() - 1])
+        CHAPTERS
+            .get(self.chapter)
+            .unwrap_or(&CHAPTERS[CHAPTERS.len() - 1])
     }
 
     /// "Chapter 2 · The Caramel Mill"
@@ -334,7 +349,11 @@ impl StoryProgress {
         if self.unlocked {
             return format!("{} \u{b7} next chapter is ready", self.indicator());
         }
-        format!("{} \u{b7} next: {}", self.indicator(), self.tracker.describe())
+        format!(
+            "{} \u{b7} next: {}",
+            self.indicator(),
+            self.tracker.describe()
+        )
     }
 
     fn is_hint(id: &str) -> bool {
@@ -429,17 +448,20 @@ impl StoryProgress {
             return;
         }
         if let (Some(root), Some(scene)) = (root, scene) {
-            if self.playing_root.as_deref() == Some(root) {
-                if self.resume_scene.as_deref() != Some(scene) {
-                    self.resume_scene = Some(scene.to_string());
-                }
+            if self.playing_root.as_deref() == Some(root)
+                && self.resume_scene.as_deref() != Some(scene)
+            {
+                self.resume_scene = Some(scene.to_string());
             }
         }
     }
 
     /// Move to the next entry if the gate is met. Returns its start scene.
     pub fn advance(&mut self) -> Option<&'static str> {
-        if !(self.scene_done && self.unlocked) || self.finished || self.chapter + 1 >= CHAPTERS.len() {
+        if !(self.scene_done && self.unlocked)
+            || self.finished
+            || self.chapter + 1 >= CHAPTERS.len()
+        {
             return None;
         }
         self.chapter += 1;
@@ -537,7 +559,11 @@ pub fn apply_stop_before(
         return;
     };
     let full = mode.as_deref().copied().unwrap_or_default() == GameMode::Full;
-    let want = if full { progress.stop_before() } else { Vec::new() };
+    let want = if full {
+        progress.stop_before()
+    } else {
+        Vec::new()
+    };
     let hold = (!want.is_empty()).then(|| progress.current().hint_scene.to_string());
     if runner.stop_before != want {
         runner.stop_before = want;
@@ -574,7 +600,11 @@ pub fn track_story_progress(
     }
     for e in ended.read() {
         if progress.on_chain_ended(&e.last, e.completed, e.held.as_deref()) {
-            info!("story: {} done; next chapter after: {:?}", progress.indicator(), progress.current().gate);
+            info!(
+                "story: {} done; next chapter after: {:?}",
+                progress.indicator(),
+                progress.current().gate
+            );
         }
     }
     let mut wins = 0u32;
@@ -592,7 +622,10 @@ pub fn track_story_progress(
     let was_unlocked = progress.unlocked;
     progress.track(time.delta_secs(), speed, wins, collapses);
     if progress.unlocked && !was_unlocked {
-        info!("story: next chapter unlocked (after {})", progress.indicator());
+        info!(
+            "story: next chapter unlocked (after {})",
+            progress.indicator()
+        );
     }
     if let Some(r) = runner.as_deref() {
         progress.note_runner(r.root_id(), r.scene_id());
@@ -614,8 +647,12 @@ impl Plugin for ChapterPlugin {
         app.configure_sets(
             Update,
             (
-                ChapterSet::Barrier.after(NarrativeSet::Director).before(NarrativeSet::Dialogue),
-                ChapterSet::Track.after(NarrativeSet::Dialogue).before(NarrativeSet::Ui),
+                ChapterSet::Barrier
+                    .after(NarrativeSet::Director)
+                    .before(NarrativeSet::Dialogue),
+                ChapterSet::Track
+                    .after(NarrativeSet::Dialogue)
+                    .before(NarrativeSet::Ui),
             ),
         )
         .add_systems(Update, apply_stop_before.in_set(ChapterSet::Barrier))
@@ -638,7 +675,9 @@ pub fn scene_read_secs(book: &StoryBook, id: &str) -> f32 {
         .statements
         .iter()
         .map(|st| match st {
-            Statement::Line(l) => l.display_text().chars().count() as f32 / CHARS_PER_SEC + DEFAULT_AUTO_SECS,
+            Statement::Line(l) => {
+                l.display_text().chars().count() as f32 / CHARS_PER_SEC + DEFAULT_AUTO_SECS
+            }
             Statement::Pause(s) => *s,
             Statement::Choices(_) => CHOICE_EST_SECS,
             Statement::Goto(_) => 0.0,
@@ -735,13 +774,17 @@ pub fn estimate_playtime(book: &StoryBook) -> PlaytimeEstimate {
     for ch in CHAPTERS {
         match shortest_read_path(book, ch.start_scene, ch.end_scenes) {
             Some(path) => {
-                est.reading_secs.push(path.iter().map(|id| scene_read_secs(book, id)).sum());
+                est.reading_secs
+                    .push(path.iter().map(|id| scene_read_secs(book, id)).sum());
                 est.path.extend(path);
             }
             None => {
                 est.reading_secs.push(0.0);
                 if est.broken.is_none() {
-                    est.broken = Some(format!("chapter {} part {}: `{}` can't reach {:?}", ch.number, ch.part, ch.start_scene, ch.end_scenes));
+                    est.broken = Some(format!(
+                        "chapter {} part {}: `{}` can't reach {:?}",
+                        ch.number, ch.part, ch.start_scene, ch.end_scenes
+                    ));
                 }
             }
         }
@@ -774,7 +817,11 @@ mod tests {
         for _ in 0..50 {
             t.tick(0.1, -12.0); // fast, any direction
         }
-        assert!((t.goal_progress() - 0.5).abs() < 1e-3, "{}", t.goal_progress());
+        assert!(
+            (t.goal_progress() - 0.5).abs() < 1e-3,
+            "{}",
+            t.goal_progress()
+        );
         for _ in 0..51 {
             t.tick(0.1, 8.0);
         }
@@ -874,7 +921,11 @@ mod tests {
         for (i, ch) in CHAPTERS.iter().enumerate().skip(1) {
             assert_eq!(p.chapter, i);
             let held = CHAPTERS.get(i + 1).map(|c| c.start_scene);
-            assert!(p.on_chain_ended(ch.end_scenes[0], true, held), "{}", ch.start_scene);
+            assert!(
+                p.on_chain_ended(ch.end_scenes[0], true, held),
+                "{}",
+                ch.start_scene
+            );
             if ch.gate == Gate::End {
                 assert!(p.finished);
                 assert_eq!(p.on_story_opened(), FINAL_HINT_SCENE);
@@ -919,7 +970,10 @@ mod tests {
         for _ in 0..(61 * 4) {
             p.track(0.25, 9.0, 0, 0);
         }
-        assert_eq!(p.poll_open(0.0, Some("hint_ch1")).as_deref(), Some("ch2_start"));
+        assert_eq!(
+            p.poll_open(0.0, Some("hint_ch1")).as_deref(),
+            Some("ch2_start")
+        );
         // ...but never over a story scene.
         assert!(p.on_chain_ended("laser_take", true, Some("ch3_start")));
         p.track(0.0, 0.0, 1, 0);
@@ -931,7 +985,10 @@ mod tests {
     // ---- story graph ----
 
     fn exits_all(book: &StoryBook, id: &str) -> Vec<String> {
-        exits(book, id).into_iter().filter(|t| book.scene(t).is_some()).collect()
+        exits(book, id)
+            .into_iter()
+            .filter(|t| book.scene(t).is_some())
+            .collect()
     }
 
     fn reachable(book: &StoryBook, from: &str) -> HashSet<String> {
@@ -950,18 +1007,36 @@ mod tests {
     fn chapter_table_scenes_exist() {
         let book = builtin_story();
         for (i, ch) in CHAPTERS.iter().enumerate() {
-            assert!(book.scene(ch.start_scene).is_some(), "missing start `{}`", ch.start_scene);
-            assert!(book.scene(ch.hint_scene).is_some(), "missing hint `{}`", ch.hint_scene);
+            assert!(
+                book.scene(ch.start_scene).is_some(),
+                "missing start `{}`",
+                ch.start_scene
+            );
+            assert!(
+                book.scene(ch.hint_scene).is_some(),
+                "missing hint `{}`",
+                ch.hint_scene
+            );
             let next = CHAPTERS.get(i + 1);
             for e in ch.end_scenes {
                 assert!(book.scene(e).is_some(), "missing end `{e}`");
                 // Each end scene hands straight on to the next part, where the
                 // gate holds it; the last one is the end of World 1.
-                let want: Vec<String> = next.map(|n| n.start_scene.to_string()).into_iter().collect();
+                let want: Vec<String> = next
+                    .map(|n| n.start_scene.to_string())
+                    .into_iter()
+                    .collect();
                 assert_eq!(exits(&book, e), want, "end scene `{e}`");
             }
         }
-        for id in ["hint_ch1", "hint_ch2", "hint_ch3", "hint_ch4", "hint_ch5", FINAL_HINT_SCENE] {
+        for id in [
+            "hint_ch1",
+            "hint_ch2",
+            "hint_ch3",
+            "hint_ch4",
+            "hint_ch5",
+            FINAL_HINT_SCENE,
+        ] {
             assert!(book.scene(id).is_some(), "{id}");
         }
     }
@@ -973,7 +1048,8 @@ mod tests {
         let mut seen = HashSet::new();
         let mut q = VecDeque::from([CHAPTERS[i].start_scene.to_string()]);
         while let Some(id) = q.pop_front() {
-            if book.scene(&id).is_none() || later.contains(&id.as_str()) || !seen.insert(id.clone()) {
+            if book.scene(&id).is_none() || later.contains(&id.as_str()) || !seen.insert(id.clone())
+            {
                 continue;
             }
             q.extend(exits_all(book, &id));
@@ -1001,8 +1077,14 @@ mod tests {
                 // the chapter's end scenes: anything else would skip the gate
                 // or strand the player with no gate to follow.
                 let leaves = ex.iter().any(|t| Some(t.as_str()) == next);
-                let skips = ex.iter().any(|t| CHAPTERS.iter().skip(i + 2).any(|c| c.start_scene == t));
-                assert!(!skips, "chapter {}.{}: `{id}` jumps past the next chapter", ch.number, ch.part);
+                let skips = ex
+                    .iter()
+                    .any(|t| CHAPTERS.iter().skip(i + 2).any(|c| c.start_scene == t));
+                assert!(
+                    !skips,
+                    "chapter {}.{}: `{id}` jumps past the next chapter",
+                    ch.number, ch.part
+                );
                 if leaves || ex.is_empty() {
                     assert!(
                         ch.end_scenes.contains(&id.as_str()),
@@ -1019,11 +1101,22 @@ mod tests {
     fn prologue_reaches_world1_end_through_every_chapter_start() {
         let book = builtin_story();
         let seen = reachable(&book, "prologue");
-        assert!(seen.contains("world1_end"), "world1_end unreachable; reached {seen:?}");
+        assert!(
+            seen.contains("world1_end"),
+            "world1_end unreachable; reached {seen:?}"
+        );
         for ch in CHAPTERS {
-            assert!(seen.contains(ch.start_scene), "{} unreachable", ch.start_scene);
+            assert!(
+                seen.contains(ch.start_scene),
+                "{} unreachable",
+                ch.start_scene
+            );
             // The hints are only ever started by the chapter system.
-            assert!(!seen.contains(ch.hint_scene), "{} is in the story graph", ch.hint_scene);
+            assert!(
+                !seen.contains(ch.hint_scene),
+                "{} is in the story graph",
+                ch.hint_scene
+            );
         }
     }
 
@@ -1048,7 +1141,10 @@ mod tests {
         }
         // (An empty f32 sum is -0.0; print it as 0.)
         let by_file: Vec<(&str, f32)> = by_file.into_iter().map(|(n, s)| (n, s.max(0.0))).collect();
-        println!("playtime estimate (shortest path, {} scenes):", est.path.len());
+        println!(
+            "playtime estimate (shortest path, {} scenes):",
+            est.path.len()
+        );
         for (i, ch) in CHAPTERS.iter().enumerate() {
             println!(
                 "  chapter {}.{} {:<18} read {:>6.0} s, then gate {:>4.0} s ({:?})",
@@ -1078,7 +1174,7 @@ mod tests {
     struct Page {
         open: bool,
         was_open: bool,
-        /// Leave the page the moment dialogue stops, like `flight.rs` does.
+        /// Leave the page the moment dialogue stops.
         auto_close: bool,
         seen_talk: bool,
     }
@@ -1092,7 +1188,12 @@ mod tests {
         p.open
     }
 
-    fn sync_page(mut page: ResMut<Page>, mut runner: ResMut<DialogueRunner>, mut active: ResMut<DialogueActive>, mut director: ResMut<Director>) {
+    fn sync_page(
+        mut page: ResMut<Page>,
+        mut runner: ResMut<DialogueRunner>,
+        mut active: ResMut<DialogueActive>,
+        mut director: ResMut<Director>,
+    ) {
         if page.open && page.auto_close {
             if runner.is_active() {
                 page.seen_talk = true;
@@ -1127,15 +1228,31 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .add_plugins(shared_core::SharedCorePlugin)
             .insert_resource(mode)
-            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)))
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(100),
+            ))
             .insert_resource(ButtonInput::<KeyCode>::default())
             .add_plugins(DemoDirectorPlugin)
-            .add_plugins((DialoguePlugin, DialogueUiPlugin, NarrativeDirectorPlugin, ChapterPlugin))
-            .insert_resource(Page { open: true, was_open: true, ..default() })
+            .add_plugins((
+                DialoguePlugin,
+                DialogueUiPlugin,
+                NarrativeDirectorPlugin,
+                ChapterPlugin,
+            ))
+            .insert_resource(Page {
+                open: true,
+                was_open: true,
+                ..default()
+            })
             .init_resource::<Log>()
             .configure_sets(Update, NarrativeSet::Director.run_if(page_open))
             .add_systems(Update, mash.before(NarrativeSet::Director))
-            .add_systems(Update, sync_page.after(NarrativeSet::Dialogue).before(NarrativeSet::Ui))
+            .add_systems(
+                Update,
+                sync_page
+                    .after(NarrativeSet::Dialogue)
+                    .before(NarrativeSet::Ui),
+            )
             .add_systems(Update, record.after(NarrativeSet::Ui));
         app
     }
@@ -1165,21 +1282,36 @@ mod tests {
             let p = progress(a);
             p.chapter > i || (p.chapter == i && p.scene_done)
         });
-        assert!(ok, "chapter entry {i} never finished; progress {:?}", progress(app));
+        assert!(
+            ok,
+            "chapter entry {i} never finished; progress {:?}",
+            progress(app)
+        );
     }
 
     #[test]
     fn full_game_plays_all_five_chapters_through_the_gates() {
         let mut app = app(GameMode::Full);
         app.update();
-        assert_eq!(app.world().resource::<Log>().started.first().map(String::as_str), Some("prologue"));
+        assert_eq!(
+            app.world()
+                .resource::<Log>()
+                .started
+                .first()
+                .map(String::as_str),
+            Some("prologue")
+        );
         assert!(progress(&app).active);
 
         // Chapter 1, read by mashing confirm through the real runner.
         read_chapter(&mut app, 0);
         assert!(!progress(&app).unlocked);
         // The page stays open: after a moment Ralsei gives the hint.
-        assert!(run_until(&mut app, 40, |a| a.world().resource::<DialogueRunner>().root_id() == Some("hint_ch1")));
+        assert!(run_until(&mut app, 40, |a| a
+            .world()
+            .resource::<DialogueRunner>()
+            .root_id()
+            == Some("hint_ch1")));
 
         // Close the page and fly for a minute.
         set_page(&mut app, false);
@@ -1193,15 +1325,27 @@ mod tests {
         }
         assert!(progress(&app).unlocked);
         app.world_mut().resource_mut::<FlightVelocity>().0 = 0.0;
-        assert_eq!(progress(&app).chapter, 0, "nothing starts while the page is closed");
+        assert_eq!(
+            progress(&app).chapter,
+            0,
+            "nothing starts while the page is closed"
+        );
         set_page(&mut app, true);
         assert_eq!(progress(&app).chapter, 1);
-        assert_eq!(app.world().resource::<Log>().started.last().map(String::as_str), Some("ch2_start"));
+        assert_eq!(
+            app.world()
+                .resource::<Log>()
+                .started
+                .last()
+                .map(String::as_str),
+            Some("ch2_start")
+        );
 
         // Chapter 2 -> win a rhythm fight (page closed, so no rhythm_won scene).
         read_chapter(&mut app, 1);
         set_page(&mut app, false);
-        app.world_mut().write_message(NarrativeCue::RhythmEncounterWon);
+        app.world_mut()
+            .write_message(NarrativeCue::RhythmEncounterWon);
         app.update();
         app.update();
         assert!(progress(&app).unlocked);
@@ -1212,12 +1356,17 @@ mod tests {
         // same frame; that must count once.
         read_chapter(&mut app, 2);
         set_page(&mut app, false);
-        app.world_mut().write_message(NarrativeCue::GingerbreadCollapsed);
-        app.world_mut().write_message(GingerbreadDestroyedEvent { position: Vec3::ZERO });
+        app.world_mut()
+            .write_message(NarrativeCue::GingerbreadCollapsed);
+        app.world_mut().write_message(GingerbreadDestroyedEvent {
+            position: Vec3::ZERO,
+        });
         app.update();
         assert_eq!(progress(&app).tracker.collapses, 1);
         assert!(!progress(&app).unlocked);
-        app.world_mut().write_message(GingerbreadDestroyedEvent { position: Vec3::ONE });
+        app.world_mut().write_message(GingerbreadDestroyedEvent {
+            position: Vec3::ONE,
+        });
         app.update();
         assert!(progress(&app).unlocked);
         set_page(&mut app, true);
@@ -1237,17 +1386,29 @@ mod tests {
         read_chapter(&mut app, 4);
         assert!(progress(&app).scene_done && !progress(&app).finished);
         set_page(&mut app, false);
-        app.world_mut().write_message(NarrativeCue::RhythmEncounterWon);
+        app.world_mut()
+            .write_message(NarrativeCue::RhythmEncounterWon);
         app.update();
         set_page(&mut app, true);
         assert_eq!(progress(&app).chapter, 5);
-        assert_eq!(app.world().resource::<Log>().started.last().map(String::as_str), Some("ch5_cable"));
+        assert_eq!(
+            app.world()
+                .resource::<Log>()
+                .started
+                .last()
+                .map(String::as_str),
+            Some("ch5_cable")
+        );
         read_chapter(&mut app, 5);
         assert!(progress(&app).finished);
 
         let log = &app.world().resource::<Log>().started;
         for ch in CHAPTERS {
-            assert!(log.iter().any(|s| s == ch.start_scene), "{} never started: {log:?}", ch.start_scene);
+            assert!(
+                log.iter().any(|s| s == ch.start_scene),
+                "{} never started: {log:?}",
+                ch.start_scene
+            );
         }
         // Nothing from the demo leaked in.
         assert!(!log.iter().any(|s| s.starts_with("demo_")), "{log:?}");
@@ -1305,7 +1466,11 @@ mod tests {
             app.update();
         }
         let p = progress(&app);
-        assert!(p.tracker.flown > 29.0 && p.tracker.flown < 31.0, "flown {}", p.tracker.flown);
+        assert!(
+            p.tracker.flown > 29.0 && p.tracker.flown < 31.0,
+            "flown {}",
+            p.tracker.flown
+        );
         assert!((p.gate_progress - 0.5).abs() < 0.03, "{}", p.gate_progress);
         assert_eq!(p.chapter, 0);
         // Opened before the gate is met: hint, chapter 1 still.
@@ -1336,13 +1501,20 @@ mod tests {
         }
         assert!(!app.world().resource::<Page>().open, "page never closed");
         assert!(progress(&app).scene_done, "{:?}", progress(&app));
-        assert_eq!(roots.last().map(String::as_str), Some("hint_ch1"), "{roots:?}");
+        assert_eq!(
+            roots.last().map(String::as_str),
+            Some("hint_ch1"),
+            "{roots:?}"
+        );
         assert_eq!(progress(&app).chapter, 0);
         // Reopen with the gate still locked: the hint again, then closed again.
         app.world_mut().resource_mut::<Page>().open = true;
         app.update();
         assert_eq!(log_last(&app).as_deref(), Some("hint_ch1"));
-        assert!(run_until(&mut app, 200, |a| !a.world().resource::<Page>().open));
+        assert!(run_until(&mut app, 200, |a| !a
+            .world()
+            .resource::<Page>()
+            .open));
         // Meet the gate while away; reopening starts chapter 2.
         app.world_mut().resource_mut::<FlightVelocity>().0 = 10.0;
         for _ in 0..610 {
@@ -1358,14 +1530,28 @@ mod tests {
     fn with_gates_off_the_story_runs_straight_through() {
         // What PATCH_STORY_TEST=1 does: no holds, one sitting, prologue to the end card.
         let mut app = app(GameMode::Full);
-        app.world_mut().resource_mut::<StoryProgress>().gates_enabled = false;
+        app.world_mut()
+            .resource_mut::<StoryProgress>()
+            .gates_enabled = false;
         app.update();
         let ok = run_until(&mut app, 20_000, |a| progress(a).finished);
         assert!(ok, "never finished: {:?}", progress(&app));
         let log = &app.world().resource::<Log>().started;
-        assert_eq!(log, &vec!["prologue".to_string()], "one StartScene, no hints, no restarts");
-        assert_eq!(progress(&app).chapter, CHAPTERS.len() - 1, "indicator followed the story");
-        assert!(app.world().resource::<DialogueRunner>().stop_before.is_empty());
+        assert_eq!(
+            log,
+            &vec!["prologue".to_string()],
+            "one StartScene, no hints, no restarts"
+        );
+        assert_eq!(
+            progress(&app).chapter,
+            CHAPTERS.len() - 1,
+            "indicator followed the story"
+        );
+        assert!(app
+            .world()
+            .resource::<DialogueRunner>()
+            .stop_before
+            .is_empty());
     }
 
     #[test]
@@ -1373,13 +1559,26 @@ mod tests {
         let mut app = app(GameMode::Full);
         app.update();
         app.update();
-        let first = app.world().resource::<DialogueRunner>().stop_before.first().cloned();
+        let first = app
+            .world()
+            .resource::<DialogueRunner>()
+            .stop_before
+            .first()
+            .cloned();
         assert_eq!(first.as_deref(), Some("ch2_start"));
         read_chapter(&mut app, 0);
         // The runner never entered chapter 2 on its own.
         assert_eq!(progress(&app).chapter, 0);
-        assert_ne!(app.world().resource::<DialogueRunner>().scene_id(), Some("ch2_start"));
-        assert!(!app.world().resource::<Log>().started.iter().any(|s| s == "ch2_start"));
+        assert_ne!(
+            app.world().resource::<DialogueRunner>().scene_id(),
+            Some("ch2_start")
+        );
+        assert!(!app
+            .world()
+            .resource::<Log>()
+            .started
+            .iter()
+            .any(|s| s == "ch2_start"));
     }
 
     #[test]
@@ -1390,14 +1589,28 @@ mod tests {
         while app.world().resource::<DemoClock>().loops < 1 && steps < 4000 {
             app.update();
             if steps == 50 {
-                app.world_mut().write_message(NarrativeCue::RhythmEncounterWon);
-                app.world_mut().write_message(GingerbreadDestroyedEvent { position: Vec3::ZERO });
+                app.world_mut()
+                    .write_message(NarrativeCue::RhythmEncounterWon);
+                app.world_mut().write_message(GingerbreadDestroyedEvent {
+                    position: Vec3::ZERO,
+                });
             }
             steps += 1;
         }
-        assert!(app.world().resource::<DemoClock>().loops >= 1, "demo didn't loop");
-        assert_eq!(*progress(&app), StoryProgress::default(), "demo touched StoryProgress");
-        assert!(app.world().resource::<DialogueRunner>().stop_before.is_empty());
+        assert!(
+            app.world().resource::<DemoClock>().loops >= 1,
+            "demo didn't loop"
+        );
+        assert_eq!(
+            *progress(&app),
+            StoryProgress::default(),
+            "demo touched StoryProgress"
+        );
+        assert!(app
+            .world()
+            .resource::<DialogueRunner>()
+            .stop_before
+            .is_empty());
         let log = &app.world().resource::<Log>().started;
         assert_eq!(log.first().map(String::as_str), Some("demo_title"));
         let demo = StoryBook::parse(crate::story::DEMO_STORY).unwrap();

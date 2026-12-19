@@ -169,13 +169,24 @@ impl Typewriter {
 pub enum DialogueEvent {
     Music(Option<TrackId>),
     /// A spoken line (scene or bark) started showing.
-    LineStarted { speaker: String, text: String },
-    Blip { voice: VoiceId, variant: u8 },
+    LineStarted {
+        speaker: String,
+        text: String,
+    },
+    Blip {
+        voice: VoiceId,
+        variant: u8,
+    },
     /// Player advanced / confirmed (UI click sound).
     Confirm,
     Finished(String),
     /// Always right after `Finished` (except for a missing start id).
-    Ended { root: String, last: String, completed: bool, held: Option<String> },
+    Ended {
+        root: String,
+        last: String,
+        completed: bool,
+        held: Option<String>,
+    },
 }
 
 /// One frame of player intent.
@@ -335,7 +346,12 @@ impl DialogueRunner {
     pub fn start(&mut self, book: &StoryBook, id: &str, out: &mut Vec<DialogueEvent>) {
         if let Some(old) = self.scene.take() {
             out.push(DialogueEvent::Finished(old.root.clone()));
-            out.push(DialogueEvent::Ended { root: old.root, last: old.id, completed: false, held: None });
+            out.push(DialogueEvent::Ended {
+                root: old.root,
+                last: old.id,
+                completed: false,
+                held: None,
+            });
         }
         self.reset_scene_state();
         if book.scene(id).is_none() {
@@ -468,7 +484,13 @@ impl DialogueRunner {
         self.time_in_scene = 0.0;
     }
 
-    fn enter_scene(&mut self, book: &StoryBook, id: &str, root: String, out: &mut Vec<DialogueEvent>) {
+    fn enter_scene(
+        &mut self,
+        book: &StoryBook,
+        id: &str,
+        root: String,
+        out: &mut Vec<DialogueEvent>,
+    ) {
         let Some(s) = book.scene(id) else {
             return;
         };
@@ -560,7 +582,10 @@ impl DialogueRunner {
                     return;
                 }
                 Statement::Choices(cs) => {
-                    self.choices = cs.iter().map(|c| crate::story::expand_placeholders(&c.text)).collect();
+                    self.choices = cs
+                        .iter()
+                        .map(|c| crate::story::expand_placeholders(&c.text))
+                        .collect();
                     self.choice_targets = cs.iter().map(|c| c.target.clone()).collect();
                     self.selected = 0;
                     self.phase = Phase::Choosing;
@@ -606,7 +631,12 @@ impl DialogueRunner {
     fn finish_held(&mut self, out: &mut Vec<DialogueEvent>, completed: bool, held: Option<String>) {
         if let Some(s) = self.scene.take() {
             out.push(DialogueEvent::Finished(s.root.clone()));
-            out.push(DialogueEvent::Ended { root: s.root, last: s.id, completed, held });
+            out.push(DialogueEvent::Ended {
+                root: s.root,
+                last: s.id,
+                completed,
+                held,
+            });
         }
         self.reset_scene_state();
     }
@@ -675,7 +705,12 @@ pub fn read_input(
 ) -> DialogueInput {
     let mut input = DialogueInput::default();
     if let Some(k) = keys {
-        input.confirm = k.any_just_pressed([KeyCode::Space, KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::KeyZ]);
+        input.confirm = k.any_just_pressed([
+            KeyCode::Space,
+            KeyCode::Enter,
+            KeyCode::NumpadEnter,
+            KeyCode::KeyZ,
+        ]);
         input.up = k.any_just_pressed([KeyCode::ArrowUp, KeyCode::KeyW]);
         input.down = k.any_just_pressed([KeyCode::ArrowDown, KeyCode::KeyS]);
         let nums = [
@@ -703,8 +738,14 @@ struct DialogueOut<'w> {
 }
 
 // The live pitch uses TitleCard for the slides and for the R restart.
-pub(crate) fn presenter_title(mode: GameMode, moment: Option<&DemoMoment>, pitch: Option<&Presenting>) -> bool {
-    mode == GameMode::Demo && moment == Some(&DemoMoment::TitleCard) && pitch.is_some_and(|p| p.active)
+pub(crate) fn presenter_title(
+    mode: GameMode,
+    moment: Option<&DemoMoment>,
+    pitch: Option<&Presenting>,
+) -> bool {
+    mode == GameMode::Demo
+        && moment == Some(&DemoMoment::TitleCard)
+        && pitch.is_some_and(|p| p.active)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -773,8 +814,18 @@ fn run_dialogue(
             DialogueEvent::Finished(id) => {
                 out.finished.write(SceneFinished(id));
             }
-            DialogueEvent::Ended { root, last, completed, held } => {
-                out.ended.write(SceneChainEnded { root, last, completed, held });
+            DialogueEvent::Ended {
+                root,
+                last,
+                completed,
+                held,
+            } => {
+                out.ended.write(SceneChainEnded {
+                    root,
+                    last,
+                    completed,
+                    held,
+                });
             }
         }
     }
@@ -795,7 +846,12 @@ pub(crate) fn ensure_common(app: &mut App) {
         .init_resource::<DialogueRunner>()
         .configure_sets(
             Update,
-            (NarrativeSet::Director, NarrativeSet::Dialogue, NarrativeSet::Ui).chain(),
+            (
+                NarrativeSet::Director,
+                NarrativeSet::Dialogue,
+                NarrativeSet::Ui,
+            )
+                .chain(),
         );
     if !app.world().contains_resource::<StoryBook>() {
         app.insert_resource(builtin_story());
@@ -834,7 +890,12 @@ mod tests {
         }
     }
 
-    fn press(r: &mut DialogueRunner, b: &StoryBook, input: DialogueInput, out: &mut Vec<DialogueEvent>) {
+    fn press(
+        r: &mut DialogueRunner,
+        b: &StoryBook,
+        input: DialogueInput,
+        out: &mut Vec<DialogueEvent>,
+    ) {
         r.tick(b, DT, input, false, out);
     }
 
@@ -902,7 +963,8 @@ mod tests {
 
     #[test]
     fn auto_mode_plays_scene_to_the_end() {
-        let b = book("== s\n@music battle\nRalsei [soft]: Hello, friend.\n* The wind.\nPip: Bye!\n");
+        let b =
+            book("== s\n@music battle\nRalsei [soft]: Hello, friend.\n* The wind.\nPip: Bye!\n");
         let mut r = DialogueRunner::default();
         let mut out = Vec::new();
         r.start(&b, "s", &mut out);
@@ -915,7 +977,10 @@ mod tests {
         run(&mut r, &b, 30.0, true, &mut out);
         assert!(!r.is_active());
         assert_eq!(finished(&out), vec!["s".to_string()]);
-        let lines = out.iter().filter(|e| matches!(e, DialogueEvent::LineStarted { .. })).count();
+        let lines = out
+            .iter()
+            .filter(|e| matches!(e, DialogueEvent::LineStarted { .. }))
+            .count();
         assert_eq!(lines, 2, "narration is not a CompanionLine");
         let blips: Vec<_> = out
             .iter()
@@ -925,9 +990,15 @@ mod tests {
             })
             .collect();
         // "Hello, friend." has 12 letters -> 6 blips, "Bye!" 3 -> 2
-        assert_eq!(blips.iter().filter(|v| **v == VoiceId::Companion).count(), 6);
+        assert_eq!(
+            blips.iter().filter(|v| **v == VoiceId::Companion).count(),
+            6
+        );
         assert_eq!(blips.iter().filter(|v| **v == VoiceId::SourKid).count(), 2);
-        assert!(!out.contains(&DialogueEvent::Confirm), "auto advance is silent");
+        assert!(
+            !out.contains(&DialogueEvent::Confirm),
+            "auto advance is silent"
+        );
     }
 
     #[test]
@@ -993,19 +1064,59 @@ mod tests {
         let mut r = DialogueRunner::default();
         let mut out = Vec::new();
         to_choices(&mut r, &mut out);
-        press(&mut r, &b, DialogueInput { pick: Some(1), ..default() }, &mut out);
+        press(
+            &mut r,
+            &b,
+            DialogueInput {
+                pick: Some(1),
+                ..default()
+            },
+            &mut out,
+        );
         assert_eq!(r.scene_id(), Some("r"));
         assert_eq!(r.root_id(), Some("s"));
 
         let mut r = DialogueRunner::default();
         to_choices(&mut r, &mut out);
-        press(&mut r, &b, DialogueInput { up: true, ..default() }, &mut out);
+        press(
+            &mut r,
+            &b,
+            DialogueInput {
+                up: true,
+                ..default()
+            },
+            &mut out,
+        );
         assert_eq!(r.selected, 2, "wraps around");
-        press(&mut r, &b, DialogueInput { down: true, ..default() }, &mut out);
-        press(&mut r, &b, DialogueInput { down: true, ..default() }, &mut out);
+        press(
+            &mut r,
+            &b,
+            DialogueInput {
+                down: true,
+                ..default()
+            },
+            &mut out,
+        );
+        press(
+            &mut r,
+            &b,
+            DialogueInput {
+                down: true,
+                ..default()
+            },
+            &mut out,
+        );
         assert_eq!(r.selected, 1);
         // a pick out of range is ignored
-        press(&mut r, &b, DialogueInput { pick: Some(3), ..default() }, &mut out);
+        press(
+            &mut r,
+            &b,
+            DialogueInput {
+                pick: Some(3),
+                ..default()
+            },
+            &mut out,
+        );
         assert_eq!(r.phase, Phase::Choosing);
         press(&mut r, &b, CONFIRM, &mut out);
         assert_eq!(r.scene_id(), Some("r"));
@@ -1015,8 +1126,15 @@ mod tests {
         to_choices(&mut r, &mut out);
         run(&mut r, &b, 20.0, true, &mut out);
         assert!(!r.is_active());
-        assert!(out.contains(&DialogueEvent::LineStarted { speaker: "Kid".into(), text: "left".into() }));
-        assert_eq!(finished(&out), vec!["s".to_string()], "finish reports the started id once");
+        assert!(out.contains(&DialogueEvent::LineStarted {
+            speaker: "Kid".into(),
+            text: "left".into()
+        }));
+        assert_eq!(
+            finished(&out),
+            vec!["s".to_string()],
+            "finish reports the started id once"
+        );
     }
 
     #[test]
@@ -1072,7 +1190,12 @@ mod tests {
     fn ended(out: &[DialogueEvent]) -> Vec<(String, String, bool)> {
         out.iter()
             .filter_map(|e| match e {
-                DialogueEvent::Ended { root, last, completed, .. } => Some((root.clone(), last.clone(), *completed)),
+                DialogueEvent::Ended {
+                    root,
+                    last,
+                    completed,
+                    ..
+                } => Some((root.clone(), last.clone(), *completed)),
                 _ => None,
             })
             .collect()
@@ -1080,7 +1203,8 @@ mod tests {
 
     #[test]
     fn chain_end_names_the_last_scene_and_how_it_ended() {
-        let b = book("== a
+        let b = book(
+            "== a
 -> b
 == b
 Kid: in b
@@ -1091,7 +1215,8 @@ Kid: in c
 Kid: d
 == e
 -> nowhere_at_all
-");
+",
+        );
         let mut r = DialogueRunner::default();
         let mut out = Vec::new();
         r.start(&b, "a", &mut out);
@@ -1106,10 +1231,12 @@ Kid: d
 
         // A broken goto is not a natural end either.
         let mut out = Vec::new();
-        let (broken, _) = StoryBook::parse_lenient("== e
+        let (broken, _) = StoryBook::parse_lenient(
+            "== e
 Kid: x
 -> nowhere_at_all
-");
+",
+        );
         r.start(&broken, "e", &mut out);
         run(&mut r, &broken, 10.0, true, &mut out);
         assert_eq!(ended(&out).last(), Some(&("e".into(), "e".into(), false)));
@@ -1120,7 +1247,10 @@ Kid: x
     #[test]
     fn stop_before_holds_gotos_and_choices_but_not_starts() {
         let b = book("== a\nKid: one\n-> gate\n== gate\nKid: two\n== c\n> go -> gate\n");
-        let mut r = DialogueRunner { stop_before: vec!["gate".into()], ..default() };
+        let mut r = DialogueRunner {
+            stop_before: vec!["gate".into()],
+            ..default()
+        };
         let mut out = Vec::new();
         r.start(&b, "a", &mut out);
         run(&mut r, &b, 10.0, true, &mut out);
@@ -1131,12 +1261,16 @@ Kid: x
             completed: true,
             held: Some("gate".into()),
         }));
-        assert!(!out.iter().any(|e| matches!(e, DialogueEvent::LineStarted { text, .. } if text == "two")));
+        assert!(!out
+            .iter()
+            .any(|e| matches!(e, DialogueEvent::LineStarted { text, .. } if text == "two")));
 
         let mut out = Vec::new();
         r.start(&b, "c", &mut out);
         run(&mut r, &b, 10.0, true, &mut out);
-        assert!(out.iter().any(|e| matches!(e, DialogueEvent::Ended { held: Some(h), .. } if h == "gate")));
+        assert!(out
+            .iter()
+            .any(|e| matches!(e, DialogueEvent::Ended { held: Some(h), .. } if h == "gate")));
 
         // Starting the held scene directly plays it.
         let mut out = Vec::new();
@@ -1150,14 +1284,18 @@ Kid: x
         r.start(&hb, "a", &mut out);
         assert_eq!(r.root_id(), Some("hint"));
         assert!(r.is_active());
-        assert!(out.iter().any(|e| matches!(e, DialogueEvent::Ended { held: Some(h), .. } if h == "gate")));
+        assert!(out
+            .iter()
+            .any(|e| matches!(e, DialogueEvent::Ended { held: Some(h), .. } if h == "gate")));
         r.hold_scene = None;
         // Without the barrier the goto runs straight through.
         r.stop_before.clear();
         let mut out2 = Vec::new();
         r.start(&b, "a", &mut out2);
         run(&mut r, &b, 10.0, true, &mut out2);
-        assert!(out2.iter().any(|e| matches!(e, DialogueEvent::LineStarted { text, .. } if text == "two")));
+        assert!(out2
+            .iter()
+            .any(|e| matches!(e, DialogueEvent::LineStarted { text, .. } if text == "two")));
     }
 
     #[test]
@@ -1305,7 +1443,10 @@ Kid: x
 
     #[test]
     fn headless_demo_scene_runs_to_finish() {
-        let mut app = headless_app("== s\nRalsei [soft]: Hello there.\nKid: Hi!\n", GameMode::Demo);
+        let mut app = headless_app(
+            "== s\nRalsei [soft]: Hello there.\nKid: Hi!\n",
+            GameMode::Demo,
+        );
         app.update();
         app.world_mut().write_message(StartScene("s".into()));
         for _ in 0..3 {
@@ -1336,7 +1477,9 @@ Kid: x
             app.update();
         }
         let tap = |app: &mut App, key: KeyCode| {
-            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(key);
             app.update();
             let mut k = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
             k.release(key);
@@ -1345,9 +1488,15 @@ Kid: x
         };
         assert!(app.world().resource::<DialogueRunner>().line_complete());
         tap(&mut app, KeyCode::Space);
-        assert_eq!(app.world().resource::<DialogueRunner>().phase, Phase::Choosing);
+        assert_eq!(
+            app.world().resource::<DialogueRunner>().phase,
+            Phase::Choosing
+        );
         tap(&mut app, KeyCode::Digit2);
-        assert_eq!(app.world().resource::<DialogueRunner>().scene_id(), Some("b"));
+        assert_eq!(
+            app.world().resource::<DialogueRunner>().scene_id(),
+            Some("b")
+        );
         tap(&mut app, KeyCode::Enter);
         tap(&mut app, KeyCode::KeyZ);
         assert!(!app.world().resource::<DialogueActive>().0);

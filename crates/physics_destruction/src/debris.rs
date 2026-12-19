@@ -1,7 +1,7 @@
 //! Debris rigid bodies and sugar-dust particles for gingerbread destruction.
 //!
 //! * [`Debris`]: a box-shaped rigid body integrated with gravity
-//!   [`GRAVITY`] (same as flight) against [`crate::GroundHeight`]. Contacts use
+//!   [`GRAVITY`] against [`crate::GroundHeight`]. Contacts use
 //!   the box's real rotated corners, an impulse with [`RESTITUTION`] and
 //!   Coulomb friction, then the body settles flat-ish and sleeps after
 //!   [`SLEEP_TIME`] of being slow. A cheap sphere push-apart keeps rubble
@@ -25,7 +25,7 @@ use shared_core::DestroyAt;
 use crate::destruction::{DestructionSystems, SweetRng};
 use crate::GroundHeight;
 
-/// Gravity, m/s^2 (matches flight).
+/// Gravity for debris, m/s^2 (heavier than real so rubble lands snappily).
 pub const GRAVITY: f32 = 22.0;
 pub const MAX_DEBRIS: usize = 400;
 pub const MAX_PARTICLES: usize = 300;
@@ -80,7 +80,13 @@ pub struct Debris {
 }
 
 impl Debris {
-    pub fn new(velocity: Vec3, angular_velocity: Vec3, half_extents: Vec3, mass: f32, base_scale: Vec3) -> Self {
+    pub fn new(
+        velocity: Vec3,
+        angular_velocity: Vec3,
+        half_extents: Vec3,
+        mass: f32,
+        base_scale: Vec3,
+    ) -> Self {
         let finite = |v: Vec3| if v.is_finite() { v } else { Vec3::ZERO };
         Self {
             velocity: finite(velocity).clamp_length_max(MAX_SPEED),
@@ -90,7 +96,11 @@ impl Debris {
             } else {
                 Vec3::splat(0.1)
             },
-            mass: if mass.is_finite() && mass > 0.0 { mass } else { 1.0 },
+            mass: if mass.is_finite() && mass > 0.0 {
+                mass
+            } else {
+                1.0
+            },
             age: 0.0,
             sleeping: false,
             still_time: 0.0,
@@ -98,7 +108,11 @@ impl Debris {
             on_pile: false,
             landed: false,
             fading: None,
-            base_scale: if base_scale.is_finite() { base_scale } else { Vec3::ONE },
+            base_scale: if base_scale.is_finite() {
+                base_scale
+            } else {
+                Vec3::ONE
+            },
         }
     }
 
@@ -173,13 +187,13 @@ pub struct DebrisRng(pub SweetRng);
 
 impl Default for DebrisRng {
     fn default() -> Self {
-        DebrisRng(SweetRng::new(shared_core::config::DEMO_SEED ^ 0xD3B2_15))
+        DebrisRng(SweetRng::new(shared_core::config::DEMO_SEED ^ 0x00D3_B215))
     }
 }
 
 impl DebrisRng {
     pub fn reseed(&mut self, seed: u64) {
-        self.0 = SweetRng::new(seed ^ 0xD3B2_15);
+        self.0 = SweetRng::new(seed ^ 0x00D3_B215);
     }
 }
 
@@ -204,7 +218,12 @@ pub fn box_corners(pos: Vec3, rot: Quat, he: Vec3) -> [Vec3; 8] {
 
 /// Deepest penetration of the box into the ground (> 0 = below ground) and
 /// the averaged contact point of the corners near that depth.
-pub fn ground_penetration(pos: Vec3, rot: Quat, he: Vec3, ground: fn(f32, f32) -> f32) -> (f32, Vec3) {
+pub fn ground_penetration(
+    pos: Vec3,
+    rot: Quat,
+    he: Vec3,
+    ground: fn(f32, f32) -> f32,
+) -> (f32, Vec3) {
     let corners = box_corners(pos, rot, he);
     let mut pens = [0.0f32; 8];
     let mut max_pen = f32::MIN;
@@ -228,7 +247,9 @@ pub fn ground_normal(ground: fn(f32, f32) -> f32, x: f32, z: f32) -> Vec3 {
     let e = 0.25;
     let dx = ground(x + e, z) - ground(x - e, z);
     let dz = ground(x, z + e) - ground(x, z - e);
-    Vec3::new(-dx, 2.0 * e, -dz).try_normalize().unwrap_or(Vec3::Y)
+    Vec3::new(-dx, 2.0 * e, -dz)
+        .try_normalize()
+        .unwrap_or(Vec3::Y)
 }
 
 /// The nearest rotation with one box face pointing straight down.
@@ -277,9 +298,15 @@ fn inverse_inertia_world(rot: Quat, he: Vec3, mass: f32) -> Mat3 {
 }
 
 /// One substep of rigid-body motion with ground contact.
-pub fn step_body(d: &mut Debris, pos: &mut Vec3, rot: &mut Quat, ground: fn(f32, f32) -> f32, h: f32) -> StepReport {
+pub fn step_body(
+    d: &mut Debris,
+    pos: &mut Vec3,
+    rot: &mut Quat,
+    ground: fn(f32, f32) -> f32,
+    h: f32,
+) -> StepReport {
     let mut report = StepReport::default();
-    if d.sleeping || !(h > 0.0) {
+    if d.sleeping || h.is_nan() || h <= 0.0 {
         return report;
     }
     let he = d.half_extents;
@@ -298,7 +325,9 @@ pub fn step_body(d: &mut Debris, pos: &mut Vec3, rot: &mut Quat, ground: fn(f32,
 
     // Settle flat-ish: once slow on the ground, ease toward the nearest face-down pose.
     if d.in_contact && d.velocity.length() < 1.5 && d.angular_velocity.length() < 3.0 {
-        *rot = rot.slerp(flat_rest_rotation(*rot), (2.5 * h).min(1.0)).normalize();
+        *rot = rot
+            .slerp(flat_rest_rotation(*rot), (2.5 * h).min(1.0))
+            .normalize();
     }
 
     let (pen, mut cp) = ground_penetration(*pos, *rot, he, ground);
@@ -344,9 +373,15 @@ pub fn step_body(d: &mut Debris, pos: &mut Vec3, rot: &mut Quat, ground: fn(f32,
 }
 
 /// Simulate one frame for one body: clamps dt, substeps, sleeps.
-pub fn advance_debris(d: &mut Debris, pos: &mut Vec3, rot: &mut Quat, ground: fn(f32, f32) -> f32, dt: f32) -> StepReport {
+pub fn advance_debris(
+    d: &mut Debris,
+    pos: &mut Vec3,
+    rot: &mut Quat,
+    ground: fn(f32, f32) -> f32,
+    dt: f32,
+) -> StepReport {
     let mut report = StepReport::default();
-    if !(dt > 0.0) || !dt.is_finite() {
+    if !dt.is_finite() || dt <= 0.0 {
         return report;
     }
     let dt = dt.min(MAX_DT);
@@ -361,7 +396,11 @@ pub fn advance_debris(d: &mut Debris, pos: &mut Vec3, rot: &mut Quat, ground: fn
         report.contact |= r.contact;
         report.impact_speed = report.impact_speed.max(r.impact_speed);
     }
-    if !pos.is_finite() || !rot.is_finite() || !d.velocity.is_finite() || !d.angular_velocity.is_finite() {
+    if !pos.is_finite()
+        || !rot.is_finite()
+        || !d.velocity.is_finite()
+        || !d.angular_velocity.is_finite()
+    {
         // Never let a NaN escape: drop the motion, keep the last good pose.
         *pos = start_pos;
         *rot = start_rot;
@@ -375,7 +414,11 @@ pub fn advance_debris(d: &mut Debris, pos: &mut Vec3, rot: &mut Quat, ground: fn
     // On a pile, this frame's gravity is only cancelled later by the
     // push-apart pass, so don't count it as motion.
     let v = if on_pile && !report.contact {
-        Vec3::new(d.velocity.x, (d.velocity.y.abs() - GRAVITY * dt).max(0.0), d.velocity.z)
+        Vec3::new(
+            d.velocity.x,
+            (d.velocity.y.abs() - GRAVITY * dt).max(0.0),
+            d.velocity.z,
+        )
     } else {
         d.velocity
     };
@@ -392,7 +435,13 @@ pub fn advance_debris(d: &mut Debris, pos: &mut Vec3, rot: &mut Quat, ground: fn
 }
 
 /// Freeze a body; snap small tilts flat and sit it on the ground.
-fn put_to_sleep(d: &mut Debris, pos: &mut Vec3, rot: &mut Quat, ground: fn(f32, f32) -> f32, on_ground: bool) {
+fn put_to_sleep(
+    d: &mut Debris,
+    pos: &mut Vec3,
+    rot: &mut Quat,
+    ground: fn(f32, f32) -> f32,
+    on_ground: bool,
+) {
     d.sleeping = true;
     d.velocity = Vec3::ZERO;
     d.angular_velocity = Vec3::ZERO;
@@ -408,7 +457,11 @@ fn put_to_sleep(d: &mut Debris, pos: &mut Vec3, rot: &mut Quat, ground: fn(f32, 
 
 /// How many (dust, crumbs, sugar) particles a burst wants.
 pub fn burst_counts(kind: BurstKind, strength: f32) -> (usize, usize, usize) {
-    let s = if strength.is_finite() { strength.clamp(0.0, 2.0) } else { 0.0 };
+    let s = if strength.is_finite() {
+        strength.clamp(0.0, 2.0)
+    } else {
+        0.0
+    };
     let (d, c, g) = match kind {
         BurstKind::Break => (2.0 + 3.0 * s, 3.0 + 5.0 * s, 2.0 + 4.0 * s),
         BurstKind::Landing => (2.0 + 4.0 * s, 1.0 + 2.0 * s, 1.0 + s),
@@ -419,7 +472,11 @@ pub fn burst_counts(kind: BurstKind, strength: f32) -> (usize, usize, usize) {
 
 /// Scale multiplier of a particle at normalized age `t` (0..1).
 pub fn particle_scale(kind: ParticleKind, t: f32, age: f32) -> f32 {
-    let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 1.0 };
+    let t = if t.is_finite() {
+        t.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
     let s = match kind {
         // Billow out, then dissolve.
         ParticleKind::Dust => (1.0 + 0.8 * t.sqrt()) * (1.0 - t).powf(1.2),
@@ -498,13 +555,21 @@ fn build_particle_assets(
 }
 
 /// Blasts also kick existing rubble (and wake it).
-fn blast_debris(mut blasts: MessageReader<DestroyAt>, mut rng: ResMut<DebrisRng>, mut q: Query<(&Transform, &mut Debris)>) {
+fn blast_debris(
+    mut blasts: MessageReader<DestroyAt>,
+    mut rng: ResMut<DebrisRng>,
+    mut q: Query<(&Transform, &mut Debris)>,
+) {
     for b in blasts.read() {
-        if !(b.radius > 0.0) || !b.position.is_finite() {
+        if b.radius.is_nan() || b.radius <= 0.0 || !b.position.is_finite() {
             continue;
         }
         let reach = b.radius * 1.2;
-        let force = if b.force.is_finite() { b.force.clamp(0.0, 60.0) } else { 0.0 };
+        let force = if b.force.is_finite() {
+            b.force.clamp(0.0, 60.0)
+        } else {
+            0.0
+        };
         for (tf, mut d) in &mut q {
             // Pieces broken by this same blast already got their launch.
             if d.age <= 0.0 {
@@ -517,8 +582,10 @@ fn blast_debris(mut blasts: MessageReader<DestroyAt>, mut rng: ResMut<DebrisRng>
             }
             let speed = force * (1.0 - dist / reach) * 0.6;
             let dir = off.try_normalize().unwrap_or(Vec3::Y);
-            d.velocity = (d.velocity + dir * speed + Vec3::Y * speed * 0.4).clamp_length_max(MAX_SPEED);
-            d.angular_velocity = (d.angular_velocity + rng.0.unit_vec() * speed * 0.3).clamp_length_max(MAX_SPIN);
+            d.velocity =
+                (d.velocity + dir * speed + Vec3::Y * speed * 0.4).clamp_length_max(MAX_SPEED);
+            d.angular_velocity =
+                (d.angular_velocity + rng.0.unit_vec() * speed * 0.3).clamp_length_max(MAX_SPIN);
             d.wake();
         }
     }
@@ -532,7 +599,7 @@ fn integrate_debris(
     mut bursts: MessageWriter<DebrisBurst>,
 ) {
     let dt = time.delta_secs();
-    if !(dt > 0.0) {
+    if dt.is_nan() || dt <= 0.0 {
         return;
     }
     let g = ground_fn(ground);
@@ -573,7 +640,10 @@ fn integrate_debris(
 /// awake bodies move; sleeping ones act as the pile they land on. A sleeper
 /// left hanging above the ground (its support faded, despawned or got blown
 /// away) is woken so it drops.
-fn separate_debris(ground: Option<Res<GroundHeight>>, mut q: Query<(Entity, &mut Transform, &mut Debris)>) {
+fn separate_debris(
+    ground: Option<Res<GroundHeight>>,
+    mut q: Query<(Entity, &mut Transform, &mut Debris)>,
+) {
     const CELL: f32 = 1.0;
     /// Clearance above which a sleeper must be resting on something.
     const HANG: f32 = 0.05;
@@ -589,7 +659,8 @@ fn separate_debris(ground: Option<Res<GroundHeight>>, mut q: Query<(Entity, &mut
     let items: Vec<Item> = q
         .iter()
         .map(|(e, t, d)| {
-            let hanging = d.sleeping && ground_penetration(t.translation, t.rotation, d.half_extents, g).0 < -HANG;
+            let hanging = d.sleeping
+                && ground_penetration(t.translation, t.rotation, d.half_extents, g).0 < -HANG;
             Item {
                 e,
                 p: t.translation,
@@ -603,7 +674,13 @@ fn separate_debris(ground: Option<Res<GroundHeight>>, mut q: Query<(Entity, &mut
     if items.iter().all(|i| i.sleeping && !i.hanging) {
         return;
     }
-    let key = |p: Vec3| ((p.x / CELL).floor() as i32, (p.y / CELL).floor() as i32, (p.z / CELL).floor() as i32);
+    let key = |p: Vec3| {
+        (
+            (p.x / CELL).floor() as i32,
+            (p.y / CELL).floor() as i32,
+            (p.z / CELL).floor() as i32,
+        )
+    };
     let mut grid: HashMap<(i32, i32, i32), Vec<usize>> = HashMap::new();
     for (i, it) in items.iter().enumerate() {
         if it.p.is_finite() {
@@ -669,7 +746,9 @@ fn separate_debris(ground: Option<Res<GroundHeight>>, mut q: Query<(Entity, &mut
         if corr == Vec3::ZERO {
             continue;
         }
-        let Ok((_, mut tf, mut d)) = q.get_mut(it.e) else { continue };
+        let Ok((_, mut tf, mut d)) = q.get_mut(it.e) else {
+            continue;
+        };
         let corr = corr.clamp_length_max(0.2);
         let mut pos = tf.translation + corr;
         push_out_of_ground(&mut pos, tf.rotation, d.half_extents, g);
@@ -707,12 +786,21 @@ fn spawn_bursts(
         let scale = (room as f32 / total as f32).min(1.0);
         let take = |n: usize| ((n as f32) * scale).floor() as usize;
         let (nd, nc, ns) = (take(nd), take(nc), take(ns));
-        let s = if b.strength.is_finite() { b.strength.clamp(0.0, 2.0) } else { 0.0 };
+        let s = if b.strength.is_finite() {
+            b.strength.clamp(0.0, 2.0)
+        } else {
+            0.0
+        };
         let dir = b.direction.try_normalize().unwrap_or(Vec3::Y);
         let rng = &mut rng.0;
-        let spawn = |commands: &mut Commands, p: Particle, pos: Vec3, mesh: Option<Handle<Mesh>>, mat: Option<Handle<StandardMaterial>>| {
+        let spawn = |commands: &mut Commands,
+                     p: Particle,
+                     pos: Vec3,
+                     mesh: Option<Handle<Mesh>>,
+                     mat: Option<Handle<StandardMaterial>>| {
             let mut ec = commands.spawn((
-                Transform::from_translation(pos).with_scale(Vec3::splat(p.base_scale * particle_scale(p.kind, 0.0, 0.0))),
+                Transform::from_translation(pos)
+                    .with_scale(Vec3::splat(p.base_scale * particle_scale(p.kind, 0.0, 0.0))),
                 Visibility::default(),
                 NotShadowCaster,
                 p,
@@ -724,7 +812,9 @@ fn spawn_bursts(
         for _ in 0..nd {
             let a = rng.range(0.0, std::f32::consts::TAU);
             let ring = Vec3::new(a.cos(), 0.0, a.sin());
-            let velocity = ring * rng.range(1.0, 2.8) * (0.6 + 0.4 * s) + Vec3::Y * rng.range(0.3, 1.4) + dir * s * 1.2;
+            let velocity = ring * rng.range(1.0, 2.8) * (0.6 + 0.4 * s)
+                + Vec3::Y * rng.range(0.3, 1.4)
+                + dir * s * 1.2;
             let off = rng.unit_vec() * 0.3;
             let p = Particle {
                 kind: ParticleKind::Dust,
@@ -737,14 +827,24 @@ fn spawn_bursts(
             let mat = if assets.dust_materials.is_empty() {
                 None
             } else {
-                Some(assets.dust_materials[rng.below(assets.dust_materials.len() as u32) as usize].clone())
+                Some(
+                    assets.dust_materials[rng.below(assets.dust_materials.len() as u32) as usize]
+                        .clone(),
+                )
             };
-            spawn(&mut commands, p, b.position + Vec3::new(off.x, off.y.abs() * 0.5, off.z), assets.dust_mesh.clone(), mat);
+            spawn(
+                &mut commands,
+                p,
+                b.position + Vec3::new(off.x, off.y.abs() * 0.5, off.z),
+                assets.dust_mesh.clone(),
+                mat,
+            );
         }
         for _ in 0..nc {
             let mut v = rng.unit_vec();
             v.y = v.y.abs() + 0.3;
-            let velocity = v.normalize_or_zero() * rng.range(2.5, 6.5) * (0.6 + 0.5 * s) + dir * 2.0 * s;
+            let velocity =
+                v.normalize_or_zero() * rng.range(2.5, 6.5) * (0.6 + 0.5 * s) + dir * 2.0 * s;
             let p = Particle {
                 kind: ParticleKind::Crumb,
                 velocity,
@@ -756,7 +856,10 @@ fn spawn_bursts(
             let mat = if assets.crumb_materials.is_empty() {
                 None
             } else {
-                Some(assets.crumb_materials[rng.below(assets.crumb_materials.len() as u32) as usize].clone())
+                Some(
+                    assets.crumb_materials[rng.below(assets.crumb_materials.len() as u32) as usize]
+                        .clone(),
+                )
             };
             spawn(&mut commands, p, b.position, assets.crumb_mesh.clone(), mat);
         }
@@ -771,7 +874,13 @@ fn spawn_bursts(
                 lifetime: rng.range(0.7, 1.4),
                 base_scale: rng.range(0.025, 0.05),
             };
-            spawn(&mut commands, p, b.position, assets.crumb_mesh.clone(), assets.sugar_material.clone());
+            spawn(
+                &mut commands,
+                p,
+                b.position,
+                assets.crumb_mesh.clone(),
+                assets.sugar_material.clone(),
+            );
         }
         count += nd + nc + ns;
     }
@@ -784,7 +893,7 @@ fn update_particles(
     mut q: Query<(Entity, &mut Transform, &mut Particle)>,
 ) {
     let dt = time.delta_secs().min(MAX_DT);
-    if !(dt > 0.0) {
+    if dt.is_nan() || dt <= 0.0 {
         return;
     }
     let g = ground_fn(ground);
@@ -940,7 +1049,13 @@ mod tests {
     }
 
     fn brick() -> Debris {
-        Debris::new(Vec3::ZERO, Vec3::ZERO, Vec3::new(0.7, 0.45, 0.14), 200.0, Vec3::ONE)
+        Debris::new(
+            Vec3::ZERO,
+            Vec3::ZERO,
+            Vec3::new(0.7, 0.45, 0.14),
+            200.0,
+            Vec3::ONE,
+        )
     }
 
     #[test]
@@ -948,11 +1063,22 @@ mod tests {
         let mut d = brick();
         d.velocity = Vec3::new(3.0, 4.0, -1.0);
         d.angular_velocity = Vec3::new(4.0, 2.0, -3.0);
-        let (d, pos, rot, slept, worst) = simulate(d, Vec3::new(0.0, 5.0, 0.0), Quat::from_rotation_x(0.7), flat_ground, 1.0 / 60.0, 8.0);
+        let (d, pos, rot, slept, worst) = simulate(
+            d,
+            Vec3::new(0.0, 5.0, 0.0),
+            Quat::from_rotation_x(0.7),
+            flat_ground,
+            1.0 / 60.0,
+            8.0,
+        );
         assert!(slept.is_some_and(|t| t < 6.0), "slept at {slept:?}");
         assert!(d.sleeping);
         assert!(worst < 1e-3, "penetration {worst}");
-        assert!(tilt_from_flat(rot) < 0.05, "rests flat-ish: tilt {}", tilt_from_flat(rot));
+        assert!(
+            tilt_from_flat(rot) < 0.05,
+            "rests flat-ish: tilt {}",
+            tilt_from_flat(rot)
+        );
         let (pen, _) = ground_penetration(pos, rot, d.half_extents, flat_ground);
         assert!(pen.abs() < 0.02, "sits on the ground, pen {pen}");
         assert!(pos.y < 0.8);
@@ -965,13 +1091,24 @@ mod tests {
             let mut d = Debris::new(
                 Vec3::new(rng.signed() * 20.0, -60.0, rng.signed() * 20.0),
                 rng.unit_vec() * 20.0,
-                Vec3::new(rng.range(0.05, 0.8), rng.range(0.05, 0.6), rng.range(0.05, 0.5)),
+                Vec3::new(
+                    rng.range(0.05, 0.8),
+                    rng.range(0.05, 0.6),
+                    rng.range(0.05, 0.5),
+                ),
                 rng.range(5.0, 300.0),
                 Vec3::ONE,
             );
             d.velocity.y = -rng.range(10.0, 80.0);
             let dt = [1.0 / 60.0, 1.0 / 30.0, 0.25, 1.0 / 144.0][k % 4];
-            let (d, _, _, slept, worst) = simulate(d, Vec3::new(rng.signed() * 10.0, 8.0, rng.signed() * 10.0), Quat::IDENTITY, hills, dt, 16.0);
+            let (d, _, _, slept, worst) = simulate(
+                d,
+                Vec3::new(rng.signed() * 10.0, 8.0, rng.signed() * 10.0),
+                Quat::IDENTITY,
+                hills,
+                dt,
+                16.0,
+            );
             assert!(worst < 1e-3, "case {k}: penetration {worst}");
             assert!(d.sleeping, "case {k}: still awake after 16 s ({slept:?})");
         }
@@ -1045,7 +1182,10 @@ mod tests {
             assert!(particle_scale(kind, 1.0, 2.0) < 0.05);
             assert!(particle_scale(kind, f32::NAN, 0.0).is_finite());
         }
-        assert!(particle_scale(ParticleKind::Dust, 0.2, 0.3) > particle_scale(ParticleKind::Dust, 0.0, 0.0) * 0.9);
+        assert!(
+            particle_scale(ParticleKind::Dust, 0.2, 0.3)
+                > particle_scale(ParticleKind::Dust, 0.0, 0.0) * 0.9
+        );
     }
 
     #[test]
@@ -1063,7 +1203,9 @@ mod tests {
     fn app(ground: fn(f32, f32) -> f32) -> App {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / 60.0)))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+                1.0 / 60.0,
+            )))
             .insert_resource(GroundHeight(ground))
             .add_plugins(DebrisPlugin);
         app.update();
@@ -1079,8 +1221,18 @@ mod tests {
         let mut app = app(flat_ground);
         let mut rng = SweetRng::new(1);
         for i in 0..700 {
-            let pos = Vec3::new(rng.signed() * 30.0, rng.range(0.5, 6.0), rng.signed() * 30.0);
-            let mut d = Debris::new(Vec3::ZERO, rng.unit_vec(), Vec3::splat(0.2), 10.0, Vec3::splat(0.4));
+            let pos = Vec3::new(
+                rng.signed() * 30.0,
+                rng.range(0.5, 6.0),
+                rng.signed() * 30.0,
+            );
+            let mut d = Debris::new(
+                Vec3::ZERO,
+                rng.unit_vec(),
+                Vec3::splat(0.2),
+                10.0,
+                Vec3::splat(0.4),
+            );
             if i < 300 {
                 d.sleeping = true;
                 d.age = 50.0 + i as f32;
@@ -1134,7 +1286,10 @@ mod tests {
         let mut app = app(flat_ground);
         let mut d = brick();
         d.velocity = Vec3::new(0.0, -15.0, 0.0);
-        let e = app.world_mut().spawn((Transform::from_xyz(0.0, 3.0, 0.0), d)).id();
+        let e = app
+            .world_mut()
+            .spawn((Transform::from_xyz(0.0, 3.0, 0.0), d))
+            .id();
         for _ in 0..180 {
             app.update();
         }
@@ -1162,7 +1317,8 @@ mod tests {
         let mut app = app(flat_ground);
         let mut d = brick();
         d.velocity = Vec3::new(0.0, -15.0, 0.0);
-        app.world_mut().spawn((Transform::from_xyz(0.0, 1.5, 0.0), d));
+        app.world_mut()
+            .spawn((Transform::from_xyz(0.0, 1.5, 0.0), d));
         let mut seen = 0;
         for _ in 0..30 {
             app.update();
@@ -1175,8 +1331,13 @@ mod tests {
     fn slow_motion_slows_debris() {
         let fall = |speed: f32| {
             let mut app = app(flat_ground);
-            app.world_mut().resource_mut::<Time<Virtual>>().set_relative_speed(speed);
-            let e = app.world_mut().spawn((Transform::from_xyz(0.0, 20.0, 0.0), brick())).id();
+            app.world_mut()
+                .resource_mut::<Time<Virtual>>()
+                .set_relative_speed(speed);
+            let e = app
+                .world_mut()
+                .spawn((Transform::from_xyz(0.0, 20.0, 0.0), brick()))
+                .id();
             for _ in 0..30 {
                 app.update();
             }
@@ -1193,7 +1354,11 @@ mod tests {
         let mut ids = Vec::new();
         for k in 0..6 {
             let d = Debris::new(Vec3::ZERO, Vec3::ZERO, Vec3::splat(0.25), 10.0, Vec3::ONE);
-            ids.push(app.world_mut().spawn((Transform::from_xyz(0.0, 1.0 + k as f32 * 0.8, 0.0), d)).id());
+            ids.push(
+                app.world_mut()
+                    .spawn((Transform::from_xyz(0.0, 1.0 + k as f32 * 0.8, 0.0), d))
+                    .id(),
+            );
         }
         for _ in 0..900 {
             app.update();
@@ -1215,11 +1380,17 @@ mod tests {
         let he = Vec3::splat(0.25);
         let low = app
             .world_mut()
-            .spawn((Transform::from_xyz(0.0, 0.3, 0.0), Debris::new(Vec3::ZERO, Vec3::ZERO, he, 10.0, Vec3::ONE)))
+            .spawn((
+                Transform::from_xyz(0.0, 0.3, 0.0),
+                Debris::new(Vec3::ZERO, Vec3::ZERO, he, 10.0, Vec3::ONE),
+            ))
             .id();
         let high = app
             .world_mut()
-            .spawn((Transform::from_xyz(0.0, 1.2, 0.0), Debris::new(Vec3::ZERO, Vec3::ZERO, he, 10.0, Vec3::ONE)))
+            .spawn((
+                Transform::from_xyz(0.0, 1.2, 0.0),
+                Debris::new(Vec3::ZERO, Vec3::ZERO, he, 10.0, Vec3::ONE),
+            ))
             .id();
         for _ in 0..300 {
             app.update();
@@ -1231,7 +1402,11 @@ mod tests {
         for _ in 0..300 {
             app.update();
         }
-        assert!((y(&app, high) - 0.25).abs() < 0.05, "fell to the ground: {}", y(&app, high));
+        assert!(
+            (y(&app, high) - 0.25).abs() < 0.05,
+            "fell to the ground: {}",
+            y(&app, high)
+        );
         assert!(app.world().get::<Debris>(high).expect("d").sleeping);
     }
 }
