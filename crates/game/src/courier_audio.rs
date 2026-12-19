@@ -57,6 +57,7 @@ fn track(mode: GameMode, page: Page) -> Option<TrackId> {
 fn courier_audio(
     mode: Res<GameMode>,
     flight: Res<Flight>,
+    campaign: Res<crate::campaign::Campaign>,
     mut requested: Local<Option<TrackId>>,
     mut previous: Local<Score>,
     mut music: MessageWriter<PlayMusic>,
@@ -68,7 +69,11 @@ fn courier_audio(
     if *mode == GameMode::Full && flight.was_demo {
         return;
     }
-    let next = track(*mode, flight.page);
+    let next = if *mode == GameMode::Full {
+        campaign.music().or_else(|| track(*mode, flight.page))
+    } else {
+        None
+    };
     if *requested != next {
         *requested = next;
         if let Some(song) = next {
@@ -76,7 +81,7 @@ fn courier_audio(
         }
     }
 
-    if next.is_none() || flight.page == Page::Title {
+    if next.is_none() || matches!(flight.page, Page::Title | Page::Story) {
         *previous = Score::default();
         return;
     }

@@ -27,6 +27,7 @@ impl Plugin for StoryMode {
 fn synchronize(
     mode: Res<shared_core::GameMode>,
     flight: Res<world_3d_art::Flight>,
+    campaign: Res<world_3d_art::CampaignView>,
     mut visible: Local<Option<bool>>,
     mut runner: ResMut<DialogueRunner>,
     mut active: ResMut<DialogueActive>,
@@ -34,7 +35,7 @@ fn synchronize(
     mut anim: ResMut<UiAnim>,
     mut clock: ResMut<DemoClock>,
 ) {
-    let show = narrative_enabled(mode, flight);
+    let show = narrative_enabled(mode, flight, campaign);
     if *visible == Some(show) {
         return;
     }

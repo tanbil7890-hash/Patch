@@ -2,6 +2,7 @@
 //! and visible saucers all sample the same course clock, including on pause.
 use crate::flight::route;
 use bevy::prelude::*;
+use shared_core::DestroyAt;
 
 pub const SAUCERS: usize = 5;
 pub const BOLTS: usize = 16;
@@ -45,6 +46,31 @@ pub struct Volley {
     pub burst_left: f32,
     pub cooldown: f32,
     pub fired: u32,
+    pub houses: Vec<(Vec3, Vec3)>,
+    pub impacts: Vec<DestroyAt>,
+}
+
+// Clip the swept bolt against all three slabs. Parallel shots outside the
+// box miss, and the segment ends at the remaining lifetime of the bolt.
+fn entry(a: Vec3, b: Vec3, (lo, hi): (Vec3, Vec3)) -> Option<f32> {
+    let d = b - a;
+    let (mut near, mut far) = (0.0f32, 1.0f32);
+    for axis in 0..3 {
+        if d[axis].abs() < 1e-7 {
+            if a[axis] < lo[axis] || a[axis] > hi[axis] {
+                return None;
+            }
+            continue;
+        }
+        let u = (lo[axis] - a[axis]) / d[axis];
+        let v = (hi[axis] - a[axis]) / d[axis];
+        near = near.max(u.min(v));
+        far = far.min(u.max(v));
+        if near > far {
+            return None;
+        }
+    }
+    Some(near)
 }
 
 // In the saucer's moving frame the bolt traces a short segment. Intersect
@@ -91,6 +117,19 @@ impl Volley {
             let step = dt.min(bolt.life);
             bolt.position += bolt.velocity * step;
             bolt.life -= step;
+            let wall = self
+                .houses
+                .iter()
+                .filter_map(|&bounds| entry(prev, bolt.position, bounds))
+                .min_by(f32::total_cmp);
+            // Clip the segment first so a saucer behind a wall cannot steal the hit.
+            let step = if let Some(t) = wall {
+                bolt.position = prev.lerp(bolt.position, t);
+                step * t
+            } else {
+                step
+            };
+            let mut popped = false;
             for (i, z) in Z.into_iter().enumerate() {
                 if self.popped[i]
                     || z < bolt.position.z.min(prev.z) - RADII.z
@@ -103,9 +142,18 @@ impl Volley {
                     self.burst = dst;
                     self.burst_left = 0.64;
                     self.popped[i] = true;
+                    popped = true;
                     bolt.life = 0.;
                     break;
                 }
+            }
+            if wall.is_some() && !popped {
+                bolt.life = 0.;
+                self.impacts.push(DestroyAt {
+                    position: bolt.position,
+                    radius: 4.5,
+                    force: 14.,
+                });
             }
         }
     }
@@ -136,6 +184,44 @@ impl Volley {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_travelling_bolt_at_a_standing_wall_causes_damage() {
+        let bounds = (Vec3::new(18., 0., -12.), Vec3::new(22., 6., -10.));
+        let mut v = Volley::default();
+        v.houses.push(bounds);
+        v.fire(&Transform::from_xyz(20., 3., 0.), 7.);
+        v.step(0., 0.2);
+        assert!(v.impacts.is_empty());
+        v.step(0.2, 0.2);
+        assert_eq!(v.impacts.len(), 2);
+        for impact in &v.impacts {
+            assert!((impact.position.z + 10.).abs() < 1e-5);
+            assert!(impact.position.x > 18. && impact.position.x < 22.);
+        }
+        v.step(0.4, 0.5);
+        assert_eq!(v.impacts.len(), 2);
+        assert_eq!(v.score(), 0);
+        assert!(entry(Vec3::ZERO, Vec3::NEG_Z * 30., bounds).is_none());
+    }
+
+    #[test]
+    fn expired_shots_and_removed_houses_cause_no_blast() {
+        for alive in [false, true] {
+            let mut v = Volley::default();
+            if alive {
+                v.houses
+                    .push((Vec3::new(18., 0., -12.), Vec3::new(22., 6., -10.)));
+            }
+            v.bolts[0] = Bolt {
+                position: Vec3::new(20., 3., 0.),
+                velocity: Vec3::NEG_Z * 30.,
+                life: if alive { 0.12 } else { 0.8 },
+            };
+            v.step(0., 1.);
+            assert!(v.impacts.is_empty());
+        }
+    }
 
     fn fire_toward(p: Vec3, aim: Vec3, speed: f32) -> Volley {
         let plane = Transform::from_translation(p).looking_at(aim, Vec3::Y);

@@ -2809,6 +2809,8 @@ dependencies = [
  "bevy",
  "gameplay_economy",
  "physics_destruction",
+ "serde",
+ "serde_json",
  "shared_core",
  "world_3d_art",
 ]

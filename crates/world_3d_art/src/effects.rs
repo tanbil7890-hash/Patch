@@ -196,6 +196,7 @@ fn saucer_blocks_plane(plane: Vec3, eye: Vec3, pos: Vec3) -> bool {
 pub fn animate(
     view: Res<Presentation>,
     f: Res<Flight>,
+    campaign: Res<crate::CampaignView>,
     moment: Res<DemoMoment>,
     song: Res<SongPosition>,
     mut broken: MessageReader<GingerbreadDestroyedEvent>,
@@ -205,10 +206,12 @@ pub fn animate(
 ) {
     let t = view.shot;
     let is = |m| view.demo && *moment == m;
-    let battle = is(DemoMoment::RhythmEncounter);
+    let staged = !view.demo && campaign.locked();
+    let battle = is(DemoMoment::RhythmEncounter) || (staged && campaign.battle);
+    let finale = staged && campaign.finale && !campaign.battle && !campaign.market;
     let falling = is(DemoMoment::GingerbreadCollapse);
     let flying = !view.demo && matches!(f.page, Page::Flying | Page::Paused);
-    let running = flying || is(DemoMoment::FlightReveal);
+    let running = flying || is(DemoMoment::FlightReveal) || (staged && view.plane_visible);
     let collapse = if falling { t - 3.25 } else { -1. };
     for (frag, mut tr) in &mut pieces {
         *tr = shard(frag.0, collapse);
@@ -289,14 +292,11 @@ pub fn animate(
             Fx::Beam(side) => {
                 show = battle && phase < 0.58;
                 if show {
-                    let pos = Vec3::new(
-                        1.9 * (launch_time * 0.79).sin(),
-                        6.55 + 0.48 * (launch_time * 1.27).cos(),
-                        15.,
-                    );
-                    let a = pos
-                        + Quat::from_rotation_z(0.2 * (launch_time * 1.1).sin())
-                            * Vec3::new(side as f32 * 0.94, -0.29, -0.60);
+                    let a = crate::campaign::battle_plane(launch_time).transform_point(Vec3::new(
+                        side as f32 * 0.94,
+                        -0.29,
+                        -0.60,
+                    ));
                     let q = phase / 0.58;
                     *tr = ray(
                         a.lerp(demo_hit, (q - 0.32).max(0.)),
@@ -321,13 +321,25 @@ pub fn animate(
             Fx::Burst(i) => {
                 let pop = flying && f.volley.burst_left > 0.;
                 let ring = !pop && f.feedback > 0. && f.clean && flying;
-                show = (battle && phase >= 0.58) || ring || pop;
+                show = (battle && phase >= 0.58) || ring || pop || finale;
                 if show {
                     let a = i as f32 * 2.4;
-                    let (q, pos) = if pop {
+                    let (q, pos) = if finale {
+                        // Two staggered showers of sprinkles behind the winning aircraft.
+                        let wave = t * 0.64 + 0.5 * (i % 2) as f32;
+                        let x = if i % 2 == 0 { -0.8 } else { 5.6 };
+                        let y = 1.1 + 0.4 * campaign.cleared.min(3) as f32;
+                        (
+                            wave.fract(),
+                            view.camera.transform_point(Vec3::new(x, y, -11.)),
+                        )
+                    } else if pop {
                         (1. - f.volley.burst_left / 0.64, f.volley.burst)
                     } else if ring {
-                        (1. - f.feedback / 0.88, gate(f.passed.saturating_sub(1)))
+                        (
+                            1. - f.feedback / 0.88,
+                            crate::campaign::ring(f.chapter, f.passed.saturating_sub(1)),
+                        )
                     } else {
                         ((phase - 0.58) / 0.42, demo_hit)
                     };

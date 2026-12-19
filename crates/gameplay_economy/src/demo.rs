@@ -29,7 +29,8 @@ impl Plugin for GameplayDemoPlugin {
             (
                 sync_demo_moment_system.run_if(resource_equals(GameMode::Demo)),
                 handle_exit_demo_system,
-            ),
+            )
+                .in_set(crate::EconomyUpdate),
         );
     }
 }
@@ -179,6 +180,9 @@ mod tests {
         app.world_mut().write_message(ExitDemoRequested);
         app.update();
         assert!(!app.world().resource::<CandyMarket>().terminal_open);
-        assert_eq!(app.world().resource::<DiabetesState>().band, GlycemicBand::Stable);
+        assert_eq!(
+            app.world().resource::<DiabetesState>().band,
+            GlycemicBand::Stable
+        );
     }
 }

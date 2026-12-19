@@ -1,5 +1,6 @@
 use super::{airframe::Airframe, chase::Chase, sprinkles::Volley};
 use super::{geometry::*, landscape::*, village::*, ValleyCamera};
+use crate::{campaign, CampaignView, HouseTargets};
 use bevy::prelude::*;
 use bevy::{
     input::mouse::AccumulatedMouseMotion,
@@ -70,6 +71,7 @@ pub struct Flight {
     pub finish: Finish,
     pub prop_angle: f32,
     pub(crate) volley: Volley,
+    pub(crate) chapter: usize,
     pub hide_lead: bool,
     pub course_time: f32,
     pub feedback: f32,
@@ -86,6 +88,7 @@ impl Flight {
             hide_lead: self.hide_lead,
             best: self.best,
             seconds: self.seconds,
+            chapter: self.chapter,
             ..default()
         };
     }
@@ -139,7 +142,7 @@ impl Flight {
         self.prop_angle = (self.prop_angle + dt * (18. + 36. * self.air.throttle)).rem_euclid(TAU);
         let p = self.air.pos;
         while self.passed < COUNT && p.z <= gate(self.passed).z && old.z > p.z {
-            let target = gate(self.passed);
+            let target = campaign::ring(self.chapter, self.passed);
             let fraction = ((old.z - target.z) / (old.z - p.z)).clamp(0., 1.);
             self.clean = old.lerp(p, fraction).distance(target) < RADIUS;
             self.hit += usize::from(self.clean);
@@ -181,6 +184,8 @@ pub struct Propeller;
 pub struct Gate(usize);
 #[derive(Component)]
 pub struct GateBead(usize);
+#[derive(Resource)]
+pub struct GateMeshes([Handle<Mesh>; 3]);
 pub const OFFSETS: [(f32, f32); COUNT] = [
     (0., 0.),
     (-2.55, 0.6),
@@ -206,6 +211,35 @@ pub fn gate(i: usize) -> Vec3 {
     let z = 55. - i as f32 * 13.8;
     route(z) + Vec3::new(OFFSETS[i].0, OFFSETS[i].1, 0.)
 }
+fn rope(color: u32) -> Mesh {
+    let mut ring = Batch::default();
+    // A twisted candy rope has physical depth. The white ribbon spirals along it.
+    ring.patch(224, 14, |u, v| {
+        let a = u * TAU;
+        let b = v * TAU;
+        let dir = Vec3::new(a.cos(), a.sin(), 0.);
+        let n = dir * b.cos() + Vec3::Z * b.sin();
+        let col = if (u * 18. + v).fract() > 0.48 {
+            color
+        } else {
+            0xfff3c8
+        };
+        (dir * 2.46 + n * 0.151, n, pigment(col))
+    });
+    for i in 0..12 {
+        let a = i as f32 * TAU / 12.;
+        let p = Vec3::new(a.cos(), a.sin(), 0.) * 2.73;
+        ring.sweet(
+            p,
+            Vec3::new(0.18, 0.095, 0.092),
+            Quat::from_rotation_z(a),
+            pigment(0xffbe35),
+            8,
+        );
+    }
+    ring.mesh()
+}
+
 pub fn hangar(
     mut commands: Commands,
     server: Res<AssetServer>,
@@ -232,32 +266,9 @@ pub fn hangar(
                 ));
             }
         });
-    let mut ring = Batch::default();
-    // A twisted candy rope has physical depth. The white ribbon spirals along it.
-    ring.patch(224, 14, |u, v| {
-        let a = u * TAU;
-        let b = v * TAU;
-        let dir = Vec3::new(a.cos(), a.sin(), 0.);
-        let n = dir * b.cos() + Vec3::Z * b.sin();
-        let col = if (u * 18. + v).fract() > 0.48 {
-            0xed3055
-        } else {
-            0xfff3c8
-        };
-        (dir * 2.46 + n * 0.151, n, pigment(col))
-    });
-    for i in 0..12 {
-        let a = i as f32 * TAU / 12.;
-        let p = Vec3::new(a.cos(), a.sin(), 0.) * 2.73;
-        ring.sweet(
-            p,
-            Vec3::new(0.18, 0.095, 0.092),
-            Quat::from_rotation_z(a),
-            pigment(0xffbe35),
-            8,
-        );
-    }
-    let mesh = meshes.add(ring.mesh());
+    let styles = [0xed3055, 0x09a894, 0xf18a19].map(|color| meshes.add(rope(color)));
+    let mesh = styles[0].clone();
+    commands.insert_resource(GateMeshes(styles));
     let mat = mats.add(StandardMaterial {
         perceptual_roughness: 0.36,
         emissive: LinearRgba::rgb(0.12, 0.042, 0.018),
@@ -299,18 +310,29 @@ pub fn drive(
     mut moment: ResMut<DemoMoment>,
     mut clock: ResMut<DemoClock>,
     dialogue: Option<Res<DialogueActive>>,
+    campaign: Res<CampaignView>,
+    targets: Res<HouseTargets>,
+    mut damage: MessageWriter<shared_core::DestroyAt>,
     mut flight: ResMut<Flight>,
     mut view: ResMut<Presentation>,
 ) {
     let f = &mut *flight;
     let dt = time.delta_secs().min(0.08);
     let mut demo = *mode == GameMode::Demo;
+    let locked = !demo && campaign.locked();
+    f.chapter = if !demo && campaign.active {
+        campaign.chapter.min(2)
+    } else {
+        0
+    };
     let talking = dialogue.is_some_and(|d| d.0);
     let on = |key| keys.just_pressed(key);
     if on(KeyCode::F1) {
         f.hidden = !f.hidden;
     }
-    if f.was_demo && !demo {
+    if locked {
+        f.page = Page::Story;
+    } else if f.was_demo && !demo {
         f.launch();
     } else if !demo {
         match f.page {
@@ -362,7 +384,7 @@ pub fn drive(
     if demo || f.page != Page::Paused {
         f.seconds += dt;
     }
-    if !demo && f.page == Page::Flying && !talking {
+    if !demo && !locked && f.page == Page::Flying && !talking {
         if on(KeyCode::KeyL) {
             f.hide_lead = !f.hide_lead;
         }
@@ -373,9 +395,16 @@ pub fn drive(
             .input(&f.air, dt, motion.delta, orbit, zoom, on(KeyCode::KeyM));
         // A click on Take flight (or Space on the menu) isn't a shot.
         controls.fire &= f.course_time > 0. || on(KeyCode::KeyF);
+        f.volley.houses.clear();
+        if campaign.active {
+            f.volley.houses.extend_from_slice(&targets.0);
+        }
         f.step(dt, controls);
+        for hit in f.volley.impacts.drain(..) {
+            damage.write(hit);
+        }
     }
-    let in_flight = !demo && f.page == Page::Flying && !talking;
+    let in_flight = !demo && !locked && f.page == Page::Flying && !talking;
     if let Ok((window, mut pointer)) = cursor.single_mut() {
         let locked =
             in_flight && window.focused && (f.chase.aim.is_some() || keys.pressed(KeyCode::KeyC));
@@ -417,7 +446,9 @@ pub fn drive(
         |eye: Vec3, target: Vec3| Transform::from_translation(eye).looking_at(target, Vec3::Y);
     let intro = (!demo && matches!(f.page, Page::Title | Page::Results | Page::Story))
         || (demo && matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard));
-    if intro {
+    if locked {
+        campaign.shot(&mut view);
+    } else if intro {
         super::opening::shot(&mut view, *moment);
     } else if !demo {
         view.plane = f.air.pose();
@@ -457,10 +488,8 @@ pub fn drive(
                 )
             }
             DemoMoment::RhythmEncounter => {
-                let pos = Vec3::new(1.9 * (t * 0.79).sin(), 6.55 + 0.48 * (t * 1.27).cos(), 15.);
                 view.plane_visible = true;
-                view.plane = Transform::from_translation(pos)
-                    .with_rotation(Quat::from_rotation_z(0.2 * (t * 1.1).sin()));
+                view.plane = campaign::battle_plane(t);
                 look(
                     Vec3::new(1.1 * (t * 0.58).sin(), 10., 25.),
                     Vec3::new(0., 4.2, 2.),
@@ -495,6 +524,7 @@ pub struct Moving<'w> {
     rotor: Option<&'w Rotor>,
     balloon: Option<&'w Balloon>,
     gate: Option<&'w Gate>,
+    mesh: Option<&'w mut Mesh3d>,
     bead: Option<&'w GateBead>,
     sky: Option<&'w Sky>,
     ripples: Option<&'w Ripples>,
@@ -505,6 +535,7 @@ use bevy::ecs::query::QueryData;
 pub fn animate(
     view: Res<Presentation>,
     f: Res<Flight>,
+    gate_meshes: Res<GateMeshes>,
     mut actors: Query<
         Moving,
         Or<(
@@ -561,6 +592,15 @@ pub fn animate(
             tr.translation.z = 0.28 * (t * 0.81).sin();
         }
         if let Some(i) = actor.gate.map(|g| g.0).or_else(|| actor.bead.map(|b| b.0)) {
+            tr.translation = campaign::ring(f.chapter, i);
+            if actor.gate.is_some() {
+                if let Some(mut mesh) = actor.mesh {
+                    let style = &gate_meshes.0[f.chapter];
+                    if mesh.0 != *style {
+                        mesh.0 = style.clone();
+                    }
+                }
+            }
             *actor.visibility = if rings && i >= f.passed {
                 Visibility::Inherited
             } else {
@@ -576,6 +616,39 @@ pub fn animate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chapters_allow_an_unassisted_level_delivery_and_keep_the_route_on_retry() {
+        for (chapter, goal) in [2, 3, 4].into_iter().enumerate() {
+            let mut f = launched();
+            f.chapter = chapter;
+            f.launch();
+            assert_eq!(f.chapter, chapter);
+            for _ in 0..1200 {
+                f.step(1. / 60., Controls::default());
+            }
+            assert_eq!(f.finish, Finish::Delivered);
+            assert_eq!(f.page, Page::Results);
+            assert_eq!(f.passed, COUNT);
+            assert!(f.hit >= goal, "chapter {chapter} only scored {}", f.hit);
+        }
+    }
+
+    #[test]
+    fn chapter_centers_score_and_stay_clear_of_ground() {
+        for chapter in 1..=2 {
+            let mut f = launched();
+            f.chapter = chapter;
+            for i in 0..COUNT {
+                let p = campaign::ring(chapter, i);
+                assert!(p.y - RADIUS > ground(p.x, p.z));
+                assert_ne!(p, gate(i));
+                f.air.pos = p + Vec3::Z * 0.1;
+                f.step(1. / 30., Controls::default());
+                assert_eq!(f.hit, i + 1);
+            }
+        }
+    }
     #[test]
     fn every_ring_scores_once_and_restart_clears_the_run() {
         let mut f = Flight::default();

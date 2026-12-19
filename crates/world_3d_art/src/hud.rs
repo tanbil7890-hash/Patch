@@ -37,7 +37,15 @@ pub enum Label {
     Outcome,
     Medal,
     Best,
+    Campaign,
     Playback,
+}
+/// Only installed by the interactive campaign host. The offline recorder
+/// and other world-only apps keep their original courier menu.
+#[derive(Resource, Default)]
+pub struct CampaignMenu {
+    pub start: bool,
+    pub saved: bool,
 }
 #[derive(Component)]
 pub struct Flavor(bool);
@@ -166,7 +174,11 @@ fn sweet_button(
             BackgroundColor(rgb(CREAM).with_alpha(0.55)),
             Pickable::IGNORE,
         ));
-        b.spawn(faces.label(label, if primary { 4.18 } else { 3.58 }, CREAM, true));
+        let mut caption =
+            b.spawn(faces.label(label, if primary { 4.18 } else { 3.58 }, CREAM, true));
+        if label == "Campaign" {
+            caption.insert(Label::Campaign);
+        }
         b.spawn((
             Node {
                 min_width: vmin(4.4),
@@ -185,7 +197,7 @@ fn sweet_button(
     button.id()
 }
 
-pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
+pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<CampaignMenu>>) {
     let faces = Faces {
         display: server.load("fonts/LilitaOne.ttf"),
         copy: server.load("fonts/Nunito.ttf"),
@@ -241,6 +253,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
             }
         });
     let mut play = None;
+    let mut campaign = None;
     let mut demo = None;
     let mut story = None;
     commands
@@ -258,10 +271,20 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
             },
         ))
         .with_children(|p| {
-            play = Some(sweet_button(p, &faces, "Take flight", "ENTER", true));
+            if host.is_some() {
+                campaign = Some(sweet_button(p, &faces, "Campaign", "ENTER", true));
+                play = Some(sweet_button(p, &faces, "Free flight", "F", false));
+            } else {
+                play = Some(sweet_button(p, &faces, "Take flight", "ENTER", true));
+            }
             story = Some(sweet_button(p, &faces, "Story mode", "B", false));
             demo = Some(sweet_button(p, &faces, "Watch demo", "D", false));
         });
+    if let Some(button) = campaign {
+        commands
+            .entity(button)
+            .observe(|_: On<Activate>, mut menu: ResMut<CampaignMenu>| menu.start = true);
+    }
     commands
         .entity(play.unwrap())
         .observe(|_: On<Activate>, mut f: ResMut<Flight>| f.launch());
@@ -427,6 +450,8 @@ pub fn refresh(
     moment: Res<DemoMoment>,
     clock: Res<DemoClock>,
     dialogue: Res<DialogueActive>,
+    campaign: Res<crate::CampaignView>,
+    menu: Option<Res<CampaignMenu>>,
     mut panels: Query<(&Panel, &mut Node)>,
     mut fields: Query<(&Label, &mut Text)>,
 ) {
@@ -450,9 +475,9 @@ pub fn refresh(
                     f.page == Page::Flying
                         && (f.feedback > 0. || f.volley.burst_left > 0. || f.warning())
                 }
-                Panel::Story => f.page == Page::Story,
+                Panel::Story => f.page == Page::Story && !campaign.active,
                 Panel::Pause => f.page == Page::Paused,
-                Panel::Finish => f.page == Page::Results,
+                Panel::Finish => f.page == Page::Results && !campaign.active,
                 _ => false,
             }
         };
@@ -467,6 +492,13 @@ pub fn refresh(
     }
     for (field, mut text) in &mut fields {
         let s = match field {
+            Label::Campaign => {
+                if menu.as_ref().is_some_and(|m| m.saved) {
+                    "Continue".to_owned()
+                } else {
+                    "Campaign".to_owned()
+                }
+            }
             Label::Count if !demo => format!(
                 "Rings   {} / {COUNT}     ·     Glaze   {} / {}",
                 f.hit,
