@@ -379,7 +379,7 @@ mod tests {
                 assert_eq!(last, cue);
                 assert!(t < f64::from(cue.duration_secs()));
             }
-            assert_eq!(start, 123 * fps);
+            assert_eq!(start, (DemoMoment::total_tour_secs() * fps as f32).round() as u32);
         }
     }
 }

@@ -1157,7 +1157,8 @@ mod tests {
 
         // Let the whole tour play out.
         let mut seen_end = false;
-        for _ in 0..(140 * 60) {
+        let budget = ((DemoMoment::total_tour_secs() + 20.0) * 60.0) as usize;
+        for _ in 0..budget {
             app.update();
             seen_end |= moment(&app) == DemoMoment::EndCard;
             if phase(&app) != Phase::Demo {

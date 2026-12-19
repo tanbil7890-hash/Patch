@@ -78,9 +78,9 @@ wait "$encoder_pid" || result=$?
 encoder_pid=
 [[ $result == 0 ]] || fail "FFmpeg exited with status $result."
 
-# Closing the window mid-tour can return success. Only publish a full 123 s cut.
-[[ -s $stage/tour.mp4 ]] && grep -Eq '^frame=[[:space:]]*3690$' "$work/progress" \
-    || fail "Incomplete recording. Expected 3690 video frames."
+# Closing the window mid-tour can return success. Only publish a full 172 s cut.
+[[ -s $stage/tour.mp4 ]] && grep -Eq '^frame=[[:space:]]*5160$' "$work/progress" \
+    || fail "Incomplete recording. Expected 5160 video frames."
 [[ ! -e $output && ! -L $output ]] || fail "Output appeared during recording: $output"
 # A hard link publishes atomically and fails if another process won the name.
 ln "$stage/tour.mp4" "$output"
