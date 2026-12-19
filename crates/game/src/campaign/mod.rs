@@ -261,7 +261,10 @@ fn choose(
             Lost => {
                 let again = j.c.retry_battle;
                 if let Some(s) = j.book.saved.clone() {
+                    // Timing belongs to the player, even when the attempt failed.
+                    let offset = j.combat.judge_offset_secs;
                     s.restore(&mut j);
+                    j.combat.judge_offset_secs = offset;
                 } else {
                     j.reset();
                 }

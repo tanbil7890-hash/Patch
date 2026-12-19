@@ -10,9 +10,22 @@ cargo run -p game
 
 Heavy assets live in `assets/` and are tracked with Git LFS (`git lfs install` first).
 
-## Modes
-- Full game: `cargo run -p game --release`
-- Demo mode (quick guided slice for the live pitch): `cargo run -p game --release -- --demo`
+## Play
+
+Run `cargo run --release -p game` and pick a mode.
+
+| Key | Mode |
+| --- | --- |
+| Enter | Play or continue three deliveries with market stops and rhythm duels |
+| A | Lead two escorts against six Glaze interceptors |
+| O | Explore the valley and collect eight landmark stamps in any order |
+| F | Practice the nine-ring courier course |
+| B | Play the five-chapter branching story |
+| D | Watch the seven-scene tour. Press A to launch an air battle |
+
+Start directly with `cargo run --release -p game -- --battle` or `cargo run --release -p game -- --demo`.
+
+See the [flight and campaign controls](tools/valley/Controls.md) and the [playtests and packaging guide](tools/valley/README.md).
 
 Deadline: **3:30 PM EST (absolute latest)**. Everything must be deeply tested. See section 8 of the plan.
 - **Push immediately:** commit and push after every change, no asking (see AGENTS.md).

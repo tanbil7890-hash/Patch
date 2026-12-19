@@ -225,6 +225,10 @@ fn drive(
         }
         Duel => {
             if i == 0 && run.lost {
+                require!(
+                    (combat.judge_offset_secs - 0.005).abs() < 1e-6,
+                    "retry lost player calibration"
+                );
                 run.retried = true;
             }
             if age == 26 && !run.lost {
@@ -241,7 +245,10 @@ fn drive(
             require!(!enc.auto_play, "automatic battle assistance enabled");
             require!(enc.alien_index == i, "wrong opponent");
             if i == 0 && !run.lost {
-                // Deliberately leave one battle unanswered to exercise recovery.
+                // Change the offset, then let the shield expire to exercise recovery.
+                if age == 20 {
+                    keys.press(KeyCode::BracketRight);
+                }
                 return;
             }
             let hits = enc.perfects + enc.goods + enc.bads;

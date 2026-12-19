@@ -61,8 +61,13 @@ fn sync_demo_moment_system(
                 market.reset(DEMO_SEED);
                 market.terminal_open = false;
                 diabetes.reset(&mut sugar);
-                combat.clear();
-                combat.next_alien_index = 0;
+                // Each lap starts with stock gear and neutral calibration.
+                // Lifetime totals are used to verify one win per demo lap.
+                *combat = RhythmCombatState {
+                    encounters_won: combat.encounters_won,
+                    encounters_lost: combat.encounters_lost,
+                    ..default()
+                };
             }
             DemoMoment::FlightReveal => {
                 market.terminal_open = false;
@@ -139,7 +144,7 @@ fn handle_exit_demo_system(
         market.reset(DEMO_SEED.wrapping_add(1));
         market.terminal_open = false;
         diabetes.reset(&mut sugar);
-        combat.clear();
+        *combat = default();
     }
 }
 

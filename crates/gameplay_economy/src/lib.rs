@@ -802,6 +802,19 @@ mod tests {
             ))
             .add_plugins((SharedCorePlugin, DemoDirectorPlugin, GameplayEconomyPlugin));
 
+        // Starting the tour with a campaign loadout must not change its tuning.
+        {
+            let mut combat = app.world_mut().resource_mut::<rhythm::RhythmCombatState>();
+            combat.weapon_tier = 3;
+            combat.judge_offset_secs = 0.04;
+            combat.encounters_won = 2;
+        }
+        app.update();
+        let combat = app.world().resource::<rhythm::RhythmCombatState>();
+        assert_eq!(combat.weapon_tier, 1);
+        assert!(combat.judge_offset_secs.abs() < 1e-6);
+        assert_eq!(combat.encounters_won, 2);
+
         // Advance into rhythm encounter & dirty market/sugar state.
         app.world_mut()
             .write_message(rhythm::StartEncounterRequest {
@@ -813,12 +826,15 @@ mod tests {
         app.world_mut().resource_mut::<market::CandyMarket>().cash = 123.0;
         app.update();
 
+        app.world_mut().resource_mut::<rhythm::RhythmCombatState>().weapon_tier = 3;
         // Simulate Escape leaving demo mode.
         *app.world_mut().resource_mut::<GameMode>() = GameMode::Full;
         app.world_mut().write_message(ExitDemoRequested);
         app.update();
 
-        assert!(app.world().resource::<rhythm::RhythmCombatState>().active.is_none());
+        let combat = app.world().resource::<rhythm::RhythmCombatState>();
+        assert_eq!(combat.weapon_tier, 1);
+        assert!(combat.active.is_none());
         assert!(!app.world().resource::<market::CandyMarket>().terminal_open);
         assert!((app.world().resource::<market::CandyMarket>().cash - market::STARTING_CASH).abs() < 1e-3);
         assert!((app.world().resource::<BloodSugarLevel>().0 - diabetes::STARTING_SUGAR_LEVEL).abs() < 1e-4);

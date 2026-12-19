@@ -496,7 +496,27 @@ fn refresh(
                     .iter()
                     .flatten()
                     .any(|(q, _)| (q.x - p.x).abs() < unit * 7.5 && (q.y - p.y).abs() < unit * 2.6);
-                if !crowd {
+                // A range tag sits above its contact. If a closer escort
+                // passes behind that tag, keep only the red dot on radar.
+                let label = p - Vec2::Y * (3.8 * unit);
+                let overlaps_escort =
+                    fight
+                        .pilots
+                        .iter()
+                        .filter(|a| a.ally && a.hp > 0.)
+                        .any(|escort| {
+                            let pos = escort.pose.translation;
+                            let distance = view.camera.translation.distance(pos);
+                            if distance > view.camera.translation.distance(world) {
+                                return false;
+                            }
+                            let span = (290. / distance.max(1.)).clamp(2., 22.);
+                            project(pos).is_some_and(|q| {
+                                (q.x - label.x).abs() < unit * (span + 3.5)
+                                    && (q.y - label.y).abs() < unit * (0.5 * span + 1.45)
+                            })
+                        });
+                if !crowd && !overlaps_escort {
                     tags[i] = Some((p, world.distance(view.plane.translation)));
                 }
             } else {
