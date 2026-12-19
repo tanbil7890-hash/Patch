@@ -69,7 +69,7 @@ impl Bomber {
     pub(crate) fn hint(&self) -> &'static str {
         if self.ready() {
             if self.gunning {
-                "Tu-95   ·   Tail guns firing   ·   Space   Drop nuke"
+                "Tu-95   ·   Turrets firing   ·   Space   Drop nuke"
             } else {
                 "Tu-95   ·   Auto gunners   ·   Space   Drop nuke"
             }

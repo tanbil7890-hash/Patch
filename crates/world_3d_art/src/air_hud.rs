@@ -580,7 +580,7 @@ fn refresh(
             }
             .into()),
             _ if !live => continue,
-            Shield if atlas.is_some() && bomber.gunning && !bomber.ready() => set("Tail burst".into()),
+            Shield if atlas.is_some() && bomber.gunning && !bomber.ready() => set("Turret burst".into()),
             Shield if atlas.is_some() => set(crate::battlefield::district(f.air.pos).into()),
             Bar if atlas.is_some() => {
                 node.width = percent(12.5 * atlas.unwrap().count() as f32);

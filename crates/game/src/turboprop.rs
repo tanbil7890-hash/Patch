@@ -221,6 +221,7 @@ fn play(
     b: Res<Bomber>,
     f: Res<Flight>,
     master: Res<AudioMix>,
+    voice: Query<(), With<comms::Voice>>,
     mut motion: Local<Motion>,
     mut looping: Query<(Entity, &mut Motor, Option<&mut AudioSink>)>,
     mut strains: Query<(Entity, &mut Strain), Without<Motor>>,
@@ -269,6 +270,8 @@ fn play(
     } else {
         *motion = default();
     }
+    // Let the existing spool envelope fade the engine down under speech.
+    let intercom = if voice.is_empty() { 1. } else { 0.38 };
     for (e, mut m, sink) in &mut looping {
         let (level, rpm) = levels(m.layer, power, speed, motion.force);
         let duck = if b.impact.is_some() {
@@ -276,7 +279,11 @@ fn play(
         } else {
             1.
         };
-        let target = if flying { level * master * duck } else { 0. };
+        let target = if flying {
+            level * master * duck * intercom
+        } else {
+            0.
+        };
         m.speed += (rpm - m.speed) * (1. - (-dt * 3.3).exp());
         m.gain += (target - m.gain) * (1. - (-dt * if flying { 7. } else { 19. }).exp());
         if !flying && m.gain < 0.001 {
@@ -291,7 +298,7 @@ fn play(
 pub(super) fn install(app: &mut App) {
     app.add_systems(Startup, (prepare, comms::prepare))
         .add_systems(Update, finish.run_if(resource_exists::<Rendering>))
-        .add_systems(PostUpdate, (play, comms::mix));
+        .add_systems(PostUpdate, (comms::mix, play).chain());
 }
 
 #[cfg(test)]

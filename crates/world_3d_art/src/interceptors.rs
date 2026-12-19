@@ -1,7 +1,7 @@
-//! Three swept-wing interceptors take turns challenging the tail gunner.
+//! Three swept-wing interceptors take turns challenging the defensive crew.
 //! This is a visual encounter. It never touches damage, projectiles or scoring.
 use crate::{
-    bear::TAIL_MUZZLE,
+    bear::{DORSAL_MUZZLE, TAIL_MUZZLE, VENTRAL_MUZZLE},
     flight::Presentation,
     geometry::{pigment, Batch},
     Bomber, Flight, Page, WorldUpdate,
@@ -203,13 +203,37 @@ const CYCLE: f32 = 12.;
 #[derive(Component, Clone, Copy)]
 struct Detail(usize, Part);
 
+#[derive(Clone, Copy, PartialEq)]
+enum Station {
+    Sabre,
+    Tail,
+    Dorsal,
+    Ventral,
+}
+
+impl Station {
+    // Both waist stations can cover a nearly level pass. As the aircraft
+    // banks, hide the one facing away rather than tracing through the hull.
+    fn salvo(self, plane: &Transform, target: V) -> Option<(V, f32)> {
+        let sight = (target - plane.translation).normalize_or_zero();
+        let height = sight.dot(plane.rotation * V::Y);
+        let (muzzle, stagger) = match self {
+            Self::Tail => (TAIL_MUZZLE, 0.),
+            Self::Dorsal if height > -0.22 => (DORSAL_MUZZLE, 0.040),
+            Self::Ventral if height < 0.22 => (VENTRAL_MUZZLE, 0.080),
+            _ => return None,
+        };
+        Some((plane.transform_point(muzzle), stagger))
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Part {
     Hull,
     Flame,
     Wake(f32),
-    Tracer(bool, usize),
-    Flash(bool),
+    Tracer(Station, usize),
+    Flash(Station),
     Spark(usize),
     Smoke(usize),
 }
@@ -270,11 +294,20 @@ fn prepare(
         for sign in [-1., 1.] {
             effect(Part::Wake(sign), &vapor);
         }
-        for tail in [false, true] {
-            let mat = if tail { &hot } else { &pink };
-            effect(Part::Flash(tail), mat);
+        for station in [
+            Station::Sabre,
+            Station::Tail,
+            Station::Dorsal,
+            Station::Ventral,
+        ] {
+            let mat = if station == Station::Sabre {
+                &pink
+            } else {
+                &hot
+            };
+            effect(Part::Flash(station), mat);
             for k in 0..3 {
-                effect(Part::Tracer(tail, k), mat);
+                effect(Part::Tracer(station, k), mat);
             }
         }
         for k in 0..10 {
@@ -423,16 +456,14 @@ impl Jet {
                     0.009 + amount * 0.019,
                 ))
             }
-            Part::Tracer(tail, _) | Part::Flash(tail) => {
-                let (origin, dest, offset) = if tail {
+            Part::Tracer(station, _) | Part::Flash(station) => {
+                let friendly = station != Station::Sabre;
+                let (origin, dest, offset) = if friendly {
                     if !self.defensive() {
                         return None;
                     }
-                    (
-                        view.plane.transform_point(TAIL_MUZZLE),
-                        pose.translation,
-                        phase + 0.56,
-                    )
+                    let (origin, stagger) = station.salvo(&view.plane, pose.translation)?;
+                    (origin, pose.translation, phase + 0.56 + stagger)
                 } else {
                     if !(-1.05..0.08).contains(&phase) {
                         return None;
@@ -455,9 +486,9 @@ impl Jet {
                 let angle = clock.floor() * 1.73 + k as f32 * 2.3;
                 let aim = dest
                     + V::new(angle.sin(), angle.cos(), 0.)
-                        * if tail && self.hit {
+                        * if friendly && self.hit {
                             0.18
-                        } else if tail {
+                        } else if friendly {
                             1.62
                         } else {
                             0.56
@@ -466,7 +497,11 @@ impl Jet {
                 Some(line(
                     point((u - 0.15).max(0.)),
                     point(u + 0.015),
-                    if tail { 0.032 } else { 0.024 },
+                    if station == Station::Tail {
+                        0.032
+                    } else {
+                        0.024
+                    },
                 ))
             }
             Part::Spark(k) => {
@@ -568,6 +603,27 @@ fn fly(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn three_muzzle_points_follow_the_banked_airframe_and_respect_their_arcs() {
+        let plane = Transform::from_xyz(3., 156., -22.).with_rotation(Quat::from_rotation_z(0.89));
+        let rear = plane.transform_point(V::Z * 7.);
+        for (station, muzzle) in [
+            (Station::Tail, TAIL_MUZZLE),
+            (Station::Dorsal, DORSAL_MUZZLE),
+            (Station::Ventral, VENTRAL_MUZZLE),
+        ] {
+            assert_eq!(
+                station.salvo(&plane, rear).unwrap().0,
+                plane.transform_point(muzzle)
+            );
+        }
+        let up = plane.rotation * V::Y * 4.;
+        assert!(Station::Dorsal.salvo(&plane, rear - up).is_none());
+        assert!(Station::Ventral.salvo(&plane, rear + up).is_none());
+        assert!(Station::Dorsal.salvo(&plane, rear + up).is_some());
+        assert!(Station::Ventral.salvo(&plane, rear - up).is_some());
+    }
 
     #[test]
     fn staggered_salvos_at_altitude_and_a_clean_return_to_the_menu() {

@@ -69,6 +69,7 @@ fn thunder() -> Vec<f32> {
     let mut seed = 0xad427;
     let mut out = Vec::with_capacity(RATE * 13);
     let (mut bass, mut mid, mut deep, mut air) = (0., 0., 0., 0.);
+    let mut lows = [0.; 2];
     for i in 0..RATE * 13 / 2 {
         let t = i as f32 / RATE as f32;
         let w = noise(&mut seed);
@@ -86,7 +87,10 @@ fn thunder() -> Vec<f32> {
         let growl =
             ((TAU * t * 63.).sin() + 0.7 * (TAU * t * 90.).sin()) * 0.148 * (-t * 0.84).exp();
         let src = (crack + punch + shock + rumble + growl) * envelope;
-        for c in 0..2 {
+        // Preserve the initial crack, then leave the speech band clear
+        // for the crew while the low rumble travels across the valley.
+        let body = 1. - 0.74 * ((t - 0.90) / 0.55).clamp(0., 1.);
+        for (c, low) in lows.iter_mut().enumerate() {
             let mut x = src;
             for (frames, mix) in [
                 (8294 + c * 1283, 0.34),
@@ -97,7 +101,9 @@ fn thunder() -> Vec<f32> {
                     x += mix * out[(i - frames) * 2 + c];
                 }
             }
-            out.push(0.97 * (x * 1.65_f32).tanh() * ((6.5 - t) * 1.7).min(1.));
+            let full = 0.97 * (x * 1.65_f32).tanh();
+            *low += 0.013 * (full - *low);
+            out.push((full * body + *low * (1. - body) * 0.64) * ((6.5 - t) * 1.7).min(1.));
         }
     }
     out
@@ -155,16 +161,25 @@ impl Radio {
                 1 => 0,
                 2 => 1,
                 n if n % 3 == 0 => 2,
-                n if n % 3 == 1 && patrol.repelled > 0 => 3,
+                n if n % 3 == 1 => {
+                    if patrol.repelled > 0 {
+                        3
+                    } else {
+                        1
+                    }
+                }
                 _ => 7,
             }
         };
         self.next = self.elapsed
             + match line {
-                0 => 3.65,
-                1 => 7.75,
+                // Keep the first exchange tight. Leave space for the guns
+                // between later calls and the blast after a release.
+                0 | 6 => 2.85,
+                1 => 3.60,
+                2 | 4 => 4.10,
                 5 => 6.,
-                _ => 10.4,
+                _ => 4.65,
             };
         Some(line)
     }
@@ -212,11 +227,15 @@ pub(super) fn mix(
             }
         }
     }
+    // Account for the new line before deferred commands have spawned
+    // its player. Restore the full attack as soon as playback finishes.
+    let speaking = line.is_some() || (!impact && playing.iter().any(|(_, voice)| voice));
+    let background = if speaking { 0.50 } else { 1. };
     if let Some(index) = line {
         cmd.spawn((
             Voice,
             AudioPlayer::new(voices.0[index].clone()),
-            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(gain * 0.29)),
+            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(gain * 0.68)),
         ));
     }
     let mut sound = |index: usize, level: f32, rate: f32| {
@@ -234,12 +253,12 @@ pub(super) fn mix(
     if patrol.bursts != radio.last_burst && (!radio.struck || b.age > 1.1) {
         sound(
             6 + (patrol.bursts as usize % 2),
-            0.42,
+            0.42 * background,
             0.97 + 0.02 * (patrol.bursts % 4) as f32,
         );
     }
     if patrol.swoops != radio.last_pass && (!radio.struck || b.age > 1.1) {
-        sound(8, 0.24, 1.);
+        sound(8, 0.24 * background, 1.);
     }
     radio.last_burst = patrol.bursts;
     radio.last_pass = patrol.swoops;
@@ -256,5 +275,63 @@ mod tests {
             assert!(peak > 0.45 && peak <= 1.25, "peak {peak}");
             assert!(x[x.len() - 30..].iter().all(|s| s.abs() < 0.02));
         }
+    }
+}
+
+#[cfg(test)]
+mod radio_tests {
+    use super::{Bomber, Pursuit, Radio};
+    use bevy::prelude::Vec3;
+
+    const DT: f32 = 1. / 60.;
+
+    fn calls(r: &mut Radio, b: &Bomber, p: &Pursuit, ticks: usize) -> Vec<(usize, usize)> {
+        (0..ticks)
+            .filter_map(|t| r.update(b, p, DT).map(|id| (t, id)))
+            .collect()
+    }
+
+    #[test]
+    fn crew_reports_are_spaced_and_keep_coming() {
+        let mut p = Pursuit::default();
+        p.repelled = 1;
+        let seq = calls(&mut Radio::default(), &Bomber::default(), &p, 1800);
+        assert_eq!(seq.first(), Some(&(0, 0)));
+        assert!(seq.len() >= 7, "{seq:?}");
+        assert_eq!(seq[1].1, 1);
+        assert!((135..=225).contains(&seq[1].0));
+        assert!(seq[2..].iter().all(|&(_, id)| matches!(id, 2 | 3 | 7)));
+        for pair in seq.windows(2) {
+            let gap = pair[1].0 - pair[0].0;
+            assert!((60..=301).contains(&gap), "{pair:?}");
+        }
+        assert!(1800 - seq.last().unwrap().0 <= 301);
+    }
+
+    #[test]
+    fn sustained_contrails_prompt_one_altitude_call() {
+        let (mut r, mut b, p) = (Radio::default(), Bomber::default(), Pursuit::default());
+        assert_eq!(r.update(&b, &p, DT), Some(0));
+        b.contrails = true;
+        let seq = calls(&mut r, &b, &p, 900);
+        let mut altitude = seq.iter().filter(|&&(_, id)| id == 4);
+        assert!(altitude.next().is_some_and(|&(t, _)| t <= 301));
+        assert!(altitude.next().is_none());
+    }
+
+    #[test]
+    fn release_interrupts_then_impact_pauses_and_reports_resume() {
+        let (mut r, mut b, p) = (Radio::default(), Bomber::default(), Pursuit::default());
+        assert_eq!(r.update(&b, &p, DT), Some(0));
+        b.drop_position = Some(Vec3::Y);
+        assert_eq!(calls(&mut r, &b, &p, 30), [(0, 5)]);
+        b.drop_position = None;
+        b.impact = Some(Vec3::ZERO);
+        let seq = calls(&mut r, &b, &p, 540);
+        assert!(seq.len() >= 2, "{seq:?}");
+        assert_eq!(seq[0].1, 6);
+        assert!((60..=121).contains(&seq[0].0));
+        assert!((60..=301).contains(&(seq[1].0 - seq[0].0)));
+        assert!(seq[1..].iter().all(|&(_, id)| matches!(id, 2 | 3 | 7)));
     }
 }

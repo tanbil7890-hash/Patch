@@ -14,6 +14,9 @@ const RUBBER: u32 = 0x242a32;
 const GLASS: u32 = 0x162936;
 const AMBER: u32 = 0xd9ac54;
 
+// Midpoints of paired barrel tips in the mesh's local frame.
+pub(super) const DORSAL_MUZZLE: V = V::new(0., 0.511, 1.260);
+pub(super) const VENTRAL_MUZZLE: V = V::new(0., -0.457, 1.827);
 pub(super) const TAIL_MUZZLE: V = V::new(0., 0.145, 3.365);
 pub(super) const HUBS: [V; 4] = [
     V::new(-2.12, -0.095, -0.307),
@@ -328,13 +331,10 @@ fn fuselage(b: &mut Batch) {
         V::new(0.161, 0.07, 0.794),
         PANEL,
     );
-    oval(
-        b,
-        V::new(0., -0.158, 1.303),
-        V::new(0.122, 0.081, 0.31),
-        STEEL,
-    );
-    for (z, h) in [(-1.72, 0.137), (-0.41, 0.071), (0.737, 0.09), (1.29, 0.06)] {
+    // The upper mount occupies the original aft aerial station.
+    turret(b, V::new(0., 0.211, 0.736), DORSAL_MUZZLE);
+    turret(b, V::new(0., -0.185, 1.303), VENTRAL_MUZZLE);
+    for (z, h) in [(-1.72, 0.137), (-0.41, 0.071), (1.29, 0.06)] {
         b.box_at(
             V::new(0., 0.218 + h * 0.5, z),
             V::new(0.013, h, 0.043),
@@ -344,7 +344,7 @@ fn fuselage(b: &mut Batch) {
     }
     b.rod(
         V::new(0., 0.344, -1.698),
-        V::new(0., 0.375, 2.063),
+        V::new(0., 0.285, -0.40),
         0.0025,
         JOINT,
     );
@@ -368,6 +368,58 @@ fn fuselage(b: &mut Batch) {
         ] {
             oval(b, V::new(x * s, y, z), V::new(0.017, 0.031, 0.029), GLASS);
         }
+    }
+}
+
+// Shallow spun-metal cupolas. The broad dark bearing and the bright bevel
+// keep their outlines readable against the silver skin in the chase view.
+fn turret(b: &mut Batch, base: V, muzzle: V) {
+    let sign = base.y.signum();
+    let up = V::Y * sign;
+    let rim: [(f32, f32, u32); 9] = [
+        (-0.068, 0.162, PANEL),
+        (0.007, 0.155, LIGHT),
+        (0.024, 0.152, RUBBER),
+        (0.046, 0.148, STEEL),
+        (0.055, 0.158, AL),
+        (0.103, 0.144, PANEL),
+        (0.149, 0.109, LIGHT),
+        (0.167, 0.064, STEEL),
+        (0.171, 0., STEEL),
+    ];
+    for edge in rim.windows(2) {
+        let (y, radius, color) = edge[0];
+        let dy = edge[1].0 - y;
+        let dr = edge[1].1 - radius;
+        b.patch(24, 1, |u, v| {
+            let (s, c) = (sign * TAU * u).sin_cos();
+            let radial = V::new(c, 0., s);
+            let p = base + radial * (radius + dr * v) + up * (y + dy * v);
+            let n = (radial * dy - up * dr).normalize();
+            (p, n, pigment(color))
+        });
+    }
+    let cradle = base + up * 0.096 + V::Z * 0.109;
+    oval(b, cradle, V::new(0.104, 0.072, 0.063), JOINT);
+    for side in [-1., 1.] {
+        let cheek = cradle + V::X * (side * 0.097);
+        oval(b, cheek, V::new(0.028, 0.068, 0.078), AL);
+        oval(
+            b,
+            cheek + V::X * (side * 0.023),
+            V::new(0.009, 0.029, 0.029),
+            STEEL,
+        );
+        let offset = V::X * (side * 0.042);
+        let start = cradle + offset;
+        let end = muzzle + offset;
+        let collar = start.lerp(end, 0.34);
+        let lip = start.lerp(end, 0.89);
+        b.rod(start, collar, 0.029, STEEL);
+        b.rod(start.lerp(end, 0.28), collar, 0.030, LIGHT);
+        b.rod(collar, lip, 0.017, RUBBER);
+        b.rod(lip, end, 0.022, JOINT);
+        oval(b, end, V::splat(0.018), GLASS);
     }
 }
 
