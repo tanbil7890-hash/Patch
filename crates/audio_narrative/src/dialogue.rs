@@ -30,6 +30,23 @@ pub struct PlayBark(pub String);
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub struct SceneFinished(pub String);
 
+/// Sent next to [`SceneFinished`] whenever a scene chain stops. Unlike
+/// `SceneFinished` it names the scene the chain was in when it stopped
+/// (`last`) and says whether it ran out of statements with no `-> goto`
+/// (`completed`) or was cut short (replaced by another scene, or a broken
+/// jump). Chapter progression uses it: a chapter is done when the chain stops
+/// at the next chapter's start ([`DialogueRunner::stop_before`], `held`) or one
+/// of its end scenes *completes*. A story page that closes resets the runner
+/// and sends nothing.
+#[derive(Message, Debug, Clone, PartialEq, Eq)]
+pub struct SceneChainEnded {
+    pub root: String,
+    pub last: String,
+    pub completed: bool,
+    /// The chain stopped instead of jumping here (a `stop_before` scene).
+    pub held: Option<String>,
+}
+
 /// Ordering inside `Update`: director -> dialogue -> ui.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NarrativeSet {
@@ -157,6 +174,8 @@ pub enum DialogueEvent {
     /// Player advanced / confirmed (UI click sound).
     Confirm,
     Finished(String),
+    /// Always right after `Finished` (except for a missing start id).
+    Ended { root: String, last: String, completed: bool, held: Option<String> },
 }
 
 /// One frame of player intent.
@@ -271,9 +290,23 @@ pub struct DialogueRunner {
     bark_queue: VecDeque<(String, f32)>,
     bark_cursor: HashMap<String, usize>,
     pub time_in_scene: f32,
+    /// Scene ids a `-> goto` or choice may not enter: the chain stops there
+    /// instead (a completed end with `held` set). Starting one of them with
+    /// [`DialogueRunner::start`] is fine. The full game's chapter gates fill
+    /// this in (`chapters`); it is empty in the demo.
+    pub stop_before: Vec<String>,
+    /// Played right away (as a new root) when a chain is held by
+    /// `stop_before`, so the box never goes empty at a chapter boundary (the
+    /// game leaves the Story page as soon as dialogue stops). The full game
+    /// puts the gate hint here.
+    pub hold_scene: Option<String>,
 }
 
 impl DialogueRunner {
+    fn stops_at(&self, target: &str) -> bool {
+        self.stop_before.iter().any(|s| s == target)
+    }
+
     pub fn is_active(&self) -> bool {
         self.scene.is_some()
     }
@@ -301,7 +334,8 @@ impl DialogueRunner {
     /// Start `id`, replacing any running scene.
     pub fn start(&mut self, book: &StoryBook, id: &str, out: &mut Vec<DialogueEvent>) {
         if let Some(old) = self.scene.take() {
-            out.push(DialogueEvent::Finished(old.root));
+            out.push(DialogueEvent::Finished(old.root.clone()));
+            out.push(DialogueEvent::Ended { root: old.root, last: old.id, completed: false, held: None });
         }
         self.reset_scene_state();
         if book.scene(id).is_none() {
@@ -463,13 +497,17 @@ impl DialogueRunner {
 
     /// Follow a goto / choice target, or finish if it doesn't exist.
     fn jump(&mut self, book: &StoryBook, target: &str, out: &mut Vec<DialogueEvent>) {
+        if self.stops_at(target) {
+            self.hold(book, target.to_string(), out);
+            return;
+        }
         let root = self.root_id().unwrap_or_default().to_string();
         if book.scene(target).is_some() {
             self.enter_scene(book, target, root, out);
             self.begin_statement(book, out);
         } else {
             warn!("dialogue: jump to unknown scene `{target}`");
-            self.finish(out);
+            self.finish(out, false);
         }
     }
 
@@ -481,7 +519,7 @@ impl DialogueRunner {
                 return;
             };
             let Some(st) = scene.statements.get(self.index).cloned() else {
-                self.finish(out);
+                self.finish(out, true);
                 return;
             };
             let card = scene.card;
@@ -529,10 +567,14 @@ impl DialogueRunner {
                     return;
                 }
                 Statement::Goto(target) => {
+                    if self.stops_at(&target) {
+                        self.hold(book, target, out);
+                        return;
+                    }
                     hops += 1;
                     if hops > MAX_GOTO_HOPS || book.scene(&target).is_none() {
                         warn!("dialogue: can't follow `-> {target}` (missing or looping)");
-                        self.finish(out);
+                        self.finish(out, false);
                         return;
                     }
                     let root = self.root_id().unwrap_or_default().to_string();
@@ -542,9 +584,29 @@ impl DialogueRunner {
         }
     }
 
-    fn finish(&mut self, out: &mut Vec<DialogueEvent>) {
+    /// `completed` = the scene ran out of statements (a natural end).
+    fn finish(&mut self, out: &mut Vec<DialogueEvent>, completed: bool) {
+        self.finish_held(out, completed, None);
+    }
+
+    /// End the chain in front of `target`, then play `hold_scene` if any.
+    fn hold(&mut self, book: &StoryBook, target: String, out: &mut Vec<DialogueEvent>) {
+        self.finish_held(out, true, Some(target));
+        let Some(next) = self.hold_scene.clone() else {
+            return;
+        };
+        // A hold scene that is itself held would loop; skip it.
+        if self.stops_at(&next) || book.scene(&next).is_none() {
+            return;
+        }
+        self.enter_scene(book, &next, next.clone(), out);
+        self.begin_statement(book, out);
+    }
+
+    fn finish_held(&mut self, out: &mut Vec<DialogueEvent>, completed: bool, held: Option<String>) {
         if let Some(s) = self.scene.take() {
-            out.push(DialogueEvent::Finished(s.root));
+            out.push(DialogueEvent::Finished(s.root.clone()));
+            out.push(DialogueEvent::Ended { root: s.root, last: s.id, completed, held });
         }
         self.reset_scene_state();
     }
@@ -633,6 +695,7 @@ pub fn read_input(
 #[derive(SystemParam)]
 struct DialogueOut<'w> {
     finished: MessageWriter<'w, SceneFinished>,
+    ended: MessageWriter<'w, SceneChainEnded>,
     sfx: MessageWriter<'w, PlaySfx>,
     blips: MessageWriter<'w, PlayVoiceBlip>,
     music: MessageWriter<'w, PlayMusic>,
@@ -687,6 +750,9 @@ fn run_dialogue(
             DialogueEvent::Finished(id) => {
                 out.finished.write(SceneFinished(id));
             }
+            DialogueEvent::Ended { root, last, completed, held } => {
+                out.ended.write(SceneChainEnded { root, last, completed, held });
+            }
         }
     }
     active.set_if_neq(DialogueActive(runner.is_active()));
@@ -702,6 +768,7 @@ pub(crate) fn ensure_common(app: &mut App) {
         .add_message::<StartScene>()
         .add_message::<PlayBark>()
         .add_message::<SceneFinished>()
+        .add_message::<SceneChainEnded>()
         .init_resource::<DialogueRunner>()
         .configure_sets(
             Update,
@@ -977,6 +1044,97 @@ mod tests {
         assert_eq!(finished(&out), vec!["a".to_string()]);
         assert_eq!(r.scene_id(), Some("b"));
         assert_eq!(r.index, 0);
+    }
+
+    fn ended(out: &[DialogueEvent]) -> Vec<(String, String, bool)> {
+        out.iter()
+            .filter_map(|e| match e {
+                DialogueEvent::Ended { root, last, completed, .. } => Some((root.clone(), last.clone(), *completed)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn chain_end_names_the_last_scene_and_how_it_ended() {
+        let b = book("== a
+-> b
+== b
+Kid: in b
+> go -> c
+== c
+Kid: in c
+== d
+Kid: d
+== e
+-> nowhere_at_all
+");
+        let mut r = DialogueRunner::default();
+        let mut out = Vec::new();
+        r.start(&b, "a", &mut out);
+        run(&mut r, &b, 30.0, true, &mut out);
+        assert_eq!(ended(&out), vec![("a".into(), "c".into(), true)]);
+
+        // Replaced mid-scene: not completed.
+        let mut out = Vec::new();
+        r.start(&b, "a", &mut out);
+        r.start(&b, "d", &mut out);
+        assert_eq!(ended(&out), vec![("a".into(), "b".into(), false)]);
+
+        // A broken goto is not a natural end either.
+        let mut out = Vec::new();
+        let (broken, _) = StoryBook::parse_lenient("== e
+Kid: x
+-> nowhere_at_all
+");
+        r.start(&broken, "e", &mut out);
+        run(&mut r, &broken, 10.0, true, &mut out);
+        assert_eq!(ended(&out).last(), Some(&("e".into(), "e".into(), false)));
+        // Finished always comes with Ended.
+        assert_eq!(finished(&out).len(), ended(&out).len());
+    }
+
+    #[test]
+    fn stop_before_holds_gotos_and_choices_but_not_starts() {
+        let b = book("== a\nKid: one\n-> gate\n== gate\nKid: two\n== c\n> go -> gate\n");
+        let mut r = DialogueRunner { stop_before: vec!["gate".into()], ..default() };
+        let mut out = Vec::new();
+        r.start(&b, "a", &mut out);
+        run(&mut r, &b, 10.0, true, &mut out);
+        assert!(!r.is_active());
+        assert!(out.contains(&DialogueEvent::Ended {
+            root: "a".into(),
+            last: "a".into(),
+            completed: true,
+            held: Some("gate".into()),
+        }));
+        assert!(!out.iter().any(|e| matches!(e, DialogueEvent::LineStarted { text, .. } if text == "two")));
+
+        let mut out = Vec::new();
+        r.start(&b, "c", &mut out);
+        run(&mut r, &b, 10.0, true, &mut out);
+        assert!(out.iter().any(|e| matches!(e, DialogueEvent::Ended { held: Some(h), .. } if h == "gate")));
+
+        // Starting the held scene directly plays it.
+        let mut out = Vec::new();
+        r.start(&b, "gate", &mut out);
+        assert_eq!(r.scene_id(), Some("gate"));
+        // A hold scene takes over in the same tick, so the box never empties.
+        let hb = book("== a\n-> gate\n== gate\nKid: two\n== hint\nKid: not yet\n");
+        r.stop_before = vec!["gate".into()];
+        r.hold_scene = Some("hint".into());
+        let mut out = Vec::new();
+        r.start(&hb, "a", &mut out);
+        assert_eq!(r.root_id(), Some("hint"));
+        assert!(r.is_active());
+        assert!(out.iter().any(|e| matches!(e, DialogueEvent::Ended { held: Some(h), .. } if h == "gate")));
+        r.hold_scene = None;
+        // Without the barrier the goto runs straight through.
+        r.stop_before.clear();
+        let mut out2 = Vec::new();
+        r.start(&b, "a", &mut out2);
+        run(&mut r, &b, 10.0, true, &mut out2);
+        assert!(out2.iter().any(|e| matches!(e, DialogueEvent::LineStarted { text, .. } if text == "two")));
     }
 
     #[test]

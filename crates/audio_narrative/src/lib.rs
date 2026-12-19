@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 pub mod beat;
 pub mod beatmap;
+pub mod chapters;
 pub mod dialogue;
 pub mod director;
 pub mod music;
@@ -194,6 +195,7 @@ impl Plugin for AudioNarrativePlugin {
                 dialogue::DialoguePlugin,
                 ui::DialogueUiPlugin,
                 director::NarrativeDirectorPlugin,
+                chapters::ChapterPlugin,
             ));
     }
 }
