@@ -8,21 +8,21 @@ use shared_core::{DemoClock, DemoMoment, GameMode, Presenting};
 /// (moment, start second, title, detail). Each caption shows for
 /// `CAPTION_SECS` unless the next one starts sooner.
 pub const CAPTIONS: &[(DemoMoment, f32, &str, &str)] = &[
-    (DemoMoment::TitleCard, 1.0, "Made in one day", "Four of us, 100% Rust, no game engine editor"),
-    (DemoMoment::FlightReveal, 1.0, "Fly the whole valley", "Every model comes from our own Blender scripts"),
-    (DemoMoment::FlightReveal, 8.5, "The Glaze have arrived", "Aliens made of radioactive frosting"),
-    (DemoMoment::FlightReveal, 14.5, "Candy nukes", "Pink mushroom clouds with a real blast radius"),
-    (DemoMoment::GingerbreadCollapse, 1.0, "Gingerbread that really breaks", "Each house is 30 to 60 pieces resting on each other"),
-    (DemoMoment::GingerbreadCollapse, 9.0, "Knock out a wall", "and the roof comes down after it"),
-    (DemoMoment::RhythmEncounter, 1.0, "Fight on the beat", "Four lanes. Your guns fire when the drum hits."),
-    (DemoMoment::RhythmEncounter, 11.0, "They sort candy by color", "Blue and green go first. The story is about why that's wrong."),
-    (DemoMoment::RhythmEncounter, 23.0, "Four candy weapons", "Licorice laser, sprinkle minigun, rock-candy rifle, gumball cannon"),
-    (DemoMoment::SourPatchBeat, 1.5, "A story that takes about an hour", "Five chapters with the Sour Patch Kids on the night shift"),
-    (DemoMoment::SourPatchBeat, 20.0, "No audio files", "The whole orchestra is written in Rust and plays live"),
-    (DemoMoment::SourPatchBeat, 36.0, "The kids work the mill all day", "At night they sit by the lantern and talk"),
-    (DemoMoment::MarketCrash, 1.0, "Wreck stuff, crash the market", "Six candy stocks react live to what you break"),
-    (DemoMoment::MarketCrash, 10.0, "Watch your blood sugar", "Eat too much candy to heal and it's game over"),
-    (DemoMoment::EndCard, 1.0, "Galactose Galore", "Out now on Linux and Mac"),
+    (DemoMoment::TitleCard, 1.0, "Galactose Galore", "A candy war game, built in one day by a team of four"),
+    (DemoMoment::FlightReveal, 1.0, "Creativity: a candy war on the beat", "Flight, rhythm combat, a stock market and a story in one game"),
+    (DemoMoment::FlightReveal, 8.0, "Meet the Glaze", "Frosting aliens who sort candy by color"),
+    (DemoMoment::FlightReveal, 14.0, "Candy nukes", "Pink mushroom clouds with a real blast radius"),
+    (DemoMoment::GingerbreadCollapse, 1.0, "Tech: real destruction physics", "Each house is 30 to 60 pieces, simulated live in Rust"),
+    (DemoMoment::GingerbreadCollapse, 10.0, "Every model is code", "All 3D art comes from our own Blender scripts. No asset store."),
+    (DemoMoment::RhythmEncounter, 1.0, "Functionality: fight on the beat", "Four lanes, judged to the millisecond. Your guns fire on the drum."),
+    (DemoMoment::RhythmEncounter, 12.0, "Impact: a story about prejudice", "The Glaze target blue and green candy. The game shows why that's wrong."),
+    (DemoMoment::RhythmEncounter, 25.0, "Four candy weapons", "Licorice laser, sprinkle minigun, rock-candy rifle, gumball cannon"),
+    (DemoMoment::SourPatchBeat, 1.5, "A five-chapter, hour-long story", "Choices, a strike vote, and the Sour Patch Kids night shift"),
+    (DemoMoment::SourPatchBeat, 18.0, "No audio files at all", "Every note of music and every voice is synthesized live in Rust"),
+    (DemoMoment::SourPatchBeat, 34.0, "Theme: everything is candy", "Gingerbread towns, caramel rivers, a sugar mill and a Sugar Moon"),
+    (DemoMoment::MarketCrash, 1.0, "Six live candy stocks", "The market reacts to every house you break and every color targeted"),
+    (DemoMoment::MarketCrash, 10.0, "Impact: watch your blood sugar", "Heal with candy and you risk a sugar crash. Health stakes, made fun."),
+    (DemoMoment::EndCard, 1.0, "Galactose Galore", "Written in Rust: 30,000+ lines, 300+ tests, runs on Mac and Linux"),
 ];
 
 pub const CAPTION_SECS: f32 = 6.5;
