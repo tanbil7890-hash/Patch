@@ -168,7 +168,9 @@ mod tests {
         assert_eq!(deck.slides[0].layout, Layout::Title);
         assert_eq!(deck.slides[0].title, PROJECT_NAME);
         assert_eq!(deck.slides[deck.intro_len - 1].layout, Layout::Window);
-        assert_eq!(deck.slides[3].title, "22,230");
+        // The line count changes as we write code; just check it is a number.
+        assert!(deck.slides[3].title.chars().all(|c| c.is_ascii_digit() || c == ','));
+        assert!(deck.slides[3].title.chars().any(|c| c.is_ascii_digit()));
         assert_eq!(deck.slides[4].lines.len(), 2);
         let last = deck.slides.last().unwrap();
         assert_eq!(last.layout, Layout::Closing);
