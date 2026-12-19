@@ -1,5 +1,5 @@
 //! Performance-friendly pools for the scripted set pieces. No per-frame entity churn.
-use crate::{flight::*, geometry::*, village::*};
+use crate::{flight::*, geometry::*, sprinkles, village::*};
 use bevy::{light::NotShadowCaster, prelude::*};
 use shared_core::{config::DEMO_SEED, DemoMoment, GingerbreadDestroyedEvent, SongPosition};
 use std::f32::consts::TAU;
@@ -9,6 +9,7 @@ pub enum Fx {
     Saucer(usize),
     GlazeRay,
     Beam(i32),
+    Bolt(usize, bool),
     Burst(usize),
     Debris(Vec3, f32, bool),
     Dash(usize),
@@ -26,7 +27,7 @@ pub fn prepare(
     mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
     commands.init_resource::<Blast>();
-    for i in 0..3 {
+    for i in 0..sprinkles::SAUCERS {
         commands.spawn((
             Fx::Saucer(i),
             model(&server, "glaze"),
@@ -70,6 +71,11 @@ pub fn prepare(
     spawn(Fx::GlazeRay, laser.clone(), berry);
     for side in [-1, 1] {
         spawn(Fx::Beam(side), laser.clone(), mint.clone());
+    }
+    let core = mat(0xfff6ba, 4.);
+    for i in 0..sprinkles::BOLTS {
+        spawn(Fx::Bolt(i, false), laser.clone(), mint.clone());
+        spawn(Fx::Bolt(i, true), sphere.clone(), core.clone());
     }
     let mut rng = Dice(DEMO_SEED ^ 0x1177);
     for i in 0..112 {
@@ -209,26 +215,31 @@ pub fn animate(
     };
     let phase = beat.rem_euclid(1.);
     let target = saucer((beat.floor().max(0.) as usize) % 3, t);
-    let shot = if battle {
-        phase < 0.32
+    let beat_secs = if song.playing {
+        60. / (song.bpm as f32).max(1.)
     } else {
-        flying && f.flash > 0.23
+        0.5
     };
-    let beam_end = if battle {
-        target
-    } else {
-        view.plane.translation + view.plane.rotation * Vec3::NEG_Z * 21.
-    };
+    let launch_time = t - phase * beat_secs;
+    let demo_hit = saucer(
+        (beat.floor().max(0.) as usize) % 3,
+        launch_time + 0.58 * beat_secs,
+    );
     let invader = HOUSE + Vec3::new(-3.6, 8.1 + 0.58 * t.sin(), -0.9);
     for (kind, mut tr, mut vis) in &mut objects {
         let mut show = true;
         match *kind {
             Fx::Saucer(i) => {
-                let pos = if battle {
+                let pos = if flying {
+                    let pos = sprinkles::saucer(i, f.course_time);
+                    let ahead = f.next_z - pos.z;
+                    show = !f.volley.popped[i] && (0.0..55.).contains(&ahead);
+                    pos
+                } else if battle && i < 3 {
                     saucer(i, t)
                 } else if falling && i == 0 {
                     invader
-                } else if is(DemoMoment::FlightReveal) {
+                } else if is(DemoMoment::FlightReveal) && i < 3 {
                     Vec3::new(
                         -15. + 8. * i as f32,
                         14. + (t + i as f32).cos(),
@@ -247,42 +258,63 @@ pub fn animate(
             }
             Fx::GlazeRay => {
                 if falling && (2.74..3.45).contains(&t) {
-                    *tr = ray(invader - Vec3::Y * 1.3125, HOUSE + Vec3::Y * 4.5, 0.093);
+                    let a = invader - Vec3::Y * 1.3125;
+                    let b = HOUSE + Vec3::Y * 4.5;
+                    let q = (t - 2.74) / 0.51;
+                    *tr = ray(a.lerp(b, (q - 0.4).max(0.)), a.lerp(b, q.min(1.)), 0.093);
                 } else if battle && (0.56..0.79).contains(&phase) {
-                    *tr = ray(
-                        target - Vec3::Y * 1.3125,
-                        view.plane.translation + Vec3::new(1.6, -0.4, 0.),
-                        0.063,
-                    );
+                    let a = target - Vec3::Y * 1.3125;
+                    let b = view.plane.translation + Vec3::new(1.6, -0.4, 0.);
+                    let q = (phase - 0.56) / 0.20;
+                    *tr = ray(a.lerp(b, (q - 0.36).max(0.)), a.lerp(b, q.min(1.)), 0.063);
                 } else {
                     show = false;
                 }
             }
             Fx::Beam(side) => {
-                show = shot;
+                show = battle && phase < 0.58;
                 if show {
+                    let pos = Vec3::new(
+                        1.9 * (launch_time * 0.79).sin(),
+                        6.55 + 0.48 * (launch_time * 1.27).cos(),
+                        15.,
+                    );
+                    let a = pos
+                        + Quat::from_rotation_z(0.2 * (launch_time * 1.1).sin())
+                            * Vec3::new(side as f32 * 0.94, -0.29, -0.60);
+                    let q = phase / 0.58;
                     *tr = ray(
-                        view.plane
-                            .transform_point(Vec3::new(side as f32 * 0.94, -0.29, -0.60)),
-                        beam_end,
-                        0.05,
+                        a.lerp(demo_hit, (q - 0.32).max(0.)),
+                        a.lerp(demo_hit, q),
+                        0.065,
                     );
                 }
             }
+            Fx::Bolt(i, head) => {
+                let bolt = f.volley.bolts[i];
+                show = flying && bolt.life > 0.;
+                if show {
+                    *tr = if head {
+                        Transform::from_translation(bolt.position).with_scale(Vec3::splat(0.105))
+                    } else {
+                        let tail = bolt.position
+                            - bolt.velocity * (sprinkles::LIFE - bolt.life).min(0.076);
+                        ray(tail, bolt.position, 0.063)
+                    };
+                }
+            }
             Fx::Burst(i) => {
-                let ring = f.feedback > 0. && f.clean && flying;
-                show = (battle && phase < 0.77) || ring;
+                let pop = flying && f.volley.burst_left > 0.;
+                let ring = !pop && f.feedback > 0. && f.clean && flying;
+                show = (battle && phase >= 0.58) || ring || pop;
                 if show {
                     let a = i as f32 * 2.4;
-                    let q = if ring {
-                        1. - f.feedback / 0.88
+                    let (q, pos) = if pop {
+                        (1. - f.volley.burst_left / 0.64, f.volley.burst)
+                    } else if ring {
+                        (1. - f.feedback / 0.88, gate(f.passed.saturating_sub(1)))
                     } else {
-                        phase / 0.77
-                    };
-                    let pos = if ring {
-                        gate(f.passed.saturating_sub(1))
-                    } else {
-                        target
+                        ((phase - 0.58) / 0.42, demo_hit)
                     };
                     let p = pos
                         + Vec3::new(a.cos(), a.sin(), (a * 1.7).sin() * 0.45)
@@ -332,7 +364,8 @@ pub fn animate(
                     *tr = Transform::from_translation(p)
                         .with_rotation(view.plane.rotation)
                         .with_scale(
-                            Vec3::new(0.035, 0.035, 0.135 + f.boost * 0.13) * (1. - q).max(0.04),
+                            Vec3::new(0.035, 0.035, 0.135 + f.throttle() * 0.13)
+                                * (1. - q).max(0.04),
                         );
                 }
             }

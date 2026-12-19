@@ -2,14 +2,24 @@
 //! With --demo, capture seven fixed camera cues. Otherwise, capture the menu and
 //! press Enter for one frame to test the normal launch path and chase camera.
 //! PATCH_CAPTURE_PASSES=N repeats the seven cues for a quick transition check.
+//! With PATCH_CAPTURE_DIR and no --demo, PATCH_PLAYTEST=1 exercises the flight
+//! controls and story, using the live input path on a 60 Hz virtual clock.
+//! With --demo and no capture directory, PATCH_SOAK_LOOPS=N watches the real
+//! director. Its clock advances 200 ms per update without skipping any cues.
 
 use bevy::{
     input::InputSystems,
     prelude::*,
     render::view::screenshot::{save_to_disk, Screenshot, ScreenshotCaptured},
+    time::{TimeSystems, TimeUpdateStrategy},
 };
-use shared_core::{DemoClock, DemoMoment, GameMode};
-use std::{fs, path::PathBuf};
+use shared_core::{DemoClock, DemoMoment, DialogueActive, GameMode};
+use std::{
+    env, fs,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+use world_3d_art::{Flight, Page};
 
 pub struct CapturePlugin;
 
@@ -27,6 +37,9 @@ const TOUR: [(DemoMoment, f32, &str); 7] = [
 struct Capture {
     dir: PathBuf,
     demo: bool,
+    play: bool,
+    bank_speed: f32,
+    pause_time: f32,
     remaining: u32,
     step: usize,
     frame: u32,
@@ -36,7 +49,27 @@ struct Capture {
 
 impl Plugin for CapturePlugin {
     fn build(&self, app: &mut App) {
-        let Some(dir) = std::env::var_os("PATCH_CAPTURE_DIR").filter(|s| !s.is_empty()) else {
+        let demo = app.world().get_resource::<GameMode>() == Some(&GameMode::Demo);
+        let Some(dir) = env::var_os("PATCH_CAPTURE_DIR").filter(|s| !s.is_empty()) else {
+            if let Some(raw) = env::var_os("PATCH_SOAK_LOOPS").filter(|s| !s.is_empty()) {
+                let count = raw
+                    .to_str()
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .unwrap_or(0);
+                if !demo || count == 0 {
+                    error!("PATCH_SOAK_LOOPS requires --demo and a positive integer loop count");
+                    app.add_systems(Startup, |mut exit: MessageWriter<AppExit>| {
+                        exit.write(AppExit::error());
+                    });
+                    return;
+                }
+                info!("Watching {count} natural demo loops at 200 ms virtual time per frame");
+                app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                    200,
+                )))
+                .insert_resource(Soak::new(count))
+                .add_systems(Last, observe_tour);
+            }
             return;
         };
         let dir = PathBuf::from(dir);
@@ -47,7 +80,12 @@ impl Plugin for CapturePlugin {
             });
             return;
         }
-        let demo = app.world().get_resource::<GameMode>() == Some(&GameMode::Demo);
+        let play = !demo && env::var("PATCH_PLAYTEST").as_deref() == Ok("1");
+        if play {
+            info!("Playtest enabled at 60 virtual frames per second");
+            app.insert_resource(TimeUpdateStrategy::ManualDuration(STEP))
+                .add_systems(First, playtest_time.before(TimeSystems));
+        }
         let passes = std::env::var("PATCH_CAPTURE_PASSES")
             .ok()
             .and_then(|s| s.parse::<u32>().ok())
@@ -57,6 +95,9 @@ impl Plugin for CapturePlugin {
         app.insert_resource(Capture {
             dir,
             demo,
+            play,
+            bank_speed: 0.0,
+            pause_time: 0.0,
             remaining: if demo { passes } else { 1 },
             step: 0,
             frame: 0,
@@ -77,6 +118,8 @@ fn capture(
     mut moment: ResMut<DemoMoment>,
     mut clock: ResMut<DemoClock>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
+    flight: Res<Flight>,
+    dialogue: Res<DialogueActive>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let stage = run.step % TOUR.len();
@@ -89,6 +132,12 @@ fn capture(
         clock.in_moment = seconds;
         clock.hold = true;
         label
+    } else if run.play {
+        let shot = PLAY[run.step];
+        if !run.pending {
+            controls(&mut keys, shot, run.frame);
+        }
+        shot.0
     } else if run.step == 0 {
         "full"
     } else {
@@ -100,11 +149,35 @@ fn capture(
         "flying"
     };
     run.frame += 1;
-    let wait = if run.step == 0 { 60 } else { 10 };
-    if run.frame < wait {
+    let wait = if run.play {
+        PLAY[run.step].1
+    } else if run.step == 0 {
+        60
+    } else {
+        10
+    };
+    if !run.pending && run.frame < wait {
         return;
     }
-    let pass = run.step / TOUR.len() + 1;
+    if run.play && !run.pending {
+        if label == "results" && flight.page == Page::Flying && run.frame < 60 * 60 {
+            return;
+        }
+        if let Err(reason) = validate_shot(&mut run, &flight, dialogue.0) {
+            error!("Playtest failed at {label} (frame {}): {reason}", run.frame);
+            exit.write(AppExit::error());
+            return;
+        }
+        info!(
+            "Playtest {label}: {:?}, {:.2} m/s, bank {:.3}, offset {:?}, course {:.3}s",
+            flight.page, flight.speed, flight.bank, flight.offset, flight.course_time
+        );
+    }
+    let pass = if run.demo {
+        run.step / TOUR.len() + 1
+    } else {
+        1
+    };
     let name = if pass == 1 {
         label.to_owned()
     } else {
@@ -117,6 +190,7 @@ fn capture(
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(temp))
             .observe(completed);
+        run.frame = 0;
         run.pending = true;
         return;
     }
@@ -134,15 +208,226 @@ fn capture(
         run.frame = 0;
         run.pending = false;
         run.completed = false;
-        if (run.demo && run.step % TOUR.len() == 0) || (!run.demo && run.step == 2) {
+        let shots = if run.play { PLAY.len() } else { 2 };
+        if (run.demo && run.step % TOUR.len() == 0) || (!run.demo && run.step == shots) {
             run.remaining -= 1;
             if run.remaining == 0 {
                 info!("Finished {} visual checks", run.step);
                 exit.write(AppExit::Success);
             }
         }
-    } else if run.frame > wait + 600 {
+    } else if run.frame > 600 {
         error!("No primary-window screenshot received for {name} after 600 frames");
         exit.write(AppExit::error());
+    }
+}
+
+const STEP: Duration = Duration::from_nanos(16_666_667);
+
+// Hold simulation while the last screenshot is being read back. GPU latency
+// must not change how long a key is held or move the plane between checks.
+fn playtest_time(run: Res<Capture>, mut step: ResMut<TimeUpdateStrategy>) {
+    *step = TimeUpdateStrategy::ManualDuration(if run.pending { Duration::ZERO } else { STEP });
+}
+
+// File stem, simulation frames, one-frame press, sustained inputs, expected page.
+// The first two stems match the quick smoke run. Results is condition-driven.
+type Shot = (&'static str, u32, Option<KeyCode>, &'static [KeyCode], Page);
+const PLAY: [Shot; 15] = {
+    use KeyCode::*;
+    use Page::*;
+    [
+        ("full", 60, None, &[], Title),
+        ("flying", 10, Some(Enter), &[], Flying),
+        ("bank", 35, None, &[ShiftLeft, KeyW, KeyD], Flying),
+        ("brake", 45, None, &[ControlLeft, KeyQ], Flying),
+        ("fire", 4, None, &[KeyF], Flying),
+        ("paused", 20, Some(KeyP), &[], Paused),
+        ("resumed", 16, Some(KeyP), &[], Flying),
+        ("reset", 4, Some(KeyR), &[KeyF], Flying),
+        ("course", 190, None, &[KeyF], Flying),
+        ("results", 1, None, &[KeyF], Results),
+        ("retry", 16, Some(Enter), &[], Flying),
+        ("escape-pause", 12, Some(Escape), &[], Paused),
+        ("menu", 12, Some(Escape), &[], Title),
+        ("story", 110, Some(KeyB), &[], Story),
+        ("story-exit", 16, Some(Escape), &[], Title),
+    ]
+};
+
+fn controls(keys: &mut ButtonInput<KeyCode>, shot: Shot, frame: u32) {
+    keys.clear();
+    for key in keys.get_pressed().copied().collect::<Vec<_>>() {
+        if !shot.3.contains(&key) {
+            keys.release(key);
+        }
+    }
+    for &key in shot.3 {
+        keys.press(key);
+    }
+    if let (0, Some(key)) = (frame, shot.2) {
+        keys.press(key);
+    }
+}
+
+fn validate_shot(run: &mut Capture, flight: &Flight, talking: bool) -> Result<(), String> {
+    let (label, _, _, _, expected) = PLAY[run.step];
+    if flight.page != expected {
+        return Err(format!("expected {expected:?}, got {:?}", flight.page));
+    }
+    if talking != (expected == Page::Story) {
+        return Err(format!(
+            "unexpected DialogueActive({talking}) on {expected:?}"
+        ));
+    }
+    if !flight.offset.is_finite() || !flight.bank.is_finite() || !flight.speed.is_finite() {
+        return Err("non-finite flight state".into());
+    }
+    match label {
+        "bank" => {
+            if flight.bank >= 0.0 || flight.speed <= 7.0 {
+                return Err("Shift + W + D did not accelerate and bank right".into());
+            }
+            run.bank_speed = flight.speed;
+        }
+        "brake" if flight.speed >= run.bank_speed => {
+            return Err("Control did not reduce speed".into())
+        }
+        "paused" => run.pause_time = flight.course_time,
+        "resumed" if flight.course_time <= run.pause_time => {
+            return Err("course timer did not restart".into())
+        }
+        "reset" | "retry" if flight.course_time > 0.5 || flight.passed != 0 => {
+            return Err("course timer or gate counter did not reset".into())
+        }
+        "results" if flight.passed == 0 => return Err("no gates passed on the course".into()),
+        _ => {}
+    }
+    Ok(())
+}
+
+#[derive(Resource)]
+struct Soak {
+    goal: u32,
+    passed: u32,
+    index: usize,
+    last_time: f32,
+    first_frame: Instant,
+    lap_start: Instant,
+    start_sim: f64,
+    frames: u64,
+    total_frames: u64,
+}
+
+impl Soak {
+    fn new(goal: u32) -> Self {
+        let start = Instant::now();
+        Self {
+            goal,
+            passed: 0,
+            index: 0,
+            last_time: 0.,
+            first_frame: start,
+            lap_start: start,
+            start_sim: 0.,
+            frames: 0,
+            total_frames: 0,
+        }
+    }
+
+    fn check(
+        &mut self,
+        moment: DemoMoment,
+        clock: &DemoClock,
+        elapsed: f64,
+    ) -> Result<bool, String> {
+        if !clock.in_moment.is_finite() || clock.in_moment < 0. {
+            return Err("invalid scene time".into());
+        }
+        if elapsed - self.start_sim >= 400. {
+            return Err(format!(
+                "400 simulated second timeout at {moment:?}, hold={}",
+                clock.hold
+            ));
+        }
+        let current = DemoMoment::ALL[self.index];
+        let changed = moment != current;
+        let wrapped = changed && self.index + 1 == DemoMoment::ALL.len();
+        if changed {
+            let next = (self.index + 1) % DemoMoment::ALL.len();
+            if moment != DemoMoment::ALL[next] {
+                return Err(format!(
+                    "unexpected {current:?} -> {moment:?}, expected {:?}",
+                    DemoMoment::ALL[next]
+                ));
+            }
+            if self.last_time + 0.201 < current.duration_secs() {
+                return Err(format!(
+                    "{current:?} ended too early at {:.2}s",
+                    self.last_time
+                ));
+            }
+            self.index = next;
+        } else if clock.in_moment + 0.001 < self.last_time {
+            return Err(format!(
+                "{moment:?} rewound from {:.2}s to {:.2}s",
+                self.last_time, clock.in_moment
+            ));
+        }
+        let count = self.passed + u32::from(wrapped);
+        if clock.loops != count {
+            return Err(format!(
+                "clock counted {} loops, observed {count}",
+                clock.loops
+            ));
+        }
+        self.last_time = clock.in_moment;
+        Ok(wrapped)
+    }
+}
+
+// Observation only. No DemoClock, GameMode, input or scene mutations.
+fn observe_tour(
+    mut run: ResMut<Soak>,
+    mode: Res<GameMode>,
+    moment: Res<DemoMoment>,
+    clock: Res<DemoClock>,
+    time: Res<Time<Virtual>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if *mode != GameMode::Demo {
+        error!("Soak left demo mode unexpectedly");
+        exit.write(AppExit::error());
+        return;
+    }
+    if run.total_frames == 0 {
+        let now = Instant::now();
+        run.first_frame = now;
+        run.lap_start = now;
+    }
+    run.total_frames += 1;
+    run.frames += 1;
+    let now = time.elapsed_secs_f64();
+    match run.check(*moment, &clock, now) {
+        Err(reason) => {
+            error!("Soak loop {} failed: {reason}", run.passed + 1);
+            exit.write(AppExit::error());
+        }
+        Ok(false) => {}
+        Ok(true) => {
+            run.passed += 1;
+            let wall = run.lap_start.elapsed().as_secs_f64().max(1e-6);
+            info!("SOAK PASS {}/{} | all {} scenes | {:.1}s virtual | {:.2}s wall | {} frames | {:.1} wall FPS",
+                  run.passed,run.goal,DemoMoment::ALL.len(),now-run.start_sim,wall,run.frames,run.frames as f64/wall);
+            run.lap_start = Instant::now();
+            run.start_sim = now;
+            run.frames = 0;
+            if run.passed == run.goal {
+                let total = run.first_frame.elapsed().as_secs_f64().max(1e-6);
+                info!("SOAK COMPLETE {} loops | {:.1}s virtual | {:.2}s wall | {} frames | {:.1} wall FPS",
+                      run.passed,now,total,run.total_frames,run.total_frames as f64/total);
+                exit.write(AppExit::Success);
+            }
+        }
     }
 }

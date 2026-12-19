@@ -291,7 +291,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
                 .with_child((Label::Time, faces.label("", 2.6, CREAM, true)));
         });
     commands.spawn((Panel::Instructions,Node{position_type:PositionType::Absolute,bottom:vh(3.4),width:percent(100.),justify_content:JustifyContent::Center,..default()}))
-        .with_child((lozenge(CHOC,Node::default()),children![faces.label("WASD   Steer      /      SPACE   Boost      /      F   Fire      /      P   Pause      /      R   Retry",2.04,CREAM,false)]));
+        .with_child((lozenge(CHOC,Node::default()),children![faces.label("W/S   Pitch      A/D   Roll      Q/E   Slide      Shift/Ctrl   Speed      F   Fire      L   Lead      P   Pause      R   Retry",2.04,CREAM,false)]));
     commands
         .spawn((
             Panel::Feedback,
@@ -429,7 +429,9 @@ pub fn refresh(
             match panel {
                 Panel::Brand | Panel::Menu => f.page == Page::Title,
                 Panel::Score | Panel::Instructions => f.page == Page::Flying && !dialogue.0,
-                Panel::Feedback => f.page == Page::Flying && f.feedback > 0.,
+                Panel::Feedback => {
+                    f.page == Page::Flying && (f.feedback > 0. || f.volley.burst_left > 0.)
+                }
                 Panel::Story => f.page == Page::Story,
                 Panel::Pause => f.page == Page::Paused,
                 Panel::Finish => f.page == Page::Results,
@@ -447,12 +449,14 @@ pub fn refresh(
     }
     for (field, mut text) in &mut fields {
         let s = match field {
-            Label::Count if !demo => format!("Sugar rings   {:02} / {COUNT:02}", f.hit),
-            Label::Time if !demo => format!(
-                "{:.1} s     ·     {:.0} m/s",
-                f.course_time,
-                6.3 + 4.8 * f.boost
+            Label::Count if !demo => format!(
+                "Rings   {} / {COUNT}     ·     Glaze   {} / {}",
+                f.hit,
+                f.volley.score(),
+                crate::sprinkles::SAUCERS
             ),
+            Label::Time if !demo => format!("{:.1} s     ·     {:.1} m/s", f.course_time, f.speed),
+            Label::Feedback if f.volley.burst_left > 0. => "Glaze popped!".into(),
             Label::Feedback if f.feedback > 0. => {
                 if f.clean {
                     "Sweet!  +1".into()
@@ -460,9 +464,14 @@ pub fn refresh(
                     "Missed!".into()
                 }
             }
-            Label::Medal if f.page == Page::Results => format!("{} of {COUNT} sugar rings", f.hit),
+            Label::Medal if f.page == Page::Results => format!(
+                "{} / {COUNT} rings     {} / {} Glaze",
+                f.hit,
+                f.volley.score(),
+                crate::sprinkles::SAUCERS
+            ),
             Label::Best if f.page == Page::Results => format!(
-                "Time   {:.1} s     ·     Best   {} / {COUNT}",
+                "Time   {:.1} s     ·     Best rings   {} / {COUNT}",
                 f.course_time, f.best
             ),
             Label::Phase if demo => {
@@ -485,6 +494,93 @@ pub fn refresh(
         };
         if text.0 != s {
             text.0 = s;
+        }
+    }
+}
+
+#[derive(Component, Clone, Copy)]
+pub enum Sight {
+    Aim,
+    Lead,
+}
+
+pub fn sights(mut commands: Commands) {
+    for (kind, size, color) in [(Sight::Aim, 3.15, 0x73fff0), (Sight::Lead, 2.1, 0xffc546)] {
+        let aim = matches!(kind, Sight::Aim);
+        let mut mark = commands.spawn((
+            kind,
+            Pickable::IGNORE,
+            Node {
+                display: Display::None,
+                position_type: PositionType::Absolute,
+                width: vmin(size),
+                height: vmin(size),
+                margin: UiRect::left(vmin(-size * 0.5)).with_top(vmin(-size * 0.5)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(vmin(0.32)),
+                border_radius: if aim {
+                    BorderRadius::MAX
+                } else {
+                    BorderRadius::all(vmin(0.34))
+                },
+                ..default()
+            },
+            BorderColor::all(rgb(color)),
+            Outline::new(vmin(0.17), px(0.), rgb(CHOC)),
+            UiTransform::from_rotation(Rot2::degrees(if aim { 0. } else { 45. })),
+        ));
+        if aim {
+            mark.with_child((
+                Node {
+                    width: vmin(0.52),
+                    height: vmin(0.52),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(rgb(CREAM)),
+                Outline::new(vmin(0.15), px(0.), rgb(CHOC)),
+                Pickable::IGNORE,
+            ));
+        }
+    }
+}
+
+pub fn update_sights(
+    f: Res<Flight>,
+    view: Res<Presentation>,
+    camera: Query<&Camera, With<crate::ValleyCamera>>,
+    mut marks: Query<(&Sight, &mut Node)>,
+) {
+    let playing = f.page == Page::Flying && !view.demo && !f.hidden;
+    let lead = playing
+        .then(|| f.volley.lead(&view.plane, f.course_time, f.speed))
+        .flatten();
+    // Project both marks at the target's depth, accounting for the chase
+    // camera being above the wing guns. The mint sight never tracks sideways.
+    let plane = view.plane;
+    let origin = plane.transform_point(Vec3::new(0., -0.29, -0.6));
+    let vector = plane.transform_point(Vec3::NEG_Z * crate::sprinkles::CONVERGENCE) - origin;
+    let range = lead.map_or(vector.length(), |p| origin.distance(p));
+    let aim = origin + vector.normalize() * range;
+    for (kind, mut node) in &mut marks {
+        let point = match kind {
+            Sight::Aim if playing => Some(aim),
+            Sight::Lead if !f.hide_lead => lead,
+            _ => None,
+        };
+        let position = point.and_then(|p| {
+            let camera = camera.single().ok()?;
+            camera
+                .world_to_viewport(&GlobalTransform::from(view.camera), p)
+                .ok()
+        });
+        if let Some(screen) = position {
+            node.display = Display::Flex;
+            node.left = px(screen.x);
+            node.top = px(screen.y);
+        } else if node.display != Display::None {
+            node.display = Display::None;
         }
     }
 }

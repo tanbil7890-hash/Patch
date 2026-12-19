@@ -1,3 +1,4 @@
+use super::sprinkles::Volley;
 use super::{geometry::*, landscape::*, village::*, ValleyCamera};
 use bevy::prelude::*;
 use shared_core::{DemoClock, DemoMoment, DialogueActive, GameMode};
@@ -17,6 +18,38 @@ pub enum Page {
     Paused,
     Results,
 }
+const CRUISE: f32 = 7.;
+pub const MIN_SPEED: f32 = 3.5;
+pub const MAX_SPEED: f32 = 14.;
+
+#[derive(Default, Clone, Copy)]
+struct Controls {
+    throttle: f32,
+    pitch: f32,
+    roll: f32,
+    slide: f32,
+    fire: bool,
+}
+impl Controls {
+    fn read(keys: &ButtonInput<KeyCode>, mouse: &ButtonInput<MouseButton>) -> Self {
+        use KeyCode::*;
+        let down = |a, b| {
+            if keys.pressed(a) || keys.pressed(b) {
+                1.
+            } else {
+                0.
+            }
+        };
+        Self {
+            throttle: down(ShiftLeft, ShiftRight) - down(ControlLeft, ControlRight),
+            pitch: down(KeyW, ArrowUp) - down(KeyS, ArrowDown),
+            roll: down(KeyD, ArrowRight) - down(KeyA, ArrowLeft),
+            slide: u8::from(keys.pressed(KeyE)) as f32 - u8::from(keys.pressed(KeyQ)) as f32,
+            fire: keys.pressed(KeyF) || keys.pressed(Space) || mouse.pressed(MouseButton::Left),
+        }
+    }
+}
+
 #[derive(Default, Resource)]
 pub struct Flight {
     pub page: Page,
@@ -27,39 +60,82 @@ pub struct Flight {
     pub next_z: f32,
     pub vel: Vec2,
     pub offset: Vec2,
-    pub boost: f32,
+    pub speed: f32,
+    pub bank: f32,
+    roll_rate: f32,
+    pub prop_angle: f32,
+    pub(crate) volley: Volley,
+    pub hide_lead: bool,
     pub course_time: f32,
     pub feedback: f32,
     pub clean: bool,
     pub hidden: bool,
     pub was_demo: bool,
     pub story_seen: bool,
-    pub flash: f32,
 }
 impl Flight {
     pub fn launch(&mut self) {
         *self = Flight {
             page: Page::Flying,
             next_z: START,
+            speed: CRUISE,
+            hide_lead: self.hide_lead,
             best: self.best,
             seconds: self.seconds,
             ..default()
         };
     }
-    pub fn step(&mut self, dt: f32, axis: Vec2, boost: bool) {
-        if self.page != Page::Flying {
+    pub fn throttle(&self) -> f32 {
+        ((self.speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED)).clamp(0., 1.)
+    }
+    pub fn pose(&self) -> Transform {
+        let pos = route(self.next_z) + self.offset.extend(0.);
+        let tangent = course_direction(self.next_z);
+        let level = Transform::from_translation(pos).looking_at(pos + tangent, Vec3::Y);
+        let yaw = -self.vel.x * 0.049;
+        let pitch = self.vel.y * 0.057;
+        level.with_rotation(level.rotation * Quat::from_euler(EulerRot::YXZ, yaw, pitch, self.bank))
+    }
+    fn step(&mut self, dt: f32, controls: Controls) {
+        // Limit angular steps and collision segments even on a slow display.
+        if dt <= 0. {
             return;
         }
+        let steps = (dt * 120.).ceil().max(1.) as u32;
+        for _ in 0..steps {
+            if self.page != Page::Flying {
+                break;
+            }
+            self.advance(dt / steps as f32, controls);
+        }
+    }
+    fn advance(&mut self, dt: f32, c: Controls) {
+        if c.fire {
+            self.volley.fire(&self.pose(), self.speed);
+        }
+        self.volley.step(self.course_time, dt);
         self.course_time += dt;
         self.feedback = (self.feedback - dt).max(0.);
-        self.boost += (if boost { 1. } else { 0. } - self.boost) * (1. - (-4. * dt).exp());
-        let speed = 6.3 + 4.8 * self.boost;
+        self.speed = (self.speed + c.throttle * 5.5 * dt).clamp(MIN_SPEED, MAX_SPEED);
+        self.prop_angle = (self.prop_angle + dt * (18. + 2.6 * self.speed)).rem_euclid(TAU);
+
+        // The courier follows the valley. Holding roll completes a full revolution.
+        // Releasing the key levels the wings along the shorter arc.
+        let target_rate = if c.roll != 0. {
+            -c.roll * 3.95
+        } else {
+            (-self.bank * 7.).clamp(-5., 5.)
+        };
+        self.roll_rate += (target_rate - self.roll_rate) * (1. - (-18. * dt).exp());
+        self.bank = (self.bank + self.roll_rate * dt + PI).rem_euclid(TAU) - PI;
         let old_z = self.next_z;
         let old_offset = self.offset;
-        self.vel += (axis * 5.9 - self.vel) * (1. - (-7.7 * dt).exp());
+        let side = 5.8 * c.slide - self.bank.sin() * (2.3 + 1.6 * self.throttle());
+        let desired = Vec2::new(side.clamp(-7.2, 7.2), c.pitch * 5.3);
+        self.vel += (desired - self.vel) * (1. - (-7.7 * dt).exp());
         self.offset =
             (self.offset + self.vel * dt).clamp(Vec2::new(-5.45, -2.6), Vec2::new(5.45, 4.1));
-        self.next_z = (self.next_z - speed * dt).max(END);
+        self.next_z = (self.next_z - self.speed * dt).max(END);
         while self.passed < COUNT && self.next_z <= gate(self.passed).z {
             let target = gate(self.passed);
             let frac = ((old_z - target.z) / (old_z - self.next_z).max(0.0001)).clamp(0., 1.);
@@ -110,6 +186,9 @@ pub fn route(z: f32) -> Vec3 {
         7. + 0.93 * (0.118 * z).cos() + 0.46 * (0.076 * z).sin(),
         z,
     )
+}
+fn course_direction(z: f32) -> Vec3 {
+    (route(z - 0.2) - route(z + 0.2)).normalize()
 }
 pub fn gate(i: usize) -> Vec3 {
     let z = 55. - i as f32 * 13.8;
@@ -200,6 +279,7 @@ pub fn hangar(
 pub fn drive(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
     mut mode: ResMut<GameMode>,
     mut moment: ResMut<DemoMoment>,
     mut clock: ResMut<DemoClock>,
@@ -267,23 +347,14 @@ pub fn drive(
     if demo || f.page != Page::Paused {
         f.seconds += dt;
     }
-    f.flash = (f.flash - dt).max(0.);
     if !demo && f.page == Page::Flying && !talking {
-        let down = |a, b| {
-            if keys.pressed(a) || keys.pressed(b) {
-                1.
-            } else {
-                0.
-            }
-        };
-        let axes = Vec2::new(
-            down(KeyCode::KeyD, KeyCode::ArrowRight) - down(KeyCode::KeyA, KeyCode::ArrowLeft),
-            down(KeyCode::KeyW, KeyCode::ArrowUp) - down(KeyCode::KeyS, KeyCode::ArrowDown),
-        );
-        f.step(dt, axes, keys.pressed(KeyCode::Space));
-        if keys.pressed(KeyCode::KeyF) && f.flash <= 0. {
-            f.flash = 0.35;
+        if on(KeyCode::KeyL) {
+            f.hide_lead = !f.hide_lead;
         }
+        let mut controls = Controls::read(&keys, &mouse);
+        // A click on Take flight (or Space on the menu) isn't a shot.
+        controls.fire &= f.course_time > 0. || on(KeyCode::KeyF);
+        f.step(dt, controls);
     }
     let t = if demo { clock.in_moment } else { f.seconds };
     view.demo = demo;
@@ -329,18 +400,13 @@ pub fn drive(
             } else {
                 f.offset.extend(0.)
             };
-        let tangent = (route(z - 0.2) - route(z + 0.2)).normalize();
-        let bank = if demo {
-            0.38 * (t * 1.13).sin()
+        let tangent = course_direction(z);
+        view.plane = if demo {
+            let level = look(pos, pos + tangent);
+            level.with_rotation(level.rotation * Quat::from_rotation_z(0.38 * (t * 1.13).sin()))
         } else {
-            -0.091 * f.vel.x
+            f.pose()
         };
-        let pitch = if demo { 0. } else { 0.039 * f.vel.y };
-        view.plane = look(pos, pos + tangent).with_rotation(
-            look(pos, pos + tangent).rotation
-                * Quat::from_rotation_x(pitch)
-                * Quat::from_rotation_z(bank),
-        );
         let mut eye = pos - 6.2 * tangent + Vec3::Y * 2.12;
         if demo {
             eye += Vec3::new(
@@ -349,9 +415,17 @@ pub fn drive(
                 1.6 * (t * 0.7).cos(),
             );
         } else {
-            eye += Vec3::new(-f.vel.x * 0.047, -0.082 * f.vel.y, f.boost * 0.84);
+            eye += Vec3::new(
+                -f.vel.x * 0.09,
+                -0.115 * f.vel.y,
+                (f.throttle() - 0.33) * 1.4,
+            );
         }
         view.camera = look(eye, pos + Vec3::Y * 0.62 + tangent * 3.8);
+        if !demo {
+            // Keep the horizon readable, even through a complete roll.
+            view.camera.rotation *= Quat::from_rotation_z(0.075 * f.bank.sin());
+        }
     } else {
         view.plane_visible = false;
         view.camera = match *moment {
@@ -449,7 +523,7 @@ pub fn animate(
             };
         }
         if actor.prop.is_some() {
-            tr.rotation = Quat::from_rotation_z(t * 28.);
+            tr.rotation = Quat::from_rotation_z(if rings { f.prop_angle } else { t * 28. });
         }
         if let Some(rotor) = actor.rotor {
             tr.rotation = rotor.0 * Quat::from_rotation_z(-0.61 * t);
@@ -488,11 +562,11 @@ mod tests {
         for i in 0..COUNT {
             f.next_z = gate(i).z + 0.1;
             f.offset = Vec2::new(OFFSETS[i].0, OFFSETS[i].1);
-            f.step(1. / 30., Vec2::ZERO, false);
+            f.step(1. / 30., Controls::default());
             assert_eq!(f.hit, i + 1);
         }
         f.next_z = END + 0.1;
-        f.step(0.1, Vec2::ZERO, false);
+        f.step(0.1, Controls::default());
         assert_eq!(f.page, Page::Results);
         f.launch();
         assert_eq!((f.hit, f.best), (0, COUNT));
@@ -502,10 +576,148 @@ mod tests {
         let mut f = Flight::default();
         f.launch();
         f.page = Page::Paused;
-        f.step(0.1, Vec2::ONE, true);
+        f.step(
+            0.1,
+            Controls {
+                fire: true,
+                throttle: 1.,
+                ..default()
+            },
+        );
         assert_eq!(f.next_z, START);
         for i in 0..COUNT {
             assert!(gate(i).y - RADIUS > 2.);
+        }
+    }
+    fn launched() -> Flight {
+        let mut f = Flight::default();
+        f.launch();
+        f
+    }
+
+    #[test]
+    fn real_keys_are_independent_and_cancel_opposites() {
+        use KeyCode::*;
+        let mut keys = ButtonInput::default();
+        let mut mouse = ButtonInput::default();
+        for key in [ShiftRight, KeyW, KeyA, KeyE] {
+            keys.press(key);
+        }
+        let c = Controls::read(&keys, &mouse);
+        assert_eq!(
+            (c.throttle, c.pitch, c.roll, c.slide, c.fire),
+            (1., 1., -1., 1., false)
+        );
+        for key in [ControlLeft, KeyS, KeyD, KeyQ] {
+            keys.press(key);
+        }
+        mouse.press(MouseButton::Left);
+        let c = Controls::read(&keys, &mouse);
+        assert_eq!(
+            (c.throttle, c.pitch, c.roll, c.slide, c.fire),
+            (0., 0., 0., 0., true)
+        );
+    }
+    #[test]
+    fn throttle_persists_and_both_limits_work() {
+        let mut f = launched();
+        f.step(
+            2.,
+            Controls {
+                throttle: 1.,
+                ..default()
+            },
+        );
+        assert_eq!(f.speed, MAX_SPEED);
+        f.step(0.5, default());
+        assert_eq!(f.speed, MAX_SPEED);
+        f.step(
+            3.,
+            Controls {
+                throttle: -1.,
+                ..default()
+            },
+        );
+        assert_eq!(f.speed, MIN_SPEED);
+        f.step(0.2, default());
+        assert_eq!(f.speed, MIN_SPEED);
+        f.launch();
+        assert_eq!(f.speed, CRUISE);
+    }
+    #[test]
+    fn full_roll_flips_then_levels_and_rudder_never_rolls() {
+        for sign in [-1., 1.] {
+            let mut f = launched();
+            let roll = Controls {
+                roll: sign,
+                ..default()
+            };
+            f.step(0.8, roll);
+            assert!(f.pose().up().dot(Vec3::Y) < -0.92);
+            f.step(0.84, roll);
+            assert!(f.pose().up().dot(Vec3::Y) > 0.92);
+            f.step(1., default());
+            assert!(f.bank.abs() < 0.005);
+            f.launch();
+            f.step(
+                0.4,
+                Controls {
+                    slide: sign,
+                    pitch: -sign,
+                    ..default()
+                },
+            );
+            assert!(f.offset.x * sign > 1. && f.offset.y * sign < -1.);
+            assert!(f.bank.abs() < 0.001);
+        }
+    }
+    #[test]
+    fn pause_freezes_projectiles_and_retry_clears_them() {
+        let mut f = launched();
+        f.step(
+            0.14,
+            Controls {
+                fire: true,
+                ..default()
+            },
+        );
+        let p = f.volley.bolts[0].position;
+        let time = f.course_time;
+        f.page = Page::Paused;
+        f.step(
+            2.,
+            Controls {
+                fire: true,
+                ..default()
+            },
+        );
+        assert_eq!(p, f.volley.bolts[0].position);
+        assert_eq!(time, f.course_time);
+        f.launch();
+        assert!(f.volley.bolts.iter().all(|b| b.life == 0.));
+        assert_eq!(f.volley.score(), 0);
+    }
+    #[test]
+    fn all_rings_are_reachable_with_keyboard_inputs_at_different_frame_rates() {
+        for fps in [30, 60, 120] {
+            let mut f = launched();
+            for _ in 0..(fps * 24) {
+                let aim = OFFSETS.get(f.passed).copied().unwrap_or_default();
+                let delta = Vec2::from(aim) - f.offset - f.vel * 0.12;
+                f.step(
+                    1. / fps as f32,
+                    Controls {
+                        slide: delta.x.signum(),
+                        pitch: delta.y.signum(),
+                        ..default()
+                    },
+                );
+                if f.page == Page::Results {
+                    break;
+                }
+            }
+            assert_eq!(f.hit, COUNT);
+            assert_eq!(f.page, Page::Results);
         }
     }
 }

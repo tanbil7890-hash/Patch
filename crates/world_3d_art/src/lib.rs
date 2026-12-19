@@ -10,10 +10,11 @@ mod flight;
 mod geometry;
 mod hud;
 mod landscape;
+mod sprinkles;
 mod village;
 
-pub use flight::{Flight, Page};
 use flight::Presentation;
+pub use flight::{Flight, Page};
 
 /// A courier run has its own short loop. Let players choose when to start the prologue.
 pub fn narrative_enabled(mode: Res<GameMode>, flight: Res<Flight>) -> bool {
@@ -44,6 +45,7 @@ impl Plugin for World3dArtPlugin {
                     effects::prepare,
                     confection::decorations,
                     hud::setup,
+                    hud::sights,
                 ),
             )
             .add_systems(
@@ -55,6 +57,7 @@ impl Plugin for World3dArtPlugin {
                     effects::animate,
                     confection::light_cues,
                     hud::refresh,
+                    hud::update_sights,
                 )
                     .chain(),
             );
