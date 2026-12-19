@@ -16,6 +16,10 @@ mod opening;
 mod sprinkles;
 mod village;
 
+/// Terrain height of Billy's valley at (x, z), and the river's centre line;
+/// `physics_destruction` uses these so debris lands on the real ground.
+pub use landscape::{ground, river};
+
 use flight::Presentation;
 pub use flight::{Flight, Page};
 
