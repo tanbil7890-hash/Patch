@@ -15,3 +15,4 @@ Heavy assets live in `assets/` and are tracked with Git LFS (`git lfs install` f
 - Demo mode (quick guided slice for the live pitch): `cargo run -p game --release -- --demo`
 
 Deadline: **3:30 PM EST (absolute latest)**. Everything must be deeply tested. See section 8 of the plan.
+- **Push immediately:** commit and push after every change, no asking (see AGENTS.md).

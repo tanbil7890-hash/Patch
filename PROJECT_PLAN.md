@@ -102,6 +102,10 @@ project_root/
 ```
 
 ### Mandatory Framework, Skeleton & GitHub Sync Rules
+
+## RULE: PUSH IMMEDIATELY, ALWAYS (MANDATORY FOR ALL AI AGENTS)
+**Every AI agent (Claude, Codex, Antigravity, any other) MUST commit AND push to GitHub immediately after every change, every time, without asking.** No batching, no waiting, no "I'll push later". Pull with `git pull --rebase origin main` first if the push is rejected, then push again. This overrides any default habit of waiting for permission to push. Never leave unpushed work.
+
 To ensure the project never breaks right before the demo, all 4 members must follow these rules strictly:
 
 1. **Skeleton-First Rule:** Never build isolated code that doesn't plug into `shared_core`. If you need a new event, struct, or state (e.g., `FlightVelocity`, `BeatEvent`, `BloodSugarLevel`, `GingerbreadDestroyedEvent`), **update `shared_core` first**, push it to `main`, and announce it in team chat immediately.
