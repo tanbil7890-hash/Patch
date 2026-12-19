@@ -17,6 +17,8 @@ use shared_core::GameMode;
 
 pub mod debris;
 pub mod destruction;
+pub mod laborers;
+pub mod nukes;
 
 /// System ordering inside this crate.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
@@ -157,7 +159,12 @@ impl Plugin for PhysicsDestructionPlugin {
         app.add_plugins(shared_core::SharedCorePlugin)
             .init_resource::<GroundHeight>()
             .configure_sets(Update, PhysicsSet::Destruction.run_if(resource_equals(GameMode::Full)))
-            .add_plugins((destruction::DestructionPlugin, debris::DebrisPlugin))
+            .add_plugins((
+                destruction::DestructionPlugin,
+                debris::DebrisPlugin,
+                nukes::NukePlugin,
+                laborers::LaborersPlugin,
+            ))
             .add_systems(
                 Update,
                 (sync_destructible_houses, knock_down_house_on_win)

@@ -28,6 +28,9 @@ mod village;
 /// Terrain height of Billy's valley at (x, z), and the river's centre line;
 /// `physics_destruction` uses these so debris lands on the real ground.
 pub use landscape::{ground, river};
+/// The windmill and the demo collapse house; physics_destruction places the
+/// Sour Patch Kids laborers and the candy nuke around them.
+pub use village::{HOUSE, MILL};
 
 pub use campaign::{CampaignView, HouseTargets};
 use flight::Presentation;
