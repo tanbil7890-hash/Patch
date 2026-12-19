@@ -36,7 +36,7 @@ pub use village::{HOUSE, MILL};
 
 pub use campaign::{CampaignView, HouseTargets};
 use flight::Presentation;
-pub use flight::{Finish, Flight, Page};
+pub use flight::{Finish, Flight, Page, READY_SECS};
 pub use hud::CampaignMenu;
 
 /// Set campaign state before this set and read flight outcomes afterwards.

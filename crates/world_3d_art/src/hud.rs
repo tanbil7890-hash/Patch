@@ -450,15 +450,16 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
             },
         ))
         .with_children(|p| {
+            // Story mode is the main mode.
+            story = Some(menu_row(p, &faces, "Story mode", "ENTER", true));
             if host.is_some() {
-                campaign = Some(menu_row(p, &faces, "Campaign", "ENTER", true));
+                campaign = Some(menu_row(p, &faces, "Campaign", "C", false));
                 air = Some(menu_row(p, &faces, "Air battle", "A", false));
                 explore = Some(menu_row(p, &faces, "Open skies", "O", false));
                 play = Some(menu_row(p, &faces, "Free flight", "F", false));
             } else {
-                play = Some(menu_row(p, &faces, "Take flight", "ENTER", true));
+                play = Some(menu_row(p, &faces, "Take flight", "F", false));
             }
-            story = Some(menu_row(p, &faces, "Story mode", "B", false));
             demo = Some(menu_row(p, &faces, "Watch demo", "D", false));
         });
     if let Some(button) = explore {

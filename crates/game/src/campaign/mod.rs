@@ -225,7 +225,8 @@ fn choose(
     }
     if j.c.phase == Off {
         if j.flight.page == Page::Title && !j.flight.was_demo {
-            if enter || click {
+            // Enter belongs to Story mode (the main mode); C starts the campaign.
+            if keys.just_pressed(KeyCode::KeyC) || click {
                 j.enter();
             } else if keys.just_pressed(KeyCode::KeyF) {
                 keys.reset(KeyCode::KeyF);

@@ -724,10 +724,11 @@ pub fn update_dialogue_ui(
                 }
                 let a = m.bark.as_ref().map_or(0.0, |b| b.alpha);
                 if let Some(mut bg) = bg {
-                    set_bg(&mut bg, rgb(INK, 0.88 * a));
+                    // Gingerbread bubble with an icing edge.
+                    set_bg(&mut bg, rgb(0x784526, 0.94 * a));
                 }
                 if let Some(mut b) = border {
-                    let col = rgb(CREAM, 0.9 * a);
+                    let col = rgb(0xfffaf2, 0.95 * a);
                     if b.top != col {
                         b.set_all(col);
                     }

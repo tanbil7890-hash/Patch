@@ -79,7 +79,12 @@ pub struct Flight {
     pub hidden: bool,
     pub was_demo: bool,
     pub story_seen: bool,
+    /// Seconds left on the "Get ready" beat between story dialogue and flying.
+    pub ready: Option<f32>,
 }
+
+/// How long the "Get ready" beat lasts after story dialogue ends.
+pub const READY_SECS: f32 = 3.0;
 impl Flight {
     pub fn launch(&mut self) {
         *self = Flight {
@@ -337,7 +342,11 @@ pub fn drive(
     } else if !demo {
         match f.page {
             Page::Title | Page::Results => {
-                if on(KeyCode::Enter) || on(KeyCode::Space) || on(KeyCode::KeyR) {
+                // Story mode is the main mode: Enter or Space starts it.
+                if on(KeyCode::Enter) || on(KeyCode::Space) {
+                    f.story_seen = false;
+                    f.page = Page::Story;
+                } else if on(KeyCode::KeyR) {
                     f.launch();
                 }
                 if on(KeyCode::KeyD) {
@@ -358,8 +367,16 @@ pub fn drive(
                     f.page = Page::Title;
                 } else if talking {
                     f.story_seen = true;
+                    f.ready = None;
                 } else if f.story_seen {
-                    f.launch();
+                    // A short beat between the talking and the flying, so the
+                    // switch doesn't land on the very next frame.
+                    let left = f.ready.get_or_insert(READY_SECS);
+                    *left -= dt;
+                    let skippable = READY_SECS - *left > 0.5;
+                    if *left <= 0.0 || (skippable && (on(KeyCode::Enter) || on(KeyCode::Space))) {
+                        f.launch();
+                    }
                 }
             }
             Page::Paused => {

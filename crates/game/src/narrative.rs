@@ -13,7 +13,8 @@ pub struct StoryMode;
 impl Plugin for StoryMode {
     fn build(&self, app: &mut App) {
         app.configure_sets(Update, NarrativeSet::Director.run_if(narrative_enabled))
-            .add_systems(PostStartup, dress_dialogue)
+            .add_systems(PostStartup, (dress_dialogue, spawn_get_ready))
+            .add_systems(Update, show_get_ready)
             .add_systems(
                 Update,
                 read_story.after(NarrativeSet::Dialogue).before(WorldUpdate),
@@ -81,8 +82,6 @@ fn dress_dialogue(
     use bevy::text::{FontSize, FontWeight};
     let copy = assets.load("fonts/Nunito.ttf");
     let display = assets.load("fonts/LilitaOne.ttf");
-    let cream = Color::srgb_u8(241, 215, 170);
-    let chocolate = Color::srgba_u8(27, 24, 47, 239);
     for (entity, tag, node, font) in &mut parts {
         if let Some(mut font) = font {
             let (size, headline) = match tag {
@@ -110,8 +109,8 @@ fn dress_dialogue(
                     .entity(entity)
                     .remove::<BackgroundGradient>()
                     .insert((
-                        BorderColor::all(cream),
-                        BoxShadow::new(chocolate, px(0.), vmin(0.76), px(0.), px(0.)),
+                        BorderColor::all(ICING),
+                        BoxShadow::new(GINGER_SHADOW, px(0.), vmin(0.76), px(0.), px(0.)),
                     ));
                 node.width = vw(39.);
                 node.height = Val::Auto;
@@ -119,19 +118,31 @@ fn dress_dialogue(
                 node.top = vh(55.);
                 node.padding = UiRect::axes(vmin(3.6), vmin(2.45));
                 node.row_gap = vmin(0.82);
-                node.border = UiRect::all(vmin(0.47));
+                node.border = UiRect::all(vmin(0.62));
                 node.border_radius = BorderRadius::all(vmin(3.5));
+                commands.entity(entity).with_children(|p| icing_drips(p));
             }
             UiPart::BoxPanel | UiPart::BoxShadow | UiPart::Bark => {
                 node.border_radius = BorderRadius::all(vmin(2.36));
                 if *tag == UiPart::BoxPanel {
-                    commands.entity(entity).insert(BackgroundColor(chocolate));
+                    // A gingerbread slab with a thick ring of royal icing,
+                    // and a few drips hanging off the top edge.
+                    commands.entity(entity).insert((
+                        BackgroundColor(GINGERBREAD),
+                        BorderColor::all(ICING),
+                        BoxShadow::new(GINGER_SHADOW, px(0.), vmin(0.7), px(0.), vmin(0.5)),
+                    ));
+                    node.border = UiRect::all(vmin(0.62));
                     node.padding = UiRect::axes(vmin(3.4), vmin(3.1));
+                    commands.entity(entity).with_children(|p| icing_drips(p));
                 }
             }
             UiPart::NamePlate => {
+                // Peppermint edge around each speaker's own colour.
                 node.border_radius = BorderRadius::all(vmin(1.74));
                 node.padding = UiRect::axes(vmin(2.35), vmin(0.34));
+                node.border = UiRect::all(vmin(0.34));
+                commands.entity(entity).insert(BorderColor::all(ICING));
             }
             _ => {}
         }
@@ -164,6 +175,140 @@ fn dress_cards(
             }
             UiPart::CardRule | UiPart::CardTitle if title => node.display = Display::None,
             _ => {}
+        }
+    }
+}
+
+/// Gingerbread brown for dialogue panels and cards.
+const GINGERBREAD: Color = Color::srgba(0.47, 0.27, 0.15, 0.96);
+/// Darker baked edge used for the drop shadow.
+const GINGER_SHADOW: Color = Color::srgba(0.22, 0.11, 0.05, 0.9);
+/// Royal icing white.
+const ICING: Color = Color::srgb(1.0, 0.98, 0.95);
+
+/// Little icing drips hanging from the top edge of a panel. Uneven on
+/// purpose, like someone piped them by hand.
+fn icing_drips(p: &mut ChildSpawnerCommands) {
+    for (left, width, height) in [
+        (6.0, 1.7, 1.9),
+        (15.0, 1.2, 1.2),
+        (27.0, 2.1, 2.6),
+        (41.0, 1.4, 1.5),
+        (58.0, 1.9, 2.2),
+        (70.0, 1.2, 1.1),
+        (84.0, 1.8, 2.4),
+    ] {
+        p.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(left),
+                top: px(0.),
+                width: vmin(width),
+                height: vmin(height),
+                border_radius: BorderRadius::bottom(vmin(width * 0.5)),
+                ..default()
+            },
+            BackgroundColor(ICING),
+            Pickable::IGNORE,
+        ));
+    }
+}
+
+/// The "Get ready" card between story dialogue and flying.
+#[derive(Component)]
+struct GetReady;
+#[derive(Component)]
+struct GetReadyCount;
+#[derive(Component)]
+struct GetReadyNext;
+
+fn spawn_get_ready(mut commands: Commands, assets: Res<AssetServer>) {
+    use bevy::text::FontSize;
+    let display = assets.load("fonts/LilitaOne.ttf");
+    let copy = assets.load("fonts/Nunito.ttf");
+    commands
+        .spawn((
+            GetReady,
+            Node {
+                position_type: PositionType::Absolute,
+                left: vw(30.),
+                width: vw(40.),
+                top: vh(34.),
+                padding: UiRect::axes(vmin(3.4), vmin(2.6)),
+                border: UiRect::all(vmin(0.62)),
+                border_radius: BorderRadius::all(vmin(3.0)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: vmin(0.9),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(GINGERBREAD),
+            BorderColor::all(ICING),
+            BoxShadow::new(GINGER_SHADOW, px(0.), vmin(0.7), px(0.), vmin(0.5)),
+            GlobalZIndex(600),
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            icing_drips(p);
+            p.spawn((
+                Text::new("Get ready"),
+                TextFont::from_font_size(FontSize::VMin(6.2)).with_font(display.clone()),
+                TextColor(ICING),
+            ));
+            p.spawn((
+                GetReadyNext,
+                Text::new(""),
+                TextFont::from_font_size(FontSize::VMin(2.5)).with_font(copy.clone()),
+                TextColor(Color::srgb_u8(255, 224, 170)),
+            ));
+            p.spawn((
+                GetReadyCount,
+                Text::new("3"),
+                TextFont::from_font_size(FontSize::VMin(4.2)).with_font(display),
+                TextColor(Color::srgb_u8(255, 209, 102)),
+            ));
+        });
+}
+
+#[allow(clippy::type_complexity)]
+fn show_get_ready(
+    flight: Res<world_3d_art::Flight>,
+    progress: Option<Res<audio_narrative::chapters::StoryProgress>>,
+    mut card: Query<(&mut Node, &mut UiTransform), With<GetReady>>,
+    mut count: Query<&mut Text, (With<GetReadyCount>, Without<GetReadyNext>)>,
+    mut next: Query<&mut Text, (With<GetReadyNext>, Without<GetReadyCount>)>,
+) {
+    let left = flight.ready;
+    for (mut node, mut xf) in &mut card {
+        let want = if left.is_some() { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
+        if let Some(left) = left {
+            // Ease in from slightly small so it settles rather than pops.
+            let t = ((world_3d_art::READY_SECS - left) / 0.35).clamp(0., 1.);
+            let s = 0.92 + 0.08 * (1. - (1. - t) * (1. - t));
+            xf.scale = Vec2::splat(s);
+        }
+    }
+    if let Some(left) = left {
+        for mut text in &mut count {
+            let n = left.ceil().max(1.) as u32;
+            let s = format!("{n}");
+            if text.0 != s {
+                text.0 = s;
+            }
+        }
+        let line = progress
+            .as_deref()
+            .map(|p| p.status_line())
+            .filter(|l| !l.is_empty())
+            .unwrap_or_else(|| "Taking off".to_owned());
+        for mut text in &mut next {
+            if text.0 != line {
+                text.0 = line.clone();
+            }
         }
     }
 }
