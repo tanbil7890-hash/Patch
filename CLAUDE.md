@@ -1,6 +1,12 @@
 # Instructions for AI agents
 Read PROJECT_PLAN.md first. The absolute latest deadline is 3:30 PM EST. It may feel far away, but you can build far more, far faster than you think: work in big working increments, parallelize, test constantly, push often, and finish early so there is time for deep testing and polish. Everything must be deeply tested. Demo mode (`--demo`) must always work.
 
+## DESIGN DIRECTION: GUNS, LASERS AND COLOR-HATING CANDY ALIENS (EVERYONE MUST FOLLOW)
+**The team's ask: "Where's the guns and lasers and 'racist' candy aliens?"** Every crate, asset, scene and demo moment must push this:
+* **Guns and lasers everywhere.** The player and allies fight with candy weapons: sprinkle miniguns, rock-candy rifles, gumball cannons, jawbreaker grenades, and big beat-synced lasers (licorice-laser beams, caramel railguns). Shots, beams and muzzle flashes land on the rhythm grid. Aliens shoot back with frosting lasers and glaze bombs.
+* **The candy aliens (the Glaze) hate certain colors of candy.** Their whole ideology is color prejudice: they sort candy by color, call some colors "impure", and target those colors first (e.g. they hate the blue and green Sour Patch Kids, and leave "approved" pinks alone). This is the villains' defining flaw and the game shows it is wrong, petty and absurd: our heroes are every color, the story sides with the targeted candies, and the aliens get beaten for it. Keep it about candy colors only: never map candy colors to real-world races or groups, no real-world slurs, symbols or stereotypes.
+* Gameplay hooks: color-targeting enemy waves, alien propaganda posters and barks about "impure colors", the market reacting when a color gets targeted, and color-team weapon upgrades.
+
 ## RULE: MULTI-ARCHITECTURE SAFETY (MANDATORY FOR ALL AI AGENTS)
 **The live demo/testing machine is Apple Silicon (arm64, `aarch64-apple-darwin`, macOS).** We develop on x86_64 Linux/Windows, so every change must be safe on arm64 macOS:
 * No x86-only code: no `std::arch::x86_64` intrinsics, inline asm, or `#[cfg(target_arch = "x86_64")]` code without a working arm64 fallback.
