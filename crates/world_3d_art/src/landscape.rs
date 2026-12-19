@@ -161,6 +161,7 @@ pub fn landscape(
     }
     commands.spawn((
         Name::new("Nougat peaks"),
+        crate::battlefield::CourseBackdrop,
         Mesh3d(meshes.add(hills.mesh())),
         MeshMaterial3d(matte),
         NotShadowCaster,

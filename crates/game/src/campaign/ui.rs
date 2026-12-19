@@ -442,7 +442,7 @@ fn details(p: &mut ChildSpawnerCommands, f: &Faces, c: &Campaign, stop: &Stop) {
     let (title, hint) = match c.phase {
         Phase::Brief => (format!("Deliver  ·  {}", stop.parcel), goal),
         Phase::Market => (format!("+${}    /    {stats}", c.earned),
-            "Arrows  Select      B  Buy      X  Sell      V  Sell all\nI  Tea      C  Snack      Q  Weapon      U  Upgrade".into()),
+            "Arrows  Select      B  Buy 1      X  Buy 5      V  Sell 1\nI  Tea      C  Snack      Q  Weapon      U  Upgrade".into()),
         Phase::Duel => ("D   F   J   K     /     Four lanes".into(),
             "Tap the matching key on the beat.\nH  Toggle assist      [  ]  Adjust timing".into()),
         Phase::Lost if c.retry_battle => ("Try the rhythm again".into(),

@@ -4,7 +4,7 @@ use audio_narrative::music::{FlightMix, MintBolt};
 use audio_narrative::{PlayMusic, PlaySfx, Sfx, TrackId};
 use bevy::prelude::*;
 use shared_core::{DemoClock, DemoMoment, GameMode, SongPosition};
-use world_3d_art::{Flight, Page};
+use world_3d_art::{AirBattle, AirState, Flight, Page};
 
 pub struct CourierAudio;
 
@@ -58,6 +58,7 @@ fn courier_audio(
     mode: Res<GameMode>,
     flight: Res<Flight>,
     campaign: Res<crate::campaign::Campaign>,
+    patrol: Res<AirBattle>,
     mut requested: Local<Option<TrackId>>,
     mut previous: Local<Score>,
     mut music: MessageWriter<PlayMusic>,
@@ -69,7 +70,13 @@ fn courier_audio(
     if *mode == GameMode::Full && flight.was_demo {
         return;
     }
-    let next = if *mode == GameMode::Full {
+    let next = if patrol.active() {
+        Some(match patrol.state {
+            AirState::Won => TrackId::End,
+            AirState::Lost => TrackId::Crash,
+            _ => TrackId::Flight,
+        })
+    } else if *mode == GameMode::Full {
         campaign.music().or_else(|| track(*mode, flight.page))
     } else {
         None
@@ -89,11 +96,19 @@ fn courier_audio(
         time: flight.course_time,
         passed: flight.passed,
         hit: flight.hit,
-        pops: flight.pops(),
-        shots: flight.shots(),
+        pops: if patrol.active() {
+            patrol.fight.kills
+        } else {
+            flight.pops()
+        },
+        shots: if patrol.active() {
+            patrol.fight.volleys
+        } else {
+            flight.shots()
+        },
     };
     // A pop or a shot may land in the very last step that opens Results.
-    if flight.page != Page::Paused {
+    if flight.page != Page::Paused || patrol.state == AirState::Won {
         for sound in score.effects(*previous).into_iter().flatten() {
             if sound == Sfx::UiConfirm {
                 bolts.write(MintBolt);
@@ -113,6 +128,7 @@ fn dynamics(
     source: Res<audio_narrative::beat::BeatClockState>,
     flight: Res<Flight>,
     mut mix: ResMut<FlightMix>,
+    patrol: Res<AirBattle>,
     mut last: Local<Option<(DemoMoment, i64)>>,
     mut bolts: MessageWriter<MintBolt>,
     mut sfx: MessageWriter<PlaySfx>,
@@ -125,7 +141,11 @@ fn dynamics(
                 power: flight.air.throttle,
                 rush: ((flight.air.speed - 4.) / 8.).clamp(0., 1.),
                 bank: (flight.air.bank.sin().abs() * 1.4).min(1.),
-                pursuit: flight.threat(),
+                pursuit: if patrol.active() {
+                    0.70 + 0.30 * (1. - patrol.fight.health / 100.)
+                } else {
+                    flight.threat()
+                },
             }
         } else {
             default()

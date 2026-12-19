@@ -194,6 +194,7 @@ fn saucer_blocks_plane(plane: Vec3, eye: Vec3, pos: Vec3) -> bool {
 }
 
 pub fn animate(
+    patrol: Res<crate::AirBattle>,
     view: Res<Presentation>,
     f: Res<Flight>,
     campaign: Res<crate::CampaignView>,
@@ -207,11 +208,11 @@ pub fn animate(
     let t = view.shot;
     let is = |m| view.demo && *moment == m;
     let staged = !view.demo && campaign.locked();
-    let battle = is(DemoMoment::RhythmEncounter) || (staged && campaign.battle);
+    let battle = staged && campaign.battle;
     let finale = staged && campaign.finale && !campaign.battle && !campaign.market;
     let falling = is(DemoMoment::GingerbreadCollapse);
-    let flying = !view.demo && matches!(f.page, Page::Flying | Page::Paused);
-    let running = flying || is(DemoMoment::FlightReveal) || (staged && view.plane_visible);
+    let flying = !patrol.active() && !view.demo && matches!(f.page, Page::Flying | Page::Paused);
+    let running = flying || patrol.visible || (staged && view.plane_visible);
     let collapse = if falling { t - 3.25 } else { -1. };
     for (frag, mut tr) in &mut pieces {
         *tr = shard(frag.0, collapse);
@@ -257,7 +258,7 @@ pub fn animate(
                     saucer(i, t)
                 } else if falling && i == 0 {
                     invader
-                } else if is(DemoMoment::FlightReveal) && i < 3 {
+                } else if !patrol.visible && is(DemoMoment::FlightReveal) && i < 3 {
                     Vec3::new(
                         -15. + 8. * i as f32,
                         14. + (t + i as f32).cos(),

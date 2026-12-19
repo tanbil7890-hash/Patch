@@ -1,9 +1,10 @@
 //! Opt-in keyboard playthrough. Campaign, economy and flight state are read-only.
 use super::{Campaign, Phase};
+use crate::proof::ProofTarget;
 use bevy::{
     input::InputSystems,
     prelude::*,
-    render::view::screenshot::{save_to_disk, Screenshot, ScreenshotCaptured},
+    render::view::screenshot::{save_to_disk, ScreenshotCaptured},
     time::TimeUpdateStrategy,
 };
 use gameplay_economy::{
@@ -56,12 +57,12 @@ struct Run {
 }
 
 impl Run {
-    fn shot(&mut self, commands: &mut Commands, label: &str) {
+    fn shot(&mut self, commands: &mut Commands, proof: &ProofTarget, label: &str) {
         let name = format!("{:02}-{label}.png", self.paths.len() + 1);
         info!("Campaign capture {name}");
         let path = self.dir.join(name);
         commands
-            .spawn(Screenshot::primary_window())
+            .spawn(proof.shot())
             .observe(save_to_disk(path.clone()))
             .observe(|_: On<ScreenshotCaptured>, mut run: ResMut<Run>| run.saved += 1);
         self.paths.push(path);
@@ -82,6 +83,7 @@ impl Run {
 
 #[allow(clippy::too_many_arguments)]
 fn drive(
+    proof: Res<ProofTarget>,
     mut commands: Commands,
     mut run: ResMut<Run>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
@@ -129,7 +131,7 @@ fn drive(
             require!(flight.page == Page::Title, "expected the home screen");
             if run.victory {
                 if age == 20 {
-                    run.shot(&mut commands, "home");
+                    run.shot(&mut commands, &proof, "home");
                 }
                 if age > 20 && run.saved == run.paths.len() {
                     require!(
@@ -147,7 +149,7 @@ fn drive(
                     } else {
                         "title"
                     };
-                    run.shot(&mut commands, label);
+                    run.shot(&mut commands, &proof, label);
                 }
                 if age == 112 {
                     keys.press(Enter);
@@ -160,7 +162,7 @@ fn drive(
                 "continue lost the market checkpoint"
             );
             if age == 36 {
-                run.shot(&mut commands, &format!("brief-{}", i + 1));
+                run.shot(&mut commands, &proof, &format!("brief-{}", i + 1));
             }
             if age == 48 {
                 keys.press(Enter);
@@ -172,7 +174,7 @@ fn drive(
                     flight.page == Page::Flying && flight.course_time > 2.,
                     "flight did not launch"
                 );
-                run.shot(&mut commands, &format!("flight-{}", i + 1));
+                run.shot(&mut commands, &proof, &format!("flight-{}", i + 1));
             }
             // Keep the controls neutral. Every route has a safe path at cruise.
         }
@@ -214,7 +216,7 @@ fn drive(
                 if age == 30 {
                     require!(combat.weapon_tier == run.tier + 1, "U did not upgrade");
                     run.upgraded = true;
-                    run.shot(&mut commands, "market");
+                    run.shot(&mut commands, &proof, "market");
                 }
             }
             if age == 48 {
@@ -226,7 +228,7 @@ fn drive(
                 run.retried = true;
             }
             if age == 26 && !run.lost {
-                run.shot(&mut commands, "duel");
+                run.shot(&mut commands, &proof, "duel");
             }
             if age == 40 {
                 keys.press(Enter);
@@ -246,7 +248,7 @@ fn drive(
             run.hits[i] = run.hits[i].max(hits);
             if !run.rhythm_shot && hits >= 3 {
                 run.rhythm_shot = true;
-                run.shot(&mut commands, &format!("battle-{}", i + 1));
+                run.shot(&mut commands, &proof, &format!("battle-{}", i + 1));
             }
             if enc.using_fallback_chart || enc.outcome != EncounterOutcome::Ongoing {
                 return;
@@ -273,7 +275,7 @@ fn drive(
                 run.lost = true;
             }
             if age == 24 {
-                run.shot(&mut commands, "lost");
+                run.shot(&mut commands, &proof, "lost");
             }
             if age == 42 {
                 keys.press(Enter);
@@ -285,7 +287,7 @@ fn drive(
                 "clear without scored inputs"
             );
             if age == 26 && i == 0 {
-                run.shot(&mut commands, "cleared");
+                run.shot(&mut commands, &proof, "cleared");
             }
             if age == 42 {
                 keys.press(Enter);
@@ -306,7 +308,7 @@ fn drive(
             );
             if age == 40 {
                 run.victory = true;
-                run.shot(&mut commands, "victory");
+                run.shot(&mut commands, &proof, "victory");
             }
             if age == 68 {
                 keys.press(Enter);

@@ -252,6 +252,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
                 ));
             }
         });
+    let mut air = None;
     let mut play = None;
     let mut campaign = None;
     let mut demo = None;
@@ -261,11 +262,11 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
             Panel::Menu,
             Node {
                 left: vw(23.),
-                top: vh(54.7),
+                top: vh(if host.is_some() { 51.6 } else { 54.7 }),
                 margin: UiRect::left(vmin(-20.)),
                 position_type: PositionType::Absolute,
                 flex_direction: FlexDirection::Column,
-                row_gap: vmin(2.2),
+                row_gap: vmin(if host.is_some() { 1.35 } else { 2.2 }),
                 align_items: AlignItems::Center,
                 ..default()
             },
@@ -273,6 +274,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
         .with_children(|p| {
             if host.is_some() {
                 campaign = Some(sweet_button(p, &faces, "Campaign", "ENTER", true));
+                air = Some(sweet_button(p, &faces, "Air battle", "A", false));
                 play = Some(sweet_button(p, &faces, "Free flight", "F", false));
             } else {
                 play = Some(sweet_button(p, &faces, "Take flight", "ENTER", true));
@@ -280,6 +282,13 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
             story = Some(sweet_button(p, &faces, "Story mode", "B", false));
             demo = Some(sweet_button(p, &faces, "Watch demo", "D", false));
         });
+    if let Some(button) = air {
+        commands
+            .entity(button)
+            .observe(|_: On<Activate>, mut patrol: ResMut<crate::AirBattle>| {
+                patrol.requested = true
+            });
+    }
     if let Some(button) = campaign {
         commands
             .entity(button)
@@ -451,6 +460,7 @@ pub fn refresh(
     clock: Res<DemoClock>,
     dialogue: Res<DialogueActive>,
     campaign: Res<crate::CampaignView>,
+    patrol: Res<crate::AirBattle>,
     menu: Option<Res<CampaignMenu>>,
     mut panels: Query<(&Panel, &mut Node)>,
     mut fields: Query<(&Label, &mut Text)>,
@@ -481,7 +491,8 @@ pub fn refresh(
                 _ => false,
             }
         };
-        let display = if on && !f.hidden {
+        let hidden = f.hidden && (demo || f.page == Page::Flying);
+        let display = if on && !hidden && !patrol.active() {
             Display::Flex
         } else {
             Display::None
@@ -539,7 +550,7 @@ pub fn refresh(
             Label::Phase if demo => {
                 let (idx, name) = match *moment {
                     DemoMoment::TitleCard => (1, "Caramel Valley"),
-                    DemoMoment::FlightReveal => (2, "The frosting line"),
+                    DemoMoment::FlightReveal => (2, "Peppermint patrol"),
                     DemoMoment::GingerbreadCollapse => (3, "Crumbs in the air"),
                     DemoMoment::RhythmEncounter => (4, "Glaze attack"),
                     DemoMoment::SourPatchBeat => (5, "Night shift"),
@@ -549,7 +560,7 @@ pub fn refresh(
                 format!("0{idx}   /   07      {name}")
             }
             Label::Playback if demo => format!(
-                "{:02}s      N   Next     R   Replay     Esc   Fly",
+                "{:02}s      A   Air battle     N   Next     R   Replay     Esc   Fly",
                 (moment.duration_secs() - clock.in_moment).max(0.).ceil() as u32
             ),
             _ => continue,
@@ -614,12 +625,13 @@ pub fn sights(mut commands: Commands) {
 }
 
 pub fn update_sights(
+    patrol: Res<crate::AirBattle>,
     f: Res<Flight>,
     view: Res<Presentation>,
     camera: Query<&Camera, With<crate::ValleyCamera>>,
     mut marks: Query<(&Sight, &mut Node)>,
 ) {
-    let playing = f.page == Page::Flying && !view.demo && !f.hidden;
+    let playing = !patrol.active() && f.page == Page::Flying && !view.demo && !f.hidden;
     let lead = playing
         .then(|| f.volley.lead(&view.plane, f.course_time, f.air.speed))
         .flatten();

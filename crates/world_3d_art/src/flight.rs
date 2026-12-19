@@ -204,9 +204,6 @@ pub fn route(z: f32) -> Vec3 {
         z,
     )
 }
-fn course_direction(z: f32) -> Vec3 {
-    (route(z - 0.2) - route(z + 0.2)).normalize()
-}
 pub fn gate(i: usize) -> Vec3 {
     let z = 55. - i as f32 * 13.8;
     route(z) + Vec3::new(OFFSETS[i].0, OFFSETS[i].1, 0.)
@@ -315,6 +312,7 @@ pub fn drive(
     mut damage: MessageWriter<shared_core::DestroyAt>,
     mut flight: ResMut<Flight>,
     mut view: ResMut<Presentation>,
+    mut patrol: ResMut<crate::AirBattle>,
 ) {
     let f = &mut *flight;
     let dt = time.delta_secs().min(0.08);
@@ -327,10 +325,12 @@ pub fn drive(
     };
     let talking = dialogue.is_some_and(|d| d.0);
     let on = |key| keys.just_pressed(key);
-    if on(KeyCode::F1) {
+    if on(KeyCode::F1) && (demo || f.page == Page::Flying || campaign.battle) {
         f.hidden = !f.hidden;
     }
-    if locked {
+    if !demo && !campaign.active && patrol.controls(f, &keys) {
+        // AirBattle owns its launch, pause and results keys.
+    } else if locked {
         f.page = Page::Story;
     } else if f.was_demo && !demo {
         f.launch();
@@ -395,13 +395,27 @@ pub fn drive(
             .input(&f.air, dt, motion.delta, orbit, zoom, on(KeyCode::KeyM));
         // A click on Take flight (or Space on the menu) isn't a shot.
         controls.fire &= f.course_time > 0. || on(KeyCode::KeyF);
-        f.volley.houses.clear();
-        if campaign.active {
-            f.volley.houses.extend_from_slice(&targets.0);
-        }
-        f.step(dt, controls);
-        for hit in f.volley.impacts.drain(..) {
-            damage.write(hit);
+        if patrol.active() {
+            patrol.fly(
+                f,
+                dt,
+                [
+                    controls.throttle,
+                    controls.pitch,
+                    controls.roll,
+                    controls.slide,
+                ],
+                controls.fire,
+            );
+        } else {
+            f.volley.houses.clear();
+            if campaign.active {
+                f.volley.houses.extend_from_slice(&targets.0);
+            }
+            f.step(dt, controls);
+            for hit in f.volley.impacts.drain(..) {
+                damage.write(hit);
+            }
         }
     }
     let in_flight = !demo && !locked && f.page == Page::Flying && !talking;
@@ -446,7 +460,11 @@ pub fn drive(
         |eye: Vec3, target: Vec3| Transform::from_translation(eye).looking_at(target, Vec3::Y);
     let intro = (!demo && matches!(f.page, Page::Title | Page::Results | Page::Story))
         || (demo && matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard));
-    if locked {
+    if demo && patrol.film(&mut view, *moment) {
+        // The demo samples the same sky and interceptors as the playable sortie.
+    } else if patrol.active() {
+        patrol.view(f, &mut view);
+    } else if locked {
         campaign.shot(&mut view);
     } else if intro {
         super::opening::shot(&mut view, *moment);
@@ -454,22 +472,6 @@ pub fn drive(
         view.plane = f.air.pose();
         view.camera = f.chase.camera(&f.air);
         view.fov = f.chase.fov();
-    } else if *moment == DemoMoment::FlightReveal {
-        let z = START - (START - END) * (t / 20.).clamp(0., 1.);
-        let pos = route(z) + Vec3::new(1.2 * (0.94 * t).sin(), 1.4 + 1.6 * (t * 0.74).cos(), 0.);
-        let tangent = course_direction(z);
-        let level = look(pos, pos + tangent);
-        view.plane =
-            level.with_rotation(level.rotation * Quat::from_rotation_z(0.38 * (t * 1.13).sin()));
-        // Keep the full wingspan clear of the dialogue area throughout the crane pass.
-        let eye = pos - 8.4 * tangent
-            + Vec3::Y * 2.12
-            + Vec3::new(
-                (t * 0.57).sin() * 3.6,
-                3.1 * (1. - t / 4.).max(0.),
-                1.6 * (t * 0.7).cos(),
-            );
-        view.camera = look(eye, pos - Vec3::Y * 0.35 + tangent * 3.8);
     } else {
         view.plane_visible = false;
         view.camera = match *moment {
@@ -485,14 +487,6 @@ pub fn drive(
                         + Vec3::Y
                             * (3.35 - 1.8 * ((t - 3.3) / 2.).clamp(0., 1.)
                                 + pulse * 0.28 * (t * 45.).sin()),
-                )
-            }
-            DemoMoment::RhythmEncounter => {
-                view.plane_visible = true;
-                view.plane = campaign::battle_plane(t);
-                look(
-                    Vec3::new(1.1 * (t * 0.58).sin(), 10., 25.),
-                    Vec3::new(0., 4.2, 2.),
                 )
             }
             DemoMoment::SourPatchBeat => {
@@ -536,6 +530,7 @@ pub fn animate(
     view: Res<Presentation>,
     f: Res<Flight>,
     gate_meshes: Res<GateMeshes>,
+    patrol: Res<crate::AirBattle>,
     mut actors: Query<
         Moving,
         Or<(
@@ -552,7 +547,7 @@ pub fn animate(
     >,
 ) {
     let t = view.object_time;
-    let rings = !view.demo && matches!(f.page, Page::Flying | Page::Paused);
+    let rings = !patrol.active() && !view.demo && matches!(f.page, Page::Flying | Page::Paused);
     for mut actor in &mut actors {
         let tr = &mut actor.transform;
         if actor.camera.is_some() {
@@ -806,5 +801,118 @@ mod tests {
         );
         assert_eq!(f.finish, Finish::Ground);
         assert_eq!(f.page, Page::Results);
+    }
+}
+
+#[cfg(test)]
+mod victory_test {
+    use super::{Controls, Flight, Page};
+    use crate::air::{AirBattle, AirState};
+    use bevy::prelude::*;
+
+    // Follow the gold diamond. Outside its arc, turn toward a red contact.
+    // A pressure on Ctrl gives the plane room to bank inside the patrol area.
+    fn pointer(f: &Flight, b: &AirBattle) -> Vec2 {
+        let plane = f.air.pose();
+        let position = f.air.pos;
+        let facing = plane.rotation * Vec3::NEG_Z;
+        let rank = |p: Vec3| {
+            let delta = p - position;
+            delta.length() - 100. * facing.dot(delta.normalize_or_zero())
+        };
+        let lead = b.fight.lead(&plane, (f.air.speed * 2.4).min(30.));
+        let mut target = lead.unwrap_or_else(|| {
+            b.fight
+                .pilots
+                .iter()
+                .filter(|p| !p.ally && p.hp > 0.)
+                .map(|p| p.pose.translation)
+                .min_by(|a, b| rank(*a).total_cmp(&rank(*b)))
+                .unwrap()
+        });
+        if position.x.abs().max(position.z.abs()) > 233. {
+            target = Vec3::Y * 44.;
+        }
+        let d = target - position;
+        let current = Vec2::new(f.air.heading, f.air.pitch);
+        let yaw = d.x.atan2(-d.z) - current.x;
+        let pitch = d.y.atan2(d.x.hypot(d.z)).clamp(-0.45, 0.45);
+        let pitch = if position.y < 30. {
+            0.25
+        } else if position.y > 79. {
+            -0.24
+        } else {
+            pitch
+        };
+        // Lean the selector a little beyond the mark, compensating for the
+        // time the aircraft takes to roll. Only mouse deltas enter the game.
+        let offset = Vec2::new(
+            1.45 * yaw.sin().atan2(yaw.cos()),
+            1.17 * (pitch - current.y),
+        );
+        let prior = f.chase.aim.unwrap_or(current);
+        ((current + offset - prior) * Vec2::new(1., -1.) / 0.0024).clamp_length_max(30.)
+    }
+
+    #[test]
+    fn patrol_can_be_won_with_ordinary_mouse_and_keyboard_inputs() {
+        use KeyCode::*;
+        let mut battle = AirBattle::default();
+        let mut flight = Flight::default();
+        let mut keys = ButtonInput::default();
+        let mouse = ButtonInput::<MouseButton>::default();
+        let dt = 1. / 60.;
+        for frame in 0..60 * 120 {
+            keys.clear();
+            if frame == 0 {
+                keys.press(KeyA);
+            } else if frame == 1 {
+                keys.release(KeyA);
+                keys.press(KeyM);
+                keys.press(KeyF);
+                keys.press(ControlLeft);
+            } else if frame == 2 {
+                keys.release(KeyM);
+            }
+            assert!(battle.controls(&mut flight, &keys));
+            let motion = pointer(&flight, &battle);
+            flight.chase.input(
+                &flight.air,
+                dt,
+                motion,
+                false,
+                false,
+                keys.just_pressed(KeyM),
+            );
+            let c = Controls::read(&keys, &mouse);
+            battle.fly(
+                &mut flight,
+                dt,
+                [c.throttle, c.pitch, c.roll, c.slide],
+                c.fire,
+            );
+            if battle.state != AirState::Flying {
+                break;
+            }
+        }
+        let s = &battle.fight;
+        assert_eq!(
+            battle.state,
+            AirState::Won,
+            "{} enemies left, {} personal pops, shield {}, {:.2} seconds, {:?}, {}",
+            s.remaining(),
+            s.kills,
+            s.health,
+            s.elapsed,
+            flight.air.pos,
+            battle.reason
+        );
+        assert_eq!(flight.page, Page::Paused);
+        assert_eq!(s.remaining(), 0);
+        assert!(s.health > 0. && s.kills > 0 && s.volleys > 0);
+        eprintln!(
+            "Patrol complete in {:.2}s, {} pops, {:.0}% shield",
+            s.elapsed, s.kills, s.health
+        );
     }
 }

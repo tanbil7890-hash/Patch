@@ -118,7 +118,11 @@ impl Plugin for CampaignPlugin {
             .add_systems(Update, settle.after(EconomyUpdate))
             .add_systems(PostUpdate, feedback);
         ui::install(app);
-        qa::install(app);
+        if app.world().get_resource::<GameMode>() != Some(&GameMode::Demo) {
+            crate::proof::install(app);
+            qa::install(app);
+            crate::air_check::install(app);
+        }
     }
 }
 fn targets(q: Query<(&Transform, &HouseBounds, &GingerbreadHouse)>, mut out: ResMut<HouseTargets>) {
@@ -221,6 +225,7 @@ fn choose(
             if enter || click {
                 j.enter();
             } else if keys.just_pressed(KeyCode::KeyF) {
+                keys.reset(KeyCode::KeyF);
                 j.flight.launch();
             }
         }
@@ -290,7 +295,7 @@ fn choose(
 }
 
 fn configure(c: Res<Campaign>, f: Res<Flight>, mut h: ResMut<DemoOnlyEconomy>) {
-    h.hidden = f.hidden;
+    h.hidden = f.hidden && c.phase != Phase::Market;
     h.campaign = match c.phase {
         Phase::Flight if f.page == Page::Flying => CampaignActivity::Flight,
         Phase::Market => CampaignActivity::Market,

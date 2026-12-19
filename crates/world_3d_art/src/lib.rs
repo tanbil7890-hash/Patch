@@ -4,6 +4,12 @@ use bevy::render::view::{ColorGrading, ColorGradingGlobal};
 use bevy::{light::CascadeShadowConfigBuilder, post_process::bloom::Bloom, prelude::*};
 use shared_core::{DemoMoment, GameMode};
 
+mod air;
+mod air_fx;
+mod air_hud;
+mod battlefield;
+mod skirmish;
+pub use air::{AirBattle, AirState};
 mod airframe;
 mod campaign;
 mod chase;
@@ -43,6 +49,10 @@ use geometry::rgb;
 pub struct World3dArtPlugin;
 impl Plugin for World3dArtPlugin {
     fn build(&self, app: &mut App) {
+        air::install(app);
+        battlefield::install(app);
+        air_fx::install(app);
+        air_hud::install(app);
         app.init_resource::<Flight>()
             .init_resource::<CampaignView>()
             .init_resource::<HouseTargets>()
