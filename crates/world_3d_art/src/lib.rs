@@ -23,6 +23,8 @@ mod hud;
 mod landscape;
 mod opening;
 mod sprinkles;
+mod storybook;
+pub use storybook::{chapter_of, StoryShot};
 mod village;
 
 /// Terrain height of Billy's valley at (x, z), and the river's centre line;
@@ -59,6 +61,7 @@ impl Plugin for World3dArtPlugin {
         air_fx::install(app);
         air_hud::install(app);
         evening::install(app);
+        storybook::install(app);
         app.init_resource::<Flight>()
             .init_resource::<CampaignView>()
             .init_resource::<HouseTargets>()
@@ -96,6 +99,7 @@ impl Plugin for World3dArtPlugin {
                 (
                     hud::buttons,
                     flight::drive,
+                    storybook::stage,
                     flight::animate,
                     effects::animate,
                     confection::light_cues,

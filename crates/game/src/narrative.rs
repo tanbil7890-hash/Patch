@@ -7,21 +7,43 @@ use audio_narrative::{
 };
 use bevy::prelude::*;
 use shared_core::{DemoClock, DialogueActive};
-use world_3d_art::narrative_enabled;
+use world_3d_art::{narrative_enabled, WorldUpdate};
 
 pub struct StoryMode;
 impl Plugin for StoryMode {
     fn build(&self, app: &mut App) {
         app.configure_sets(Update, NarrativeSet::Director.run_if(narrative_enabled))
             .add_systems(PostStartup, dress_dialogue)
+            .add_systems(
+                Update,
+                read_story.after(NarrativeSet::Dialogue).before(WorldUpdate),
+            )
             .add_systems(Update, dress_cards.after(NarrativeSet::Ui))
             .add_systems(
                 Update,
-                synchronize
-                    .after(NarrativeSet::Dialogue)
-                    .before(NarrativeSet::Ui),
+                synchronize.after(WorldUpdate).before(NarrativeSet::Ui),
             );
     }
+}
+
+// Use the current scene, including choices and hints. The chapter gate
+// stays at chapter one in uninterrupted dialogue tests.
+fn read_story(
+    time: Res<Time>,
+    runner: Res<DialogueRunner>,
+    mut book: ResMut<world_3d_art::StoryShot>,
+) {
+    let id = runner.scene_id().unwrap_or_default();
+    if book.scene != id {
+        book.scene.clear();
+        book.scene.push_str(id);
+        // A dialogue chain can contain many camera cuts. Its clock keeps
+        // running across jumps, but each new shot needs its own start.
+        book.seconds = 0.;
+    } else if !id.is_empty() {
+        book.seconds += time.delta_secs();
+    }
+    book.line = runner.index;
 }
 
 fn synchronize(

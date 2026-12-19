@@ -89,6 +89,16 @@ To **replace your campaign save**, press **Backspace** twice within three second
 
 ## Story mode
 
+Press **B** at the title. The camera follows the conversation, so you can take your time reading. Choices can bring a different part of the scene into view.
+
+| Chapter | What to look for |
+| --- | --- |
+| 1 · Gumdrop Flats | A bent ladle in the frosting, marked gumdrops and a drawing on a wrapper. |
+| 2 · The Caramel Mill | Six caramel vats, a hovering scout and a board of candy prices. |
+| 3 · After the Raid | Damaged bunks, a flower window in the improvised infirmary and lights on Licorice Ridge. |
+| 4 · The Sorting Yard | Collapsed sorting bins, the ledger, a wall of portraits and the vote in the break room. |
+| 5 · Strike Night | An idle conveyor, a watch at the gate and two warm cups under the Sugar Moon. |
+
 Press **Enter**, **Space**, **Z** or left-click to reveal a line or advance. Highlight a reply with **↑ / ↓** or **W / S** and confirm with **Enter**, or press the reply's number. **Esc** goes back to the title.
 
 When a chapter ends, read the hint and return to play. Press **B** at the title to check the hint again or start the next chapter. In order, fly for a minute, win a rhythm duel, knock down two gingerbread structures, play for three minutes, then win a final duel midway through Chapter 5. Each objective also clears after four minutes of play. Story progress lasts for the current session. The three-delivery campaign has its own saved checkpoints.
