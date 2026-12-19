@@ -252,7 +252,7 @@ fn drive(
         };
     }
     check!(
-        !run.bad && run.frames < 2700 && run.age < 800,
+        !run.bad && run.frames < 3400 && run.age < 1100,
         "invalid screenshot or timeout"
     );
     check!(

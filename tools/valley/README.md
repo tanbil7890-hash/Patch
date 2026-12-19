@@ -122,7 +122,7 @@ cargo test --locked -p game --example record_valley
 bash tools/valley/record_tour.sh "$media/score/Valley Tour.wav" "$media/Valley Tour.mp4"
 ```
 
-The recorder captures 1440 × 810 frames directly from the camera and uses the exported stereo mix. The fixed 123-second cut fits all seven scenes at 30 fps. The script publishes the MP4 only after checking all 3,690 frames. Choose an unused filename on a local filesystem that supports hard links.
+The recorder captures 1440 × 810 frames directly from the camera and uses the exported stereo mix. The fixed 172-second cut fits all seven scenes at 30 fps. The script publishes the MP4 only after checking all 5,160 frames. Choose an unused filename on a local filesystem that supports hard links.
 
 ## Package on macOS
 

@@ -131,14 +131,18 @@ fn tour_target(layer: Layer, t: f32) -> f32 {
 
 fn flight_mixes(flight: &[f32]) -> io::Result<(Vec<f32>, Vec<f32>)> {
     let mut mix = flight.to_vec();
-    let mut tour = flight.to_vec();
+    // Flight bridges two shots and now outlasts its native loop. Repeat the
+    // instruments, keeping their gain envelopes on the unbroken scene clock.
+    let flight_secs = f64::from(DemoMoment::FlightReveal.duration_secs())
+        + f64::from(DemoMoment::GingerbreadCollapse.duration_secs());
+    let length = frames(flight_secs) + frames(f64::from(CROSSFADE_SECS));
+    let mut tour: Vec<f32> = flight.iter().copied().cycle().take(2 * length).collect();
     // Same attack and release as FlightLoop::update, evaluated per sample.
     let attack = -(-10.0 / SAMPLE_RATE as f32).exp_m1();
     let release = -(-7.5 / SAMPLE_RATE as f32).exp_m1();
     for layer in Layer::ALL {
         let stem = layer.render();
         levels("Flight layer", &stem, frames(38.4))?;
-        let mut level = 0.;
         for (i, (frame, src)) in mix
             .chunks_exact_mut(2)
             .zip(stem.chunks_exact(2))
@@ -147,11 +151,17 @@ fn flight_mixes(flight: &[f32]) -> io::Result<(Vec<f32>, Vec<f32>)> {
             let volume = gain(layer, i as f32 / SAMPLE_RATE as f32);
             frame[0] += src[0] * volume;
             frame[1] += src[1] * volume;
-
+        }
+        let mut level = 0.;
+        for (i, (frame, src)) in tour
+            .chunks_exact_mut(2)
+            .zip(stem.chunks_exact(2).cycle())
+            .enumerate()
+        {
             let target = tour_target(layer, i as f32 / SAMPLE_RATE as f32);
             level += (target - level) * if target > level { attack } else { release };
-            tour[2 * i] += src[0] * level;
-            tour[2 * i + 1] += src[1] * level;
+            frame[0] += src[0] * level;
+            frame[1] += src[1] * level;
         }
     }
     Ok((mix, tour))
@@ -170,11 +180,6 @@ fn overlay(mix: &mut [f32], start: usize, clip: &[f32], volume: f32) {
 fn tour(tracks: &HashMap<TrackId, Vec<f32>>) -> io::Result<Vec<f32>> {
     use DemoMoment::*;
     let total = frames(f64::from(DemoMoment::total_tour_secs()));
-    if total != frames(123.) {
-        return Err(invalid(
-            "The team changed the demo timing. Check the tour arrangement.",
-        ));
-    }
     let mut mix = vec![0.; total * 2];
     let mut cursor = 0;
     let mut cues = Vec::new();
@@ -244,13 +249,13 @@ fn tour(tracks: &HashMap<TrackId, Vec<f32>>) -> io::Result<Vec<f32>> {
         let stop = (end + fade).min(total);
         let source = &tracks[&track];
         let span = &mut mix[2 * start..2 * stop];
-        if source.len() < span.len() {
-            return Err(invalid(format!(
-                "{} is too short for the tour cue",
-                track.name()
-            )));
-        }
-        for (j, frame) in span.chunks_exact_mut(2).enumerate() {
+        // Match the in-game looping player when a shot, including its
+        // outgoing crossfade, runs longer than one native music loop.
+        for (j, (frame, src)) in span
+            .chunks_exact_mut(2)
+            .zip(source.chunks_exact(2).cycle())
+            .enumerate()
+        {
             let volume = if i > 0 && j < fade {
                 (FRAC_PI_2 * j as f32 / fade as f32).sin()
             } else if start + j >= end {
@@ -258,8 +263,8 @@ fn tour(tracks: &HashMap<TrackId, Vec<f32>>) -> io::Result<Vec<f32>> {
             } else {
                 1.
             };
-            frame[0] += source[j * 2] * volume;
-            frame[1] += source[j * 2 + 1] * volume;
+            frame[0] += src[0] * volume;
+            frame[1] += src[1] * volume;
         }
     }
     let tail = frames(1.5);
@@ -296,5 +301,10 @@ fn main() -> io::Result<()> {
     export_mix(&dir, "Peppermint Pursuit", pursuit, 38.4)?;
     // The six original loops and the separate Pursuit arrangement are on disk.
     tracks.insert(TrackId::Flight, demo_flight);
-    export_mix(&dir, "Valley Tour", tour(&tracks)?, 123.)
+    export_mix(
+        &dir,
+        "Valley Tour",
+        tour(&tracks)?,
+        f64::from(DemoMoment::total_tour_secs()),
+    )
 }

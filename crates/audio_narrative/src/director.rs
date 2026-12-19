@@ -1127,7 +1127,7 @@ mod tests {
     fn demo_tour_twice_headless() {
         let mut app = app(GameMode::Demo);
         let mut steps = 0;
-        // Each tour is ~123 s plus any time sour_patch_break holds it.
+        // Each tour is ~172 s plus any time sour_patch_break holds it.
         while app.world().resource::<DemoClock>().loops < 2 && steps < 20 * 600 {
             app.update();
             steps += 1;
