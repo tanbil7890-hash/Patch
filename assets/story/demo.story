@@ -7,8 +7,7 @@
 @music title
 @auto 2.2
 * {PROJECT_NAME}
-* Two minutes of World 1. There's much more.
-* Past the frosting line, a whistle is still blowing.
+* This winter, the sky over Gumdrop Flats started buying things.
 
 == flight_reveal
 @music flight
@@ -17,12 +16,14 @@ Ralsei [soft]: Oh... look. The sun's coming up over Licorice Ridge.
 Ralsei [happy]: The gumdrop fields glow a little at dawn. I never knew that. You can't tell from the ground.
 (pause 0.8)
 Ralsei [worried]: Those pink clouds to the east aren't clouds, are they. Sorry. Let's keep flying.
+* Three nights from now, the Sugar Moon will be close enough to see the seams.
 
 == gingerbread_collapse
 @auto 1.6
 Ralsei [scared]: Oh! A frosting laser cut the beam, and the whole roof just -- folded. Was anybody home?
 (pause 0.6)
 Ralsei [worried]: Nobody in the rubble, I think. Just the welcome mat. It still says welcome. Which is... a lot, right now.
+Taffy [quiet]: Don't ask me why I stood in front of that bunk. I don't know yet.
 
 == rhythm_intro
 @music battle
@@ -31,6 +32,8 @@ Ralsei [scared]: Glazers, coming in low! They hum on the beat. I didn't know tha
 Glaze Herald [proud]: ATTENTION, CANDY. Pink is correct. Blue and green are incorrect. We checked by squinting.
 Pip [angry]: I'm blue raspberry and I'm extremely correct.
 Ralsei [worried]: Here, the licorice laser. I don't like holding it. Fire on the beat? I'll count -- one, two...
+* Somewhere up on the ridge, the Glaze keep a ledger. Every kid in town is in it, sorted by color.
+Mr. Brittle [quiet]: My line's in here. "No instruction needed." ...I did that?
 
 == rhythm_won
 @auto 1.6
@@ -56,11 +59,14 @@ Old Tart [soft]: Line wears the sour off. Then you're sweet. Then they don't nee
 Fizz [angry]: Pip. Drink your water.
 * Ralsei pours the last of his thermos into Pip's dented cup. Then into Old Tart's.
 Old Tart [soft]: ...Still warm. Huh.
+(pause 1.4)
+* Soon the refinery will go quiet for the first time anyone can remember.
+Fizz [quiet]: So we just... stop? And then what?
 
 == market_crash
 @music crash
 @auto 1.6
-* The board over the gate clicks over. Gingerbread Futures, down thirty-eight. The houses we flattened. Blue Raspberry, down too.
+* The gate board clicks over. Gingerbread Futures, down thirty-eight. Blue Raspberry, down too.
 Fizz [tired]: Wages get cut Monday. Sour line first. Blue and green kids before anybody.
 Ralsei [worried]: Oh... I'm so sorry. And -- your sugar's spiking. Maybe put the taffy down? Just for a bit?
 
@@ -84,10 +90,10 @@ Ralsei [happy]: I'll find you a plain cracker. A very boring one. Then we try ag
 == demo_end
 @card
 @music end
-@auto 2.4
-* That was a sliver.
-* Past the Sugar Moon there are more worlds, a market that eats the news, a strike brewing -- and Old Tart, who takes her time.
-* Thank you for playing {PROJECT_NAME}.
+@auto 1.3
+* Five chapters. One strike vote nobody is sure about.
+* And somewhere inside the Sugar Moon, a bell rings every four minutes.
+* {PROJECT_NAME}. That was a sliver.
 
 # ---------------------------------------------------------------------------
 # Bark pools: one-liners, played in order and cycling. Keep them under 70 chars.
