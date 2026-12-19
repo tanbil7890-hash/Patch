@@ -40,6 +40,7 @@ pub const REQUIRED_BARKS: &[&str] = &[
     "bark_miss",
     "bark_market",
     "bark_sugar",
+    "bark_alien",
 ];
 
 /// Phrases that read as machine-written. Matched case-insensitively.

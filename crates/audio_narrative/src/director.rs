@@ -30,6 +30,11 @@ pub const GINGERBREAD_BARK_COOLDOWN: f64 = 6.0;
 pub const HIT_BARK_EVERY: u32 = 8;
 pub const HIT_BARK_COOLDOWN: f64 = 4.0;
 pub const MISS_BARK_COOLDOWN: f64 = 6.0;
+/// Minimum gap between Glaze taunts (`bark_alien`).
+pub const ALIEN_BARK_COOLDOWN: f64 = 7.0;
+/// In demo mode, seconds into the rhythm encounter at which the Glaze taunt
+/// (no gameplay crate has to send `GlazeWave` for the demo to have them).
+pub const DEMO_ALIEN_TAUNTS: [f64; 2] = [11.0, 21.0];
 /// The same scene / track requested twice within this window is sent once.
 const REPEAT_WINDOW: f64 = 5.0;
 
@@ -71,6 +76,11 @@ pub struct Director {
     last_hit_bark: Option<f64>,
     last_miss_bark: Option<f64>,
     last_gingerbread_bark: Option<f64>,
+    last_alien_bark: Option<f64>,
+    /// When the current demo moment started, and how many scripted taunts
+    /// have played in it.
+    moment_started: f64,
+    demo_taunts_done: usize,
     last_sugar_warning: Option<f64>,
     last_sugar_critical: Option<f64>,
     last_scene: Option<(String, f64)>,
@@ -92,6 +102,9 @@ impl Default for Director {
             last_hit_bark: None,
             last_miss_bark: None,
             last_gingerbread_bark: None,
+            last_alien_bark: None,
+            moment_started: 0.0,
+            demo_taunts_done: 0,
             last_sugar_warning: None,
             last_sugar_critical: None,
             last_scene: None,
@@ -154,6 +167,8 @@ impl Director {
         // Moving on (timer, skip key, restart) always drops our hold;
         // shared_core's advance() already cleared DemoClock.hold.
         self.release_hold_state();
+        self.moment_started = now;
+        self.demo_taunts_done = 0;
         let scene = match m {
             DemoMoment::TitleCard => {
                 self.music(TrackId::Title, Some("demo_title"), view, now, out);
@@ -245,6 +260,7 @@ impl Director {
                 self.scene("rhythm_won", view, now, out);
             }
             NarrativeCue::RhythmEncounterLost => self.scene("rhythm_lost", view, now, out),
+            NarrativeCue::GlazeWave => self.alien_bark(now, out),
             NarrativeCue::MarketCrash { .. } => {
                 out.push(DirectorAction::Sfx(Sfx::MarketSting));
                 out.push(DirectorAction::Bark("bark_market".into()));
@@ -253,6 +269,27 @@ impl Director {
             NarrativeCue::SugarCritical => self.sugar_critical(view, now, out),
             NarrativeCue::DiabetesGameOver => self.force_scene("diabetes_game_over", now, out),
             NarrativeCue::PlayScene(id) => self.force_scene(id, now, out),
+        }
+    }
+
+    fn alien_bark(&mut self, now: f64, out: &mut Vec<DirectorAction>) {
+        if since(self.last_alien_bark, now) >= ALIEN_BARK_COOLDOWN {
+            self.last_alien_bark = Some(now);
+            out.push(DirectorAction::Bark("bark_alien".into()));
+        }
+    }
+
+    /// Scripted Glaze taunts during the demo's rhythm encounter.
+    pub fn tick_demo_taunts(&mut self, moment: Option<DemoMoment>, now: f64, out: &mut Vec<DirectorAction>) {
+        if moment != Some(DemoMoment::RhythmEncounter) {
+            return;
+        }
+        let t = now - self.moment_started;
+        while self.demo_taunts_done < DEMO_ALIEN_TAUNTS.len() && t >= DEMO_ALIEN_TAUNTS[self.demo_taunts_done] {
+            self.demo_taunts_done += 1;
+            // Scripted taunts ignore the cooldown but still reset it.
+            self.last_alien_bark = Some(now);
+            out.push(DirectorAction::Bark("bark_alien".into()));
         }
     }
 
@@ -377,6 +414,10 @@ fn run_director(
             }
         }
     }
+    if mode == GameMode::Demo {
+        let moment = director.last_moment;
+        director.tick_demo_taunts(moment, now, &mut actions);
+    }
     director.tick_hold(dt, &finished);
     if let Some(h) = director.pending_hold.take() {
         if let Some(mut clock) = clock {
@@ -455,6 +496,31 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn glaze_taunts_rate_limited_and_scripted_in_demo() {
+        let mut d = Director::default();
+        let mut out = Vec::new();
+        d.on_cue(&NarrativeCue::GlazeWave, &view(), 0.0, &mut out);
+        d.on_cue(&NarrativeCue::GlazeWave, &view(), 3.0, &mut out);
+        d.on_cue(&NarrativeCue::GlazeWave, &view(), 8.0, &mut out);
+        assert_eq!(barks(&out), vec!["bark_alien", "bark_alien"]);
+
+        let mut d = Director::default();
+        let mut out = Vec::new();
+        d.on_moment(DemoMoment::RhythmEncounter, &view(), 100.0, &mut out);
+        out.clear();
+        for i in 0..=300 {
+            d.tick_demo_taunts(Some(DemoMoment::RhythmEncounter), 100.0 + i as f64 * 0.1, &mut out);
+        }
+        assert_eq!(barks(&out).len(), DEMO_ALIEN_TAUNTS.len());
+        // Other moments never taunt.
+        let mut out = Vec::new();
+        d.on_moment(DemoMoment::SourPatchBeat, &view(), 200.0, &mut out);
+        out.clear();
+        d.tick_demo_taunts(Some(DemoMoment::SourPatchBeat), 260.0, &mut out);
+        assert!(barks(&out).is_empty());
     }
 
     #[test]
