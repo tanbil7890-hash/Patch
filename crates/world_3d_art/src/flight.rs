@@ -474,6 +474,10 @@ pub fn drive(
         view.fov = f.chase.fov();
     } else {
         view.plane_visible = false;
+        let reveal = |start: f32, duration: f32| {
+            let u = ((t - start) / duration).clamp(0., 1.);
+            u * u * (3. - 2. * u)
+        };
         view.camera = match *moment {
             DemoMoment::GingerbreadCollapse => {
                 // Ease out before the orbit would cross the next cottage roof.
@@ -492,15 +496,23 @@ pub fn drive(
             DemoMoment::SourPatchBeat => {
                 let a = t * 0.057 - 0.85;
                 look(
-                    MILL + Vec3::new(18.5 * a.sin(), 4.3 + 1.2 * (t * 0.23).sin(), 18.5 * a.cos()),
-                    MILL + Vec3::new(-0.9, 6.95, 1.),
+                    MILL + Vec3::new(
+                        18.5 * a.sin(),
+                        4.3 + 1.2 * (t * 0.23).sin() + 2.5 * reveal(1., 5.4),
+                        18.5 * a.cos(),
+                    ),
+                    // The camera follows the workers down to the lantern.
+                    // Keep the seats above the dialogue as the orbit continues.
+                    MILL + Vec3::new(-0.9, 6.95, 1.)
+                        .lerp(Vec3::new(-2.5, 1.6, 5.75), reveal(1., 5.4)),
                 )
             }
             DemoMoment::MarketCrash => {
                 let a = -0.88 + t * 0.103;
                 look(
                     Vec3::new(21. * a.sin(), 16. + 0.6 * t, 3. + 21. * a.cos()),
-                    Vec3::new(1., 0.4, 2.),
+                    // Look up with the rising plume, then settle on the town.
+                    Vec3::new(1., 0.4 + 6.4 * (reveal(2.8, 2.) - reveal(8., 2.)), 2.),
                 )
             }
             _ => view.camera,

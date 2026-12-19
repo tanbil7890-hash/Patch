@@ -135,9 +135,12 @@ fn launch_strikes(
     mut strikes: MessageReader<NukeStrike>,
     ground: Option<Res<GroundHeight>>,
     assets: Option<Res<NukeAssets>>,
-    live: Query<(), Or<(With<Bomb>, With<Cloud>)>>,
+    falling: Query<(), With<Bomb>>,
+    clouds: Query<&Cloud>,
 ) {
-    let mut live_count = live.iter().count() / 5; // a strike is a bomb or ~4 cloud parts
+    // A falling object becomes four effects. Only the cap counts the plume.
+    let mut live_count = falling.iter().count()
+        + clouds.iter().filter(|c| c.part == CloudPart::Cap).count();
     for s in strikes.read() {
         if live_count >= MAX_LIVE || !s.target.is_finite() {
             continue;
@@ -317,6 +320,19 @@ mod tests {
             .add_plugins(crate::PhysicsDestructionPlugin);
         app.update();
         app
+    }
+
+    #[test]
+    fn consecutive_frames_respect_the_limit_through_the_plume() {
+        let mut app = app(GameMode::Full);
+        for _ in 0..180 {
+            app.world_mut().write_message(NukeStrike { target: Vec3::ZERO });
+            app.update();
+            let falling = app.world_mut().query::<&Bomb>().iter(app.world()).count();
+            let plumes = app.world_mut().query::<&Cloud>().iter(app.world())
+                .filter(|c| c.part == CloudPart::Cap).count();
+            assert!(falling + plumes <= MAX_LIVE);
+        }
     }
 
     #[test]

@@ -71,14 +71,19 @@ fn mill_xz() -> Vec2 {
     Vec2::new(world_3d_art::MILL.x, world_3d_art::MILL.z)
 }
 
+// Keep the circle on the level bank between the mill and the bridge.
+fn lantern_xz() -> Vec2 {
+    mill_xz() + Vec2::new(-2.5, 5.75)
+}
+
 /// Work layout for kid `i` (pure, deterministic).
 pub fn layout(i: usize) -> (Role, Vec2, Vec2, Vec2) {
     let mill = mill_xz();
     let door = mill + Vec2::new(-1.2, 4.2);
-    let cart = mill + Vec2::new(-6.5, 6.0);
-    let circle = mill + Vec2::new(-3.6, 6.4);
+    let cart = mill + Vec2::new(-4.8, 4.8);
+    let circle = lantern_xz();
     let seat_angle = i as f32 / KID_COUNT as f32 * std::f32::consts::TAU;
-    let seat = circle + Vec2::new(seat_angle.cos(), seat_angle.sin()) * 1.7;
+    let seat = circle + Vec2::new(seat_angle.cos(), seat_angle.sin()) * 1.35;
     if i % 3 == 2 {
         let vat = mill + Vec2::new(3.2 + (i as f32 * 0.7) % 2.0, 3.0 + (i as f32 * 1.3) % 1.5);
         (Role::Stirrer, vat, vat, seat)
@@ -127,7 +132,7 @@ fn spawn_kids(
             sack,
         ));
         // Lantern for the night break.
-        let circle = mill_xz() + Vec2::new(-3.6, 6.4);
+        let circle = lantern_xz();
         commands.spawn((
             BreakLantern,
             Mesh3d(meshes.add(Sphere::new(0.16))),
@@ -204,8 +209,7 @@ fn work(
         };
         kid.sitting = kid.on_break && !walking;
         let facing = if kid.sitting {
-            let c = kid.seat - (mill_xz() + Vec2::new(-3.6, 6.4));
-            -c
+            lantern_xz() - kid.seat
         } else {
             goal - here
         };
@@ -262,6 +266,20 @@ mod tests {
         assert!((trip_pos(a, b, 0.5).0 - b).length() < 1e-4);
         assert!(!trip_pos(a, b, 0.75).1);
         assert!((trip_pos(a, b, 0.75).0 - Vec2::new(5.0, 0.0)).length() < 1e-4);
+    }
+
+    #[test]
+    fn lantern_and_work_paths_stay_out_of_the_river_and_bridge() {
+        for i in 0..KID_COUNT {
+            let (_, a, b, seat) = layout(i);
+            assert!(seat.y < 2.0, "seat {i} intersects the bridge");
+            for (start, end) in [(a, b), (a, seat), (b, seat)] {
+                for step in 0..=12 {
+                    let p = start.lerp(end, step as f32 / 12.);
+                    assert!(world_3d_art::ground(p.x, p.y) > 0.25, "worker {i} in water at {p:?}");
+                }
+            }
+        }
     }
 
     #[test]
