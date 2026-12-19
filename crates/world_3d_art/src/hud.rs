@@ -105,6 +105,8 @@ fn logo_line(
         (1.51, 0.65, 0x4a2132, 16),
         (1.16, 0.16, 0xfff0cd, 16),
         (0.68, 0.14, 0x7e273b, 12),
+        (0., 0.52, 0xa33143, 1),
+        (0., -0.32, 0xffdf99, 1),
         (0., 0., color, 1),
     ] {
         for j in 0..count {
@@ -139,8 +141,8 @@ fn sweet_button(
         BackgroundColor(rgb(dark)),
         BorderColor::all(rgb(CREAM)),
         Node {
-            width: vmin(35.2),
-            height: vmin(7.6),
+            width: vmin(if primary { 40. } else { 36.8 }),
+            height: vmin(if primary { 8.6 } else { 7.4 }),
             border_radius: BorderRadius::MAX,
             border: UiRect::all(vmin(0.43)),
             align_items: AlignItems::Center,
@@ -151,7 +153,20 @@ fn sweet_button(
         BoxShadow::new(rgb(CHOC), px(0.), vmin(0.65), vmin(0.18), px(0.)),
     ));
     button.with_children(|b| {
-        b.spawn(faces.label(label, 3.65, CREAM, true));
+        b.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: vmin(2.1),
+                top: vmin(0.36),
+                width: vmin(6.8),
+                height: vmin(0.31),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(rgb(CREAM).with_alpha(0.55)),
+            Pickable::IGNORE,
+        ));
+        b.spawn(faces.label(label, if primary { 4.18 } else { 3.58 }, CREAM, true));
         b.spawn((
             Node {
                 min_width: vmin(4.4),
@@ -235,7 +250,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
             Node {
                 left: vw(23.),
                 top: vh(54.7),
-                margin: UiRect::left(vmin(-17.6)),
+                margin: UiRect::left(vmin(-20.)),
                 position_type: PositionType::Absolute,
                 flex_direction: FlexDirection::Column,
                 row_gap: vmin(2.2),
@@ -421,9 +436,11 @@ pub fn refresh(
         let on = if demo {
             match panel {
                 Panel::Brand => {
-                    matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard) && !dialogue.0
+                    matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard)
                 }
-                Panel::DemoInfo | Panel::Stage => true,
+                Panel::DemoInfo | Panel::Stage => {
+                    !matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard)
+                }
                 _ => false,
             }
         } else {

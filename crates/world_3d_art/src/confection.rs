@@ -45,7 +45,9 @@ fn grade(view: &Presentation, moment: DemoMoment) -> Palette {
     };
     Palette {
         twilight,
-        dawn: if moment == DemoMoment::FlightReveal {
+        dawn: if moment == DemoMoment::TitleCard {
+            0.23 + 0.7 * (1. - ramp(t / 5.))
+        } else if moment == DemoMoment::FlightReveal {
             1. - ramp(t / 13.)
         } else {
             0.

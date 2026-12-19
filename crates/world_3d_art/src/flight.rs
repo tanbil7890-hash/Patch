@@ -418,19 +418,7 @@ pub fn drive(
     let intro = (!demo && matches!(f.page, Page::Title | Page::Results | Page::Story))
         || (demo && matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard));
     if intro {
-        let eye = Vec3::new(
-            -1.4 + 1.85 * (t * 0.13).sin(),
-            8.45 + 0.34 * (t * 0.32).sin(),
-            20.5 + 0.8 * (t * 0.18).cos(),
-        );
-        let cam = look(eye, Vec3::new(-0.9, 5.45, 0.));
-        view.camera = cam;
-        let offset = Vec3::new(1.65, -0.12 + 0.11 * (t * 1.44).sin(), -5.43);
-        let yaw = 2.12 + 0.09 * (t * 0.6).sin();
-        view.plane = Transform::from_translation(eye + cam.rotation * offset).with_rotation(
-            cam.rotation
-                * Quat::from_euler(EulerRot::YXZ, yaw, -0.085, -0.18 + 0.085 * (t * 1.25).sin()),
-        );
+        super::opening::shot(&mut view, *moment);
     } else if !demo {
         view.plane = f.air.pose();
         view.camera = f.chase.camera(&f.air);

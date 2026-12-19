@@ -157,7 +157,9 @@ fn capture(
     let wait = if run.play {
         PLAY[run.step].1
     } else if run.step == 0 {
-        60
+        126
+    } else if run.demo {
+        32
     } else {
         10
     };

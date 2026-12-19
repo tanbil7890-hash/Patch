@@ -12,6 +12,7 @@ mod flight;
 mod geometry;
 mod hud;
 mod landscape;
+mod opening;
 mod sprinkles;
 mod village;
 
@@ -46,9 +47,16 @@ impl Plugin for World3dArtPlugin {
                     flight::hangar,
                     effects::prepare,
                     confection::decorations,
+                    opening::setup,
                     hud::setup,
                     hud::sights,
                 ),
+            )
+            .add_systems(
+                PostUpdate,
+                hud::update_sights
+                    .after(bevy::camera::CameraUpdateSystems)
+                    .before(bevy::ui::UiSystems::Layout),
             )
             .add_systems(
                 Update,
@@ -59,7 +67,7 @@ impl Plugin for World3dArtPlugin {
                     effects::animate,
                     confection::light_cues,
                     hud::refresh,
-                    hud::update_sights,
+                    opening::animate,
                 )
                     .chain(),
             );

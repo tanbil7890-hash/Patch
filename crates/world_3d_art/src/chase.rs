@@ -62,8 +62,10 @@ impl Chase {
         }
         let target_bank = (-delta.x * 1.65).clamp(-1.05, 1.05);
         let ailerons = ((air.bank - target_bank) * 2.8).clamp(-1., 1.);
-        let elevator =
-            (delta.y * 3.35 + air.pitch * 0.77 + air.bank.sin().powi(2) * 0.09).clamp(-1., 1.);
+        let trim = air.pitch.clamp(-0.48, 0.48);
+        let authority = (air.speed / 7.).sqrt().clamp(0.78, 1.08);
+        let hold = trim / (0.70 * authority + trim.abs());
+        let elevator = (delta.y * 3.35 + hold + air.bank.sin().powi(2) * 0.09).clamp(-1., 1.);
         (elevator, ailerons, (delta.x * 0.85).clamp(-0.34, 0.34))
     }
     pub fn follow(&mut self, air: &Airframe, dt: f32) {
