@@ -587,6 +587,31 @@ pub fn animate(
             tr.translation.z = 0.28 * (t * 0.81).sin();
         }
         if let Some(i) = actor.gate.map(|g| g.0).or_else(|| actor.bead.map(|b| b.0)) {
+            if let Some(map) = patrol.atlas {
+                if let Some((_, site)) = crate::atlas::SITES.get(i).filter(|_| !map.found(i)) {
+                    // Face the approaching courier. Any bearing can earn the stamp.
+                    let offset = view.camera.translation - *site;
+                    **tr = Transform::from_translation(*site).looking_to(
+                        Vec3::new(offset.x, 0., offset.z).normalize_or(Vec3::Z),
+                        Vec3::Y,
+                    );
+                    tr.rotate_local_z(t * 0.24);
+                    tr.scale = Vec3::splat(if actor.bead.is_some() {
+                        if i == map.target {
+                            6. + (t * 4.).sin()
+                        } else {
+                            2.
+                        }
+                    } else {
+                        4.8
+                    });
+                    *actor.visibility = Visibility::Inherited;
+                } else {
+                    *actor.visibility = Visibility::Hidden;
+                }
+                continue;
+            }
+            tr.scale = Vec3::ONE;
             tr.translation = campaign::ring(f.chapter, i);
             if actor.gate.is_some() {
                 if let Some(mut mesh) = actor.mesh {
@@ -914,5 +939,110 @@ mod victory_test {
             "Patrol complete in {:.2}s, {} pops, {:.0}% shield",
             s.elapsed, s.kills, s.health
         );
+    }
+}
+#[cfg(test)]
+mod survey_test {
+    use super::{Controls, Flight};
+    use crate::{
+        air::{AirBattle, AirState},
+        atlas::SITES,
+    };
+    use bevy::prelude::*;
+
+    // Fly at cruise speed and move the heading selector toward the next
+    // landmark. A shallow bank leaves room to level out before each stamp.
+    fn mouse_delta(f: &Flight, site: Vec3, dt: f32) -> Vec2 {
+        let p = f.air.pos;
+        let d = site - p;
+        let yaw_error = d.x.atan2(-d.z) - f.air.heading;
+        let heading = f.air.heading + yaw_error.sin().atan2(yaw_error.cos()).clamp(-0.38, 0.38);
+        let height = site.y.clamp(35., 44.) - p.y;
+        let pitch = height.atan2(d.x.hypot(d.z).max(18.)).clamp(-0.22, 0.22);
+        let selected = f.chase.aim.unwrap_or(Vec2::new(f.air.heading, f.air.pitch));
+        let delta = (Vec2::new(heading, pitch) - selected) * Vec2::new(1., -1.);
+        (delta / 0.0024).clamp_length_max(1500. * dt)
+    }
+
+    #[test]
+    fn open_skies_collects_every_stamp_with_mouse_steering_alone() {
+        for fps in [30, 60, 120] {
+            let dt = 1. / fps as f32;
+            let mut flight = Flight::default();
+            let mut battle = AirBattle::default();
+            let mut keys = ButtonInput::default();
+            let mouse = ButtonInput::<MouseButton>::default();
+
+            // This is a test timeout. The actual survey has no time limit.
+            for frame in 0..120 * fps {
+                keys.clear();
+                match frame {
+                    0 => keys.press(KeyCode::KeyO),
+                    1 => {
+                        keys.release(KeyCode::KeyO);
+                        keys.press(KeyCode::KeyM);
+                    }
+                    2 => keys.release(KeyCode::KeyM),
+                    _ => {}
+                }
+                assert!(battle.controls(&mut flight, &keys));
+                let atlas = battle.atlas.as_ref().expect("O launches Open Skies");
+                let before = atlas.count();
+                let target = atlas.target;
+                let (name, site) = SITES[target];
+                assert!(!atlas.found(target), "Still guiding to {name}");
+                let motion = mouse_delta(&flight, site, dt);
+                flight.chase.input(
+                    &flight.air,
+                    dt,
+                    motion,
+                    false,
+                    false,
+                    keys.just_pressed(KeyCode::KeyM),
+                );
+                let c = Controls::read(&keys, &mouse);
+                assert!(!c.fire);
+                battle.fly(
+                    &mut flight,
+                    dt,
+                    [c.throttle, c.pitch, c.roll, c.slide],
+                    c.fire,
+                );
+
+                let atlas = battle.atlas.as_ref().unwrap();
+                if atlas.count() != before {
+                    assert_eq!(atlas.count(), before + 1);
+                    assert!(atlas.found(target), "Expected the stamp at {name}");
+                    // The plane can advance part of a frame after entering the radius.
+                    assert!(
+                        flight.air.pos.distance(site) <= 13. + 34. * dt,
+                        "Stamped {name} from too far away at {:?}",
+                        flight.air.pos
+                    );
+                }
+                if battle.state != AirState::Flying {
+                    break;
+                }
+            }
+
+            let atlas = battle.atlas.as_ref().unwrap();
+            assert_eq!(
+                battle.state,
+                AirState::Won,
+                "{fps} Hz, {} stamps, target {}, position {:?}, {}",
+                atlas.count(),
+                SITES[atlas.target].0,
+                flight.air.pos,
+                battle.reason
+            );
+            assert_eq!(atlas.count(), SITES.len());
+            assert!((0..SITES.len()).all(|i| atlas.found(i)));
+            assert_eq!(battle.fight.volleys, 0);
+            eprintln!(
+                "Open Skies at {fps} Hz collected {} stamps in {:.2}s",
+                atlas.count(),
+                flight.course_time
+            );
+        }
     }
 }

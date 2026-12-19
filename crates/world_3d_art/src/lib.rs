@@ -7,6 +7,7 @@ use shared_core::{DemoMoment, GameMode};
 mod air;
 mod air_fx;
 mod air_hud;
+mod atlas;
 mod battlefield;
 mod skirmish;
 pub use air::{AirBattle, AirState};

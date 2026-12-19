@@ -4,6 +4,7 @@ mod capture;
 mod courier_audio;
 mod narrative;
 mod proof;
+mod story_check;
 mod takeover;
 mod valley_assets;
 use bevy::prelude::*;

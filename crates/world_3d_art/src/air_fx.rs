@@ -297,7 +297,7 @@ fn render(
     mut trails: Local<Trails>,
     mut objects: Query<(&Part, &mut Transform, &mut Visibility, Option<&mut Mesh3d>)>,
 ) {
-    if !battle.visible {
+    if !battle.visible || battle.atlas.is_some() {
         if trails.visible {
             for (_, _, mut visibility, _) in &mut objects {
                 if *visibility != Visibility::Hidden {

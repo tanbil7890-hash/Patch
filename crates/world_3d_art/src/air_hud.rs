@@ -443,6 +443,7 @@ fn refresh(
             .ok()
             .filter(|p| p.is_finite())
     };
+    let atlas = battle.atlas;
     let fight = &battle.fight;
     let speed = f.air.speed * 2.4;
     let origin = view.plane.transform_point(Vec3::new(0., -0.29, -0.60));
@@ -463,6 +464,21 @@ fn refresh(
     let mut tags: [Option<(Vec2, f32)>; PILOTS] = [None; PILOTS];
     let mut arrows: [Option<(Vec2, Rot2)>; PILOTS] = [None; PILOTS];
     if live {
+        if let Some(map) = atlas {
+            let i = map.target;
+            let world = crate::atlas::SITES[i].1;
+            if let Some(p) = project(world).filter(|p| {
+                p.x > unit * 4.
+                    && p.x < size.x - unit * 4.
+                    && p.y > size.y * 0.17
+                    && p.y < size.y * 0.83
+            }) {
+                tags[i] = Some((p, world.distance(view.plane.translation)));
+            } else {
+                let local = view.camera.rotation.inverse() * (world - view.camera.translation);
+                arrows[i] = Some(edge(size, local));
+            }
+        }
         for (i, pilot) in fight.pilots.iter().take(PILOTS).enumerate() {
             if pilot.ally || pilot.hp <= 0. {
                 continue;
@@ -511,7 +527,7 @@ fn refresh(
             Title if modal => set(if battle.state == AirState::Paused {
                 "Flight paused"
             } else if battle.state == AirState::Won {
-                "Skies clear!"
+                if atlas.is_some() { "Atlas complete!" } else { "Skies clear!" }
             } else {
                 "Flight lost"
             }
@@ -520,6 +536,7 @@ fn refresh(
                 display(&mut node, !battle.reason.is_empty());
                 set(battle.reason.into());
             }
+            Summary if modal && atlas.is_some() => set(format!("{} / 8 stamps     {}:{:02}", atlas.unwrap().count(), time / 60, time % 60)),
             Summary if modal => set(format!(
                 "{} downed     {} volleys     {}:{:02}",
                 fight.kills,
@@ -534,6 +551,11 @@ fn refresh(
             }
             .into()),
             _ if !live => continue,
+            Shield if atlas.is_some() => set("Open skies".into()),
+            Bar if atlas.is_some() => {
+                node.width = percent(12.5 * atlas.unwrap().count() as f32);
+                if let Some(mut bg) = bg { bg.0 = rgb(GOLD); }
+            }
             Shield => set(format!("Shield   {:.0}%", fight.health.clamp(0., 100.))),
             Bar => {
                 node.width = percent(fight.health.clamp(0., 100.));
@@ -547,6 +569,7 @@ fn refresh(
                 f.air.pos.y,
                 f.air.throttle * 100.
             )),
+            Tally if atlas.is_some() => set(format!("Stamps    {} / 8", atlas.unwrap().count())),
             Tally => set(format!(
                 "{} Glaze left    {} downed    {}:{:02}",
                 fight.remaining(),
@@ -568,6 +591,9 @@ fn refresh(
                     );
                 }
             }
+            Help if atlas.is_some() => set(if wide {
+                "Fly through the rings in any order    Tab  Next site    M  Aim    C  Look    P  Pause"
+            } else { "Tab  Next site    M  Aim    P  Pause" }.into()),
             Help => set(if wide {
                 concat!(
                     "W/S  Pitch   A/D  Roll   Q/E  Rudder   Shift/Ctrl  Power   ",
@@ -592,7 +618,11 @@ fn refresh(
                         "Descend   S"
                     } else if outward {
                         "Turn back   Ctrl to slow"
-                    } else if fight.confirmed > 0. {
+                    } else if let Some(map) = atlas {
+                    display(&mut node,true);
+                    set(map.label(pos));
+                    continue;
+                } else if fight.confirmed > 0. {
                         "Hit!"
                     } else if fight.hit_flash > 0. {
                         "Shield hit"
@@ -612,6 +642,14 @@ fn refresh(
                 chart(&mut node, view.plane.translation);
                 transform.rotation = Rot2::radians(f.air.heading);
             }
+            Blip(i) if atlas.is_some() => {
+                let map = atlas.unwrap();
+                display(&mut node, !map.found(i));
+                chart(&mut node, crate::atlas::SITES[i].1);
+                if let Some(mut bg) = bg {
+                    bg.0 = rgb(if map.target == i { GOLD } else { MINT });
+                }
+            }
             Blip(i) => {
                 let pilot = fight.pilots.get(i).filter(|p| p.hp > 0.);
                 display(&mut node, pilot.is_some());
@@ -623,6 +661,9 @@ fn refresh(
                 }
             }
             Tag(i) => {
+                if let Some(mut bg) = bg {
+                    bg.0 = rgb(if atlas.is_some() { 0x027a75 } else { 0xb22346 }).with_alpha(0.93);
+                }
                 display(&mut node, tags[i].is_some());
                 if let Some((p, dist)) = tags[i] {
                     place(&mut node, p);
@@ -638,7 +679,7 @@ fn refresh(
             }
             Gun | Lead | Aim => {
                 let point = match dial {
-                    Gun => Some(aim),
+                    Gun => atlas.is_none().then_some(aim),
                     Lead => lead,
                     _ => f.chase.aim_point(&f.air),
                 }

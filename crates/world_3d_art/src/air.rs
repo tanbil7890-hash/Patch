@@ -29,6 +29,8 @@ pub struct AirBattle {
     reel: Option<DemoMoment>,
     reel_time: f32,
     launch_held: bool,
+    pub atlas: Option<crate::atlas::Atlas>,
+    pub(crate) open_skies: bool,
 }
 
 pub fn install(app: &mut App) {
@@ -66,7 +68,13 @@ impl AirBattle {
     }
 
     fn launch(&mut self, f: &mut Flight) {
-        self.fight.start();
+        if self.atlas.is_some() {
+            self.atlas = Some(default());
+            self.fight = Skirmish::default();
+            self.fight.health = 100.;
+        } else {
+            self.fight.start();
+        }
         self.state = AirState::Flying;
         self.visible = true;
         self.reel = None;
@@ -83,7 +91,12 @@ impl AirBattle {
         let requested = std::mem::take(&mut self.requested);
         // The menu shortcut doubles as left roll. Wait for its release.
         self.launch_held = keys.pressed(KeyCode::KeyA) && (self.state == Off || self.launch_held);
+        let explore = std::mem::take(&mut self.open_skies);
         match self.state {
+            Off if explore || (f.page == Page::Title && on(KeyCode::KeyO)) => {
+                self.atlas = Some(default());
+                self.launch(f);
+            }
             Off if requested || (f.page == Page::Title && on(KeyCode::KeyA)) => self.launch(f),
             Off => {
                 self.visible = false;
@@ -93,10 +106,16 @@ impl AirBattle {
             Flying if on(KeyCode::Escape) || on(KeyCode::KeyP) => self.state = Paused,
             Paused | Won | Lost if on(KeyCode::Escape) => {
                 self.state = Off;
+                self.atlas = None;
                 self.visible = false;
                 f.page = Page::Title;
                 f.hidden = false;
                 return true;
+            }
+            Flying if on(KeyCode::Tab) => {
+                if let Some(map) = self.atlas.as_mut() {
+                    map.cycle();
+                }
             }
             Paused if on(KeyCode::Enter) || on(KeyCode::KeyP) => self.state = Flying,
             Won | Lost if on(KeyCode::Enter) => self.launch(f),
@@ -141,14 +160,21 @@ impl AirBattle {
                 break;
             }
         }
-        self.fight
-            .step(dt, &f.air.pose(), (f.air.speed * 2.4).min(30.), fire);
+        let finished = if let Some(map) = self.atlas.as_mut() {
+            self.fight.elapsed += dt;
+            map.visit(f.air.pos, dt);
+            map.count() == crate::atlas::SITES.len()
+        } else {
+            self.fight
+                .step(dt, &f.air.pose(), (f.air.speed * 2.4).min(30.), fire);
+            self.fight.remaining() == 0
+        };
         if self.fight.health <= 0. {
             self.reason = "Shield depleted";
         }
         if !self.reason.is_empty() {
             self.state = AirState::Lost;
-        } else if self.fight.remaining() == 0 {
+        } else if finished {
             self.state = AirState::Won;
         }
         if self.state != AirState::Flying {
