@@ -31,7 +31,7 @@ rust, bevy, wgpu, blender, python, git
 - **Functionality:** five playable chapters, a campaign, free flight, air battles, a guided demo and a built-in presentation, backed by over 300 automated tests.
 - **Impact and usefulness:** the villains sort candy by color and call some colors "impure". The story takes the side of the candies they target and shows why that kind of sorting is wrong. Blood sugar is a real mechanic: heal with too much candy and you crash.
 - **Presentation:** the video is a three-minute trailer cut straight from the game, with captions saying what you're looking at.
-- **Theme:** everything is candy. Gingerbread towns, caramel rivers, a sugar mill, frosting aliens and a Sugar Moon.
+- **Theme (Sweets and Treats):** everything is candy. Gingerbread towns, caramel rivers, a sugar mill, frosting aliens and a Sugar Moon.
 
 ## Inspiration
 

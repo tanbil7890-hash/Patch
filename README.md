@@ -2,7 +2,7 @@
 
 A candy valley is being bombed by aliens made of radioactive frosting. They only go after the blue and green candy. You fly a little candy plane, shoot them down in time with the music, try not to crash the candy stock market, and try even harder not to get diabetes.
 
-We made it in one day for the Roslyn Code Club hackathon. The theme was Sweets and Treats. You can also play it at https://play.puffinpixel.net.
+We made it in one day for the Roslyn Code Club hackathon. The theme was Sweets and Treats. Downloads for Mac and Linux are on the [releases page](https://github.com/tanbil7890-hash/Patch/releases).
 
 ![Galactose Galore title screen](docs/images/title.png)
 
