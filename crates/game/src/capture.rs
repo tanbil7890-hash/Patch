@@ -563,19 +563,20 @@ mod tests {
             ..default()
         };
         let story = DemoMoment::SourPatchBeat;
+        let end = f64::from(battle.duration_secs());
         for wins in [0, 1, 3] {
-            assert!(make_run().check(story, &cut, 30., wins).is_err());
+            assert!(make_run().check(story, &cut, end, wins).is_err());
         }
         let mut run = make_run();
-        assert!(run.check(story, &cut, 30., 2).is_ok());
-        assert!(run.check(story, &cut, 30.2, 3).is_err());
+        assert!(run.check(story, &cut, end, 2).is_ok());
+        assert!(run.check(story, &cut, end + 0.2, 3).is_err());
         let mut run = make_run();
         let clock = DemoClock {
-            in_moment: 29.9,
+            in_moment: (end - 0.1) as f32,
             ..cut
         };
-        assert!(run.check(battle, &clock, 29.9, 2).is_ok());
-        assert!(run.check(story, &cut, 30., 3).is_err());
+        assert!(run.check(battle, &clock, end - 0.1, 2).is_ok());
+        assert!(run.check(story, &cut, end, 3).is_err());
     }
 
     #[test]

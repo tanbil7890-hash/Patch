@@ -1,6 +1,6 @@
 //! Demo Mode coordinator for `gameplay_economy`.
 //!
-//! Reacts cleanly to `shared_core::DemoMoment` transitions so the live 2-minute
+//! Reacts cleanly to `shared_core::DemoMoment` transitions so the live 3-minute
 //! presentation and 20-run soak test hit Moments #3 (Rhythm Encounter) and #5
 //! (Market Crash + Blood-Sugar Spike) deterministically every single loop.
 

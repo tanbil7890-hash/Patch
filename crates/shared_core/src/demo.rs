@@ -36,16 +36,18 @@ impl DemoMoment {
         DemoMoment::EndCard,
     ];
 
-    /// Default on-screen time for each moment. The whole tour is about 2 min.
+    /// Default on-screen time for each moment. The whole tour is about 3 min.
     pub fn duration_secs(self) -> f32 {
+        // About three minutes in all, cut like a trailer. Flight stays at 20 s
+        // because the reveal flight path is timed to it.
         match self {
             DemoMoment::TitleCard => 8.0,
             DemoMoment::FlightReveal => 20.0,
-            DemoMoment::GingerbreadCollapse => 15.0,
-            DemoMoment::RhythmEncounter => 30.0,
-            DemoMoment::SourPatchBeat => 25.0,
-            DemoMoment::MarketCrash => 15.0,
-            DemoMoment::EndCard => 10.0,
+            DemoMoment::GingerbreadCollapse => 20.0,
+            DemoMoment::RhythmEncounter => 38.0,
+            DemoMoment::SourPatchBeat => 50.0,
+            DemoMoment::MarketCrash => 22.0,
+            DemoMoment::EndCard => 14.0,
         }
     }
 
@@ -155,9 +157,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tour_is_about_two_minutes() {
+    fn tour_is_about_three_minutes() {
         let t = DemoMoment::total_tour_secs();
-        assert!((100.0..=150.0).contains(&t), "tour is {t}s");
+        assert!((150.0..=200.0).contains(&t), "tour is {t}s");
     }
 
     #[test]
@@ -165,7 +167,8 @@ mod tests {
         let mut m = DemoMoment::TitleCard;
         let mut c = DemoClock::default();
         let mut seen = vec![m];
-        for _ in 0..(150 * 60) {
+        let frames = ((DemoMoment::total_tour_secs() + 5.0) * 60.0) as usize;
+        for _ in 0..frames {
             if step_demo(&mut m, &mut c, 1.0 / 60.0) {
                 seen.push(m);
             }

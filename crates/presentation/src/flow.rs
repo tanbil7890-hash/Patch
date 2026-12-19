@@ -658,13 +658,19 @@ mod tests {
 
     #[test]
     fn tour_end_detection() {
+        let end = DemoMoment::EndCard.duration_secs();
         let c = DemoClock {
-            in_moment: 9.7,
+            in_moment: end - END_MARGIN + 0.1,
             hold: false,
             loops: 0,
         };
         assert!(tour_finished(DemoMoment::EndCard, &c, 0));
         assert!(!tour_finished(DemoMoment::MarketCrash, &c, 0));
+        let early = DemoClock {
+            in_moment: end - END_MARGIN - 0.5,
+            ..c
+        };
+        assert!(!tour_finished(DemoMoment::EndCard, &early, 0));
         let c = DemoClock {
             in_moment: 0.1,
             hold: false,

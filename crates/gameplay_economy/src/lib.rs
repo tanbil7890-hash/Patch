@@ -475,8 +475,9 @@ mod tests {
         let mut saw_market_open = false;
         let mut saw_high_sugar = false;
 
-        // 20 loops * ~123s = ~2460s => ~50,000 steps; fast in headless ECS!
-        for _ in 0..52_000 {
+        // 20 loops of the ~3 minute tour at 50 ms steps, plus headroom.
+        let steps = (DemoMoment::total_tour_secs() * 20.0 / 0.05 * 1.1) as usize;
+        for _ in 0..steps {
             app.update();
 
             let moment = *app.world().resource::<DemoMoment>();

@@ -155,7 +155,7 @@ The repo contains the **extensive full game** (open world, all systems, full sto
 
 * **Entering demo mode:** `cargo run -p game --release -- --demo` (also a "Demo" button on the title screen). Default `cargo run -p game` launches the full game.
 * **Mode switch lives in `shared_core`** as the `GameMode { Full, Demo }` resource. Every crate reads it; no crate forks its own flag.
-* **Demo mode is a guided, scripted tour (about 2 min):** spawns directly into curated moments, skips menus/tutorials/loading, auto-resets between runs, and is deterministic (fixed seeds) so it plays the same every time.
+* **Demo mode is a guided, scripted tour (about 3 min):** spawns directly into curated moments, skips menus/tutorials/loading, auto-resets between runs, and is deterministic (fixed seeds) so it plays the same every time.
 * **"Tiny slice" framing is part of the demo:** a short on-screen/voiced beat (e.g. title card + end card) makes it explicit that *this is only the smallest fraction of the full game*, and shows quick glimpses (map, world list, story/market/systems teasers) of what lies beyond.
 * **Demo must always be one keypress from the full game** so judges can see it is real and extensive.
 

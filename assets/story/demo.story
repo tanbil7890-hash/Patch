@@ -24,6 +24,7 @@ Ralsei [scared]: Look out! They're aiming for the roof!
 (pause 0.6)
 Ralsei [worried]: The beam gave way. I think everyone's out. The mat still says welcome.
 Taffy [quiet]: When they came for Pip's bunk, I just stood there in front of her. I still don't know why.
+Pip [scared]: Was that Mrs. Crumble's house? She has a cat. She has SO many cats.
 
 == rhythm_intro
 @music battle
@@ -31,6 +32,8 @@ Taffy [quiet]: When they came for Pip's bunk, I just stood there in front of her
 Ralsei [scared]: Glazers, coming in low! They hum on the beat. I didn't know that.
 Glaze Herald [proud]: ATTENTION, CANDY. Pink is correct. Blue and green are incorrect. We checked by squinting.
 Pip [angry]: I'm blue raspberry and I'm extremely correct.
+Glaze Sorter: Unit is... lime. Lime is on the list. Lime, please hold still.
+Fizz [angry]: Not a chance.
 Ralsei [worried]: Here, the licorice laser. I don't like holding it. Fire on the beat? I'll count -- one, two...
 * Later, on the ridge, they'll find the Glaze ledger. Every kid in town, sorted by color.
 Mr. Brittle [quiet]: My line's in here. "No instruction needed." ...I did that?

@@ -17,7 +17,7 @@ pub const WARNING_HYSTERESIS_RESET: f32 = 0.45;
 pub const CRITICAL_THRESHOLD: f32 = 0.80;
 pub const CRITICAL_HYSTERESIS_RESET: f32 = 0.70;
 pub const GAME_OVER_THRESHOLD: f32 = 1.00;
-/// Cap during DemoMode so the 2-minute stage tour hits critical tension
+/// Cap during DemoMode so the 3-minute stage tour hits critical tension
 /// without soft-locking on a Game Over screen.
 pub const DEMO_CRITICAL_CAP: f32 = 0.94;
 

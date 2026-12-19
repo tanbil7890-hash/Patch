@@ -34,6 +34,8 @@ We wanted the kind of game that makes you laugh at something ridiculous and then
 
 Galactose Galore is a 3D flying game set in a candy valley under attack by the Glaze, aliens made of radioactive frosting who only target blue and green candy.
 
+The story follows Ralsei, a very apologetic boy with a bent soup ladle, and the Sour Patch Kids who work the night shift at a candy refinery. The Glaze sort every candy by color, call blue and green "impure," and raid their bunks first. The kids fight back on the beat, find the ledger the Glaze keep on all of them, and have to decide whether to strike, all while the Sugar Moon creeps closer.
+
 - You fly a little candy courier plane through a valley full of gingerbread cottages, windmills, balloons and rivers.
 - Fights are rhythm battles. Four lanes, your candy guns fire on the beat, and the music decides when you can hit.
 - Gingerbread houses actually break. Knock out a wall and everything it held up comes down in a chain, with debris and sugar dust.
