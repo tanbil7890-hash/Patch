@@ -125,6 +125,9 @@ pub enum NarrativeCue {
     RhythmMiss,
     RhythmEncounterWon,
     RhythmEncounterLost,
+    /// A wave of Glaze aliens just spawned (gameplay sends this). The
+    /// narrative answers with a color-purity taunt from `bark_alien`.
+    GlazeWave,
     MarketCrash { commodity: String, percent_drop: f32 },
     /// Blood sugar crossed into the warning band (gameplay decides where).
     SugarWarning,
