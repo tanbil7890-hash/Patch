@@ -380,6 +380,7 @@ struct DirectorInputs<'w, 's> {
     cues: MessageReader<'w, 's, NarrativeCue>,
     gingerbread: MessageReader<'w, 's, GingerbreadDestroyedEvent>,
     finished: MessageReader<'w, 's, SceneFinished>,
+    presenting: Option<Res<'w, shared_core::Presenting>>,
 }
 
 fn run_director(
@@ -417,7 +418,13 @@ fn run_director(
         if let Some(moment) = inp.moment.as_deref().copied() {
             if director.last_moment != Some(moment) {
                 director.last_moment = Some(moment);
-                director.on_moment(moment, &view, now, &mut actions);
+                let presenting = inp.presenting.as_deref().is_some_and(|p| p.active);
+                if presenting && moment == DemoMoment::TitleCard {
+                    // The slides are the title card in a live pitch; keep the music.
+                    actions.push(DirectorAction::Music(Some(TrackId::Title)));
+                } else {
+                    director.on_moment(moment, &view, now, &mut actions);
+                }
             }
         }
     }

@@ -121,8 +121,13 @@ fn demo_keys(
     mut clock: ResMut<DemoClock>,
     mut mode: ResMut<GameMode>,
     mut exit: MessageWriter<ExitDemoRequested>,
+    presenting: Option<Res<crate::Presenting>>,
 ) {
     let Some(keys) = keys else { return };
+    // Slide keys (arrows, Space) must not also skip demo moments.
+    if presenting.is_some_and(|p| p.slides_on_screen) {
+        return;
+    }
     if keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyN) {
         let mut m = *moment;
         advance(&mut m, &mut clock);

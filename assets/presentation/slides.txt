@@ -1,0 +1,85 @@
+# Galactose Galore: the live pitch.
+# One slide per block, blocks start with "=== <layout>". Layouts:
+#   title      big title + a line under it
+#   statement  one big sentence, optional small line under it
+#   number     a huge number + caption
+#   pair       title + two short points side by side
+#   window     title + a framed live view of the game (the last slide before the demo)
+#   closing    big title + small lines, with a small live window
+# Keys:  title: / sub: / line: (repeatable) / speaker: (who's talking, shown bottom-left)
+# Slides before "=== demo" play before the fly-in; the rest play after the demo.
+# {PROJECT_NAME} is replaced with the game's title.
+
+=== title
+title: {PROJECT_NAME}
+sub: Billy, Shloak, Askar and Jacob. Roslyn Code Club hackathon.
+speaker: Shloak
+
+=== statement
+title: The theme was Sweets and Treats.
+sub: We may have taken it too far.
+speaker: Shloak
+
+=== statement
+title: Aliens made of radioactive frosting are attacking a candy town.
+sub: They only shoot the blue and green candy. You fly around and shoot them on the beat. Eat too much candy and you lose.
+speaker: Shloak
+
+=== number
+title: 22,230
+sub: lines of Rust we wrote today. No game engine editor, no physics library. Started at 10:13 this morning.
+speaker: Billy
+
+=== pair
+title: Four of us, four laptops
+line: Billy built the world and the music on a MacBook. That's also the machine running this.
+line: Askar built the combat and the stock market on Arch. Shloak wrote the story and broke the houses on Fedora.
+speaker: Billy
+
+=== window
+title: Okay. Less talking.
+sub: That's the game running behind this slide, right now.
+speaker: Billy
+
+=== demo
+
+=== pair
+title: What you didn't see
+line: The full game has five chapters of story. Playing straight through takes about an hour.
+line: A candy stock market that crashes when you wreck gingerbread houses. There are a lot of gingerbread houses.
+speaker: Askar
+
+=== statement
+title: Some things went wrong.
+speaker: Askar
+
+=== statement
+title: Our engine changed under us.
+sub: Bevy 0.20 renamed events to messages. The first build of the market crashed on launch because one system read and wrote the same message.
+speaker: Askar
+
+=== statement
+title: We can't build for a Mac on Linux.
+sub: So most changes got tested for real only when Billy pulled them. We wrote a lot of tests to make up for it.
+speaker: Billy
+
+=== statement
+title: Askar's laptop couldn't compile the game.
+sub: He wrote what he needed built in a markdown file and pushed it. Shloak's desktop did the building.
+speaker: Askar
+
+=== statement
+title: At noon, physics was still an empty file.
+sub: So we split it up. The gingerbread that broke in the demo was written after lunch.
+speaker: Shloak
+
+=== statement
+title: We used AI tools, and we're saying so.
+sub: At one point two of them were working in the same folder and one deleted the other's work. Now each one gets its own copy.
+speaker: Shloak
+
+=== closing
+title: Thanks for watching.
+line: {PROJECT_NAME}, 100% Rust.
+line: Questions?
+speaker: Everyone

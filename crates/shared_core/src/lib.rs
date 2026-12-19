@@ -30,6 +30,7 @@ impl Plugin for SharedCorePlugin {
             .init_resource::<FlightVelocity>()
             .init_resource::<BloodSugarLevel>()
             .init_resource::<DialogueActive>()
+            .init_resource::<Presenting>()
             .init_resource::<ActiveBeatmap>();
     }
 
@@ -169,6 +170,26 @@ pub struct CompanionLine {
     pub text: String,
 }
 
+/// Live-pitch mode (`--present`): slides drawn over the running demo. The
+/// `presentation` crate drives it; other crates only need to stay out of the
+/// way while `slides_on_screen` is true (no demo hotkeys, no title card).
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Presenting {
+    pub active: bool,
+    pub slides_on_screen: bool,
+}
+
+impl Presenting {
+    pub fn from_args() -> Self {
+        Self::from_arg_list(std::env::args())
+    }
+
+    pub fn from_arg_list<I: IntoIterator<Item = S>, S: AsRef<str>>(args: I) -> Self {
+        let active = args.into_iter().any(|a| a.as_ref() == "--present");
+        Self { active, slides_on_screen: active }
+    }
+}
+
 /// Full game vs. quick guided demo (see PROJECT_PLAN.md section 8).
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum GameMode {
@@ -183,7 +204,8 @@ impl GameMode {
     }
 
     pub fn from_arg_list<I: IntoIterator<Item = S>, S: AsRef<str>>(args: I) -> Self {
-        if args.into_iter().any(|a| a.as_ref() == "--demo") {
+        // `--present` runs the demo too, with slides on top.
+        if args.into_iter().any(|a| matches!(a.as_ref(), "--demo" | "--present")) {
             GameMode::Demo
         } else {
             GameMode::Full
@@ -204,6 +226,9 @@ mod tests {
     fn demo_flag_parsed() {
         assert_eq!(GameMode::from_arg_list(["game", "--demo"]), GameMode::Demo);
         assert_eq!(GameMode::from_arg_list(["game"]), GameMode::Full);
+        assert_eq!(GameMode::from_arg_list(["game", "--present"]), GameMode::Demo);
+        assert!(Presenting::from_arg_list(["game", "--present"]).active);
+        assert!(!Presenting::from_arg_list(["game", "--demo"]).active);
     }
 
     #[test]
