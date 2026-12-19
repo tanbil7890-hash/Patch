@@ -24,18 +24,7 @@
 
 ---
 
-## 2. Official IP & Copyright Permissions
-
-We have worked extensively to obtain **official, project-specific permission** to use the following copyrighted intellectual property exclusively for this project:
-
-* **Ralsei (*Deltarune*):** Official consent obtained from **Toby Fox** and **Materia Collective (Materia Collections)** for use as our mandatory companion/sidekick in this specific project only.
-* **Sour Patch Kids:** Official consent obtained from **Mondelēz International** for use as in-game laborers woven into the candy economy and narrative for this specific project only.
-
-*(Note for DevPost & Presentation: Keep a concise attribution line in the game's title/credits screen and on the DevPost page noting that official permission was secured for this project.)*
-
----
-
-## 3. Game Design Summary
+## 2. Game Design Summary
 
 * **Genre:** 3D Open-World Rhythm Action-RPG / Economic Sim
 * **Engine & Language:** 100% Rust (**Bevy 0.20** ECS)
@@ -51,7 +40,7 @@ We have worked extensively to obtain **official, project-specific permission** t
 
 ---
 
-## 4. Team Roster & Work Partitioning
+## 3. Team Roster & Work Partitioning
 
 | Member | Machine & OS | AI Tool | Crate Ownership | Core Responsibilities |
 | :--- | :--- | :--- | :--- | :--- |
@@ -62,7 +51,7 @@ We have worked extensively to obtain **official, project-specific permission** t
 
 ---
 
-## 5. Human-Crafted Authenticity Mandate (Anti-"AI Look" Rules)
+## 4. Human-Crafted Authenticity Mandate (Anti-"AI Look" Rules)
 
 We are using AI tools to accelerate development, **with a clear, honest disclaimer** in our DevPost and presentation. However, **every single part of the final product MUST look, sound, and feel unmistakably human-crafted.**
 
@@ -83,7 +72,7 @@ Before finalizing any asset, UI screen, song, or line of dialogue, **every team 
 
 ---
 
-## 6. Repository Architecture & Continuous Sync Rules
+## 5. Repository Architecture & Continuous Sync Rules
 
 ### Shared Cargo Workspace
 ```text
@@ -135,14 +124,13 @@ To ensure the project never breaks right before the demo, all 4 members must fol
 
 ---
 
-## 7. Live Presentation Plan (5 Points)
+## 6. Live Presentation Plan (5 Points)
 
 **Target Length:** 3–5 minutes total (tight, energetic, zero dead air).  
 **Setup:** Billy's M4 MacBook Pro connected to the projector/display with audio cranked up and the game pre-loaded.
 
 1. **The Hook & Theme (30 sec — Shloak):**
    * Introduce `[PROJECT_NAME]`: A 100% Rust, AAA-style 3D rhythm RPG about candy nuclear warfare, an emotional story (*Omori*/*RDR2*-inspired), and surviving diabetes.
-   * Briefly note our official IP permissions (Toby Fox / Materia Collective & Mondelēz International) and our transparent AI-assisted workflow with human-crafted direction.
 2. **Live Gameplay Demo (2 min — Billy driving, team narrating):**
    * **Flight & Hardware Immersion (Billy & Jacob):** Fly across the open world—point out the M4 MacBook Pro fans audibly ramping up with flight speed.
    * **Gingerbread Destruction (Jacob):** Trigger a blast and showcase realistic structural fracturing and debris physics.
@@ -155,7 +143,7 @@ To ensure the project never breaks right before the demo, all 4 members must fol
 
 ---
 
-## 8. Demo Mode vs. Full Game, Testing & Deadline
+## 7. Demo Mode vs. Full Game, Testing & Deadline
 
 ### Deadline
 > **⏰ ABSOLUTE LATEST DEADLINE: 3:30 PM EST.** No extensions. A working, tested demo at 3:30 beats an ambitious one that is broken.
