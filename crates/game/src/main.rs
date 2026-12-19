@@ -1,4 +1,5 @@
 mod capture;
+mod narrative;
 mod valley_assets;
 use bevy::prelude::*;
 use shared_core::config::PROJECT_NAME;
@@ -29,6 +30,6 @@ fn main() -> AppExit {
             gameplay_economy::GameplayEconomyPlugin,
             physics_destruction::PhysicsDestructionPlugin,
         ))
-        .add_plugins(capture::CapturePlugin)
+        .add_plugins((narrative::StoryMode, capture::CapturePlugin))
         .run()
 }

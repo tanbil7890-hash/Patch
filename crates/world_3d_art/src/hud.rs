@@ -24,6 +24,7 @@ pub enum Panel {
     Instructions,
     Feedback,
     Pause,
+    Story,
     Finish,
     DemoInfo,
 }
@@ -226,6 +227,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
         });
     let mut play = None;
     let mut demo = None;
+    let mut story = None;
     commands
         .spawn((
             Panel::Menu,
@@ -242,11 +244,18 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
         ))
         .with_children(|p| {
             play = Some(sweet_button(p, &faces, "Take flight", "ENTER", true));
+            story = Some(sweet_button(p, &faces, "Story mode", "B", false));
             demo = Some(sweet_button(p, &faces, "Watch demo", "D", false));
         });
     commands
         .entity(play.unwrap())
         .observe(|_: On<Activate>, mut f: ResMut<Flight>| f.launch());
+    commands
+        .entity(story.unwrap())
+        .observe(|_: On<Activate>, mut f: ResMut<Flight>| {
+            f.story_seen = false;
+            f.page = Page::Story;
+        });
     commands.entity(demo.unwrap()).observe(
         |_: On<Activate>,
          mut mode: ResMut<GameMode>,
@@ -257,6 +266,9 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
             *clock = DemoClock::default();
         },
     );
+    commands
+        .spawn((Panel::Story, lozenge(CHOC, at(2.5, 4.))))
+        .with_child(faces.label("ESC   Main menu", 2.22, CREAM, false));
     commands
         .spawn((Panel::Stage, lozenge(CHOC, at(2.5, 4.))))
         .with_child((Label::Phase, faces.label("", 2.22, CREAM, false)));
@@ -418,6 +430,7 @@ pub fn refresh(
                 Panel::Brand | Panel::Menu => f.page == Page::Title,
                 Panel::Score | Panel::Instructions => f.page == Page::Flying && !dialogue.0,
                 Panel::Feedback => f.page == Page::Flying && f.feedback > 0.,
+                Panel::Story => f.page == Page::Story,
                 Panel::Pause => f.page == Page::Paused,
                 Panel::Finish => f.page == Page::Results,
                 _ => false,

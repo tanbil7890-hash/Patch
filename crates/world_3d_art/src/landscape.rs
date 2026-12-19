@@ -218,6 +218,7 @@ pub fn landscape(
     }
     commands.spawn((
         Name::new("Whipped cream clouds"),
+        crate::confection::CloudBank,
         Mesh3d(meshes.add(clouds.mesh())),
         MeshMaterial3d(sky_mat),
         NotShadowCaster,

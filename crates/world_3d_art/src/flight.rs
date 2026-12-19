@@ -12,6 +12,7 @@ pub const RADIUS: f32 = 2.22;
 pub enum Page {
     #[default]
     Title,
+    Story,
     Flying,
     Paused,
     Results,
@@ -32,6 +33,7 @@ pub struct Flight {
     pub clean: bool,
     pub hidden: bool,
     pub was_demo: bool,
+    pub story_seen: bool,
     pub flash: f32,
 }
 impl Flight {
@@ -199,15 +201,16 @@ pub fn drive(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     mut mode: ResMut<GameMode>,
-    moment: Res<DemoMoment>,
-    clock: Res<DemoClock>,
+    mut moment: ResMut<DemoMoment>,
+    mut clock: ResMut<DemoClock>,
     dialogue: Option<Res<DialogueActive>>,
     mut flight: ResMut<Flight>,
     mut view: ResMut<Presentation>,
 ) {
     let f = &mut *flight;
     let dt = time.delta_secs().min(0.08);
-    let demo = *mode == GameMode::Demo;
+    let mut demo = *mode == GameMode::Demo;
+    let talking = dialogue.is_some_and(|d| d.0);
     let on = |key| keys.just_pressed(key);
     if on(KeyCode::F1) {
         f.hidden = !f.hidden;
@@ -222,9 +225,24 @@ pub fn drive(
                 }
                 if on(KeyCode::KeyD) {
                     *mode = GameMode::Demo;
+                    *moment = DemoMoment::TitleCard;
+                    *clock = DemoClock::default();
+                    demo = true;
+                } else if on(KeyCode::KeyB) {
+                    f.story_seen = false;
+                    f.page = Page::Story;
                 }
                 if on(KeyCode::Escape) {
                     f.page = Page::Title;
+                }
+            }
+            Page::Story => {
+                if on(KeyCode::Escape) {
+                    f.page = Page::Title;
+                } else if talking {
+                    f.story_seen = true;
+                } else if f.story_seen {
+                    f.launch();
                 }
             }
             Page::Paused => {
@@ -250,7 +268,7 @@ pub fn drive(
         f.seconds += dt;
     }
     f.flash = (f.flash - dt).max(0.);
-    if !demo && f.page == Page::Flying && !dialogue.is_some_and(|d| d.0) {
+    if !demo && f.page == Page::Flying && !talking {
         let down = |a, b| {
             if keys.pressed(a) || keys.pressed(b) {
                 1.
@@ -283,7 +301,7 @@ pub fn drive(
     view.plane_visible = true;
     let look =
         |eye: Vec3, target: Vec3| Transform::from_translation(eye).looking_at(target, Vec3::Y);
-    let intro = (!demo && matches!(f.page, Page::Title | Page::Results))
+    let intro = (!demo && matches!(f.page, Page::Title | Page::Results | Page::Story))
         || (demo && matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard));
     if intro {
         let eye = Vec3::new(
@@ -297,7 +315,7 @@ pub fn drive(
         let yaw = 2.12 + 0.09 * (t * 0.6).sin();
         view.plane = Transform::from_translation(eye + cam.rotation * offset).with_rotation(
             cam.rotation
-                * Quat::from_euler(EulerRot::YXZ, yaw, -0.25, -0.28 + 0.085 * (t * 1.25).sin()),
+                * Quat::from_euler(EulerRot::YXZ, yaw, -0.085, -0.18 + 0.085 * (t * 1.25).sin()),
         );
     } else if !demo || *moment == DemoMoment::FlightReveal {
         let z = if demo {
@@ -360,7 +378,7 @@ pub fn drive(
                 )
             }
             DemoMoment::SourPatchBeat => {
-                let a = t * 0.072 - 0.57;
+                let a = t * 0.057 - 0.85;
                 look(
                     MILL + Vec3::new(18.5 * a.sin(), 4.3 + 1.2 * (t * 0.23).sin(), 18.5 * a.cos()),
                     MILL + Vec3::new(-0.9, 6.95, 1.),

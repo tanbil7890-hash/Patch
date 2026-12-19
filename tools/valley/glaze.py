@@ -248,7 +248,7 @@ def glaze():
     lathe(profile,[cocoa,toast,cocoa,toast,dough,dough,dough,toast,dough,dough,
                    toast,cocoa],84,flute)
     # Lower saucer, a dessert plate of dark syrup with illuminated mint dots.
-    lathe([(.333,-.787),(.507,-.767),(.78,-.693),(.95,-.617),(.94,-.57)], 
+    lathe([(.333,-.787),(.507,-.767),(.78,-.693),(.95,-.617),(.94,-.57)],
           [visor,plum,shell,syrup],44)
     hoop((0,0,-.682),.776,.031,gold,44,cross=5)
     for i in range(16):

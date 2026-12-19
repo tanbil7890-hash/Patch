@@ -4,6 +4,7 @@ use bevy::render::view::{ColorGrading, ColorGradingGlobal};
 use bevy::{light::CascadeShadowConfigBuilder, post_process::bloom::Bloom, prelude::*};
 use shared_core::{DemoMoment, GameMode};
 
+mod confection;
 mod effects;
 mod flight;
 mod geometry;
@@ -11,7 +12,13 @@ mod hud;
 mod landscape;
 mod village;
 
-use flight::{Flight, Presentation};
+pub use flight::{Flight, Page};
+use flight::Presentation;
+
+/// A courier run has its own short loop. Let players choose when to start the prologue.
+pub fn narrative_enabled(mode: Res<GameMode>, flight: Res<Flight>) -> bool {
+    *mode == GameMode::Demo || flight.page == flight::Page::Story
+}
 use geometry::rgb;
 
 pub struct World3dArtPlugin;
@@ -35,6 +42,7 @@ impl Plugin for World3dArtPlugin {
                     village::village,
                     flight::hangar,
                     effects::prepare,
+                    confection::decorations,
                     hud::setup,
                 ),
             )
@@ -45,6 +53,7 @@ impl Plugin for World3dArtPlugin {
                     flight::drive,
                     flight::animate,
                     effects::animate,
+                    confection::light_cues,
                     hud::refresh,
                 )
                     .chain(),
@@ -58,6 +67,7 @@ struct ValleyCamera;
 fn lighting(mut commands: Commands) {
     commands.spawn((
         Name::new("Honey sunlight"),
+        confection::KeyLight(true),
         DirectionalLight {
             color: rgb(0xffedd7),
             illuminance: 11_800.,
@@ -75,6 +85,7 @@ fn lighting(mut commands: Commands) {
     ));
     commands.spawn((
         Name::new("Blueberry rim light"),
+        confection::KeyLight(false),
         DirectionalLight {
             color: rgb(0xb7dfff),
             illuminance: 3600.,
