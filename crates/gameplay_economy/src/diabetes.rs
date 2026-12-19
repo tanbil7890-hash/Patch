@@ -161,8 +161,8 @@ pub fn step_blood_sugar(
         }
     }
 
-    // Pause hazards & passive drift while story dialogue is on screen.
-    if !dialogue_active {
+    // The demo narrates the spikes as they happen. Full mode still pauses hazards.
+    if demo_mode || !dialogue_active {
         for &(amount, cause) in spikes {
             if amount > 0.0 {
                 *level += amount;
@@ -171,7 +171,9 @@ pub fn step_blood_sugar(
                 }
             }
         }
+    }
 
+    if !dialogue_active {
         // Metabolic recovery + flight cardio burn.
         let cardio = (flight_speed.abs() * FLIGHT_CARDIO_SCALE).min(MAX_FLIGHT_CARDIO_PER_SEC);
         let clearance = (BASE_CLEARANCE_PER_SEC + cardio) * dt.max(0.0);
@@ -226,7 +228,7 @@ impl Plugin for DiabetesPlugin {
             .add_message::<SugarReliefEvent>()
             .add_message::<RestartRunRequested>()
             .init_resource::<DiabetesState>()
-            .add_systems(Startup, init_starting_blood_sugar)
+            .add_systems(Startup, init_starting_blood_sugar.run_if(crate::economy_enabled))
             .add_systems(
                 Update,
                 (
@@ -234,7 +236,8 @@ impl Plugin for DiabetesPlugin {
                     update_blood_sugar_system,
                     game_over_restart_input_system,
                 )
-                    .chain(),
+                    .chain()
+                    .run_if(crate::economy_enabled),
             );
     }
 }

@@ -40,7 +40,6 @@ fn main() -> AppExit {
         .add_plugins(shared_core::SharedCorePlugin)
         .add_plugins((
             world_3d_art::World3dArtPlugin,
-            gameplay_economy::GameplayEconomyPlugin,
             physics_destruction::PhysicsDestructionPlugin,
         ))
         .add_plugins((narrative::StoryMode, record::RecordPlugin))

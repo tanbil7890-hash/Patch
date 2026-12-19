@@ -396,8 +396,8 @@ pub fn spawn_dialogue_ui(mut commands: Commands, fonts: Option<ResMut<Assets<Fon
                 hidden_node(Node {
                     position_type: PositionType::Absolute,
                     top: Val::Percent(4.0),
-                    right: Val::Percent(3.0),
-                    max_width: Val::Percent(30.0),
+                    left: Val::Percent(36.0),
+                    width: Val::Percent(28.0),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(2.0),
                     padding: UiRect::px(16.0, 18.0, 9.0, 12.0),

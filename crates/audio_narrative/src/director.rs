@@ -308,6 +308,11 @@ impl Director {
     /// (cue and level fired together), a companion bark stands in for it.
     fn sugar_line(&mut self, scene: &str, view: &DirectorView, now: f64, out: &mut Vec<DirectorAction>) {
         out.push(DirectorAction::Sfx(Sfx::SugarWarning));
+        // The demo market dialogue already includes the warning. Let its
+        // last line play instead of replacing the scene during the spike.
+        if self.last_moment == Some(DemoMoment::MarketCrash) {
+            return;
+        }
         if view.active_scene == Some(scene) {
             out.push(DirectorAction::Bark("bark_sugar".into()));
         } else {
@@ -728,6 +733,16 @@ mod tests {
         assert_eq!(scenes(&out).len(), 3, "re-armed below 0.6");
         feed(&mut d, f32::NAN, &mut out);
         assert_eq!(scenes(&out).len(), 3);
+    }
+
+    #[test]
+    fn demo_crash_warns_once_without_interrupting_the_narrator() {
+        let mut d = Director { last_moment: Some(DemoMoment::MarketCrash), ..default() };
+        let mut out = Vec::new();
+        let v = DirectorView { active_scene: Some("market_crash"), ..default() };
+        d.on_cue(&NarrativeCue::SugarCritical, &v, 4.6, &mut out);
+        d.on_sugar_level(0.85, &v, 4.6, &mut out);
+        assert!(matches!(out.as_slice(), [DirectorAction::Sfx(Sfx::SugarWarning)]));
     }
 
     #[test]

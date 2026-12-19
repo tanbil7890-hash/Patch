@@ -480,7 +480,8 @@ impl Plugin for MarketPlugin {
                     process_market_orders_system,
                     market_restart_system,
                 )
-                    .chain(),
+                    .chain()
+                    .run_if(crate::economy_enabled),
             );
     }
 }

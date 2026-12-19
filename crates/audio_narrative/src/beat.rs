@@ -101,6 +101,7 @@ fn update_beat_clock(
     mut state: ResMut<BeatClockState>,
     mut song: ResMut<SongPosition>,
     sinks: Query<&AudioSink>,
+    strategy: Option<Res<bevy::time::TimeUpdateStrategy>>,
     mut beats: MessageWriter<BeatEvent>,
 ) {
     let Some(track) = now.track else {
@@ -132,8 +133,15 @@ fn update_beat_clock(
         };
     }
 
+    // Accelerated playtests advance the chart with virtual time. A hardware
+    // sink plays in wall time and would drag the beat back on every frame.
+    let manual = matches!(
+        strategy.as_deref(),
+        Some(bevy::time::TimeUpdateStrategy::ManualDuration(_))
+    );
     let sink_pos = now
         .entity
+        .filter(|_| !manual)
         .and_then(|e| sinks.get(e).ok())
         .map(|s| s.position().as_secs_f64())
         .filter(|p| p.is_finite());

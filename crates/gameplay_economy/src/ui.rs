@@ -8,13 +8,14 @@
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
-use shared_core::{config::PROJECT_NAME, BloodSugarLevel, GameMode};
+use shared_core::{config::PROJECT_NAME, BloodSugarLevel, DemoMoment, GameMode};
 
 use crate::diabetes::{level_to_mg_dl, DiabetesState, GlycemicBand};
 use crate::market::{CandyMarket, CommodityId};
 use crate::rhythm::{
     EncounterOutcome, HitGrade, NoteState, RhythmCombatState, HIGHWAY_LOOKAHEAD_SECS, LANE_LABELS,
 };
+use crate::DemoOnlyEconomy;
 
 // Editorial apothecary / broadsheet palette.
 const BG_INK: Color = Color::srgba(0.11, 0.09, 0.08, 0.92);
@@ -28,6 +29,11 @@ const COLOR_GAIN: Color = Color::srgb(0.36, 0.72, 0.35);
 const COLOR_LOSS: Color = Color::srgb(0.86, 0.30, 0.22);
 const COLOR_AMBER: Color = Color::srgb(0.89, 0.65, 0.24);
 const COLOR_SLIME: Color = Color::srgb(0.68, 0.88, 0.26);
+const COCOA: Color = Color::srgba(0.24, 0.105, 0.17, 0.95);
+const ICING: Color = Color::srgb(1., 0.94, 0.78);
+const MINT: Color = Color::srgb(0.54, 0.91, 0.76);
+const CHERRY: Color = Color::srgb(1., 0.53, 0.55);
+const SPARK_BARS: usize = 10;
 const COLOR_LANE_ACCENT: [Color; 4] = [
     Color::srgb(0.86, 0.36, 0.28), // D: Cherry Red
     Color::srgb(0.89, 0.67, 0.24), // F: Lemon Yellow
@@ -61,7 +67,9 @@ struct MarketHeaderText;
 #[derive(Component)]
 struct MarketRowNode(usize);
 #[derive(Component)]
-struct MarketRowText(usize);
+struct MarketRowText(usize, [Entity; SPARK_BARS]);
+#[derive(Component)]
+struct SparkBar;
 #[derive(Component)]
 struct MarketHeadlineText;
 #[derive(Component)]
@@ -94,9 +102,13 @@ struct GameOverBodyText;
 /// Render a compact Unicode sparkline from a rolling price history.
 pub fn format_sparkline(history: &VecDeque<f32>, bars: usize) -> String {
     const GLYPHS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-    if history.is_empty() || bars == 0 {
-        return String::new();
-    }
+    spark_levels(history, bars).map(|i| GLYPHS[i]).collect()
+}
+
+fn spark_levels(
+    history: &VecDeque<f32>,
+    bars: usize,
+) -> impl DoubleEndedIterator<Item = usize> + '_ {
     let slice_start = history.len().saturating_sub(bars);
     let mut min_v = f32::INFINITY;
     let mut max_v = f32::NEG_INFINITY;
@@ -109,16 +121,14 @@ pub fn format_sparkline(history: &VecDeque<f32>, bars: usize) -> String {
         }
     }
     let span = (max_v - min_v).max(1e-3);
-    history
-        .iter()
-        .skip(slice_start)
-        .map(|&v| {
-            let norm = ((v - min_v) / span).clamp(0.0, 1.0);
-            let idx = (norm * 7.0).round() as usize;
-            GLYPHS[idx.min(7)]
-        })
-        .collect()
+    history.iter().skip(slice_start).map(move |&v| {
+        let norm = ((v - min_v) / span).clamp(0.0, 1.0);
+        (norm * 7.0).round() as usize
+    })
 }
+
+#[derive(Component)]
+pub(crate) struct EconomyPanel;
 
 pub struct GameplayUiPlugin;
 
@@ -131,20 +141,90 @@ impl Plugin for GameplayUiPlugin {
                 update_market_ui,
                 update_rhythm_ui,
                 update_game_over_ui,
-            ),
+            )
+                .run_if(crate::economy_enabled),
+        );
+        app.add_systems(
+            PostUpdate,
+            sync_hosted_panels
+                .run_if(resource_exists::<crate::DemoOnlyEconomy>)
+                .before(bevy::ui::UiSystems::Layout),
         );
     }
 }
 
-fn spawn_gameplay_hud(mut commands: Commands) {
+// Observe the final mode after Update, even when Escape and the HUD systems
+// ran in the opposite order. Hide the entire subtree before UI layout.
+fn sync_hosted_panels(
+    mode: Res<GameMode>,
+    moment: Res<DemoMoment>,
+    host: Res<DemoOnlyEconomy>,
+    market: Res<CandyMarket>,
+    mut panels: Query<(&mut Node, Has<GlucometerPanel>, Has<RhythmPanelRoot>), With<EconomyPanel>>,
+) {
+    let show = *mode == GameMode::Demo
+        && !host.hidden
+        && !matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard);
+    let show_meter = matches!(
+        *moment,
+        DemoMoment::RhythmEncounter | DemoMoment::MarketCrash
+    );
+    for (mut panel, meter, rhythm) in &mut panels {
+        let display = if show && (!meter || show_meter) {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if panel.display != display {
+            panel.display = display;
+        }
+        // M can bring up the board mid-encounter. Give it the right column.
+        if rhythm {
+            let (left, right, margin) = if market.terminal_open {
+                (Val::Percent(50.), Val::Auto, UiRect::left(Val::Px(-180.)))
+            } else {
+                (Val::Auto, Val::Vw(2.5), UiRect::ZERO)
+            };
+            if panel.right != right {
+                panel.left = left;
+                panel.right = right;
+                panel.margin = margin;
+            }
+        }
+    }
+}
+
+fn spawn_gameplay_hud(
+    mut commands: Commands,
+    host: Option<Res<DemoOnlyEconomy>>,
+    assets: Option<Res<AssetServer>>,
+) {
+    let hosted = host.is_some();
+    let display: Option<Handle<Font>> =
+        host.and_then(|_| assets.map(|server| server.load("fonts/LilitaOne.ttf")));
+    let heading = |px| match &display {
+        Some(font) => hud_font(px + 4.).with_font(font.clone()),
+        None => hud_font(px),
+    };
+    let bg = if hosted { COCOA } else { BG_INK };
+    let trim = if hosted { ICING } else { BORDER_BRASS };
+    let edge = if hosted { Val::Vw(2.5) } else { Val::Px(16.) };
+    let top = if hosted { Val::Vh(10.) } else { Val::Px(14.) };
+    let radius = if hosted {
+        BorderRadius::px(16., 16., 16., 16.)
+    } else {
+        default()
+    };
     // 1. Top-Left Vintage Glucometer & Quick Bar.
     commands
         .spawn((
             GlucometerPanel,
+            EconomyPanel,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(14.0),
-                left: Val::Px(16.0),
+                top,
+                left: edge,
+                border_radius: radius,
                 width: Val::Px(348.0),
                 padding: UiRect::all(Val::Px(10.0)),
                 border: UiRect::all(Val::Px(2.0)),
@@ -152,15 +232,19 @@ fn spawn_gameplay_hud(mut commands: Commands) {
                 row_gap: Val::Px(5.0),
                 ..default()
             },
-            BackgroundColor(BG_INK),
-            BorderColor::all(BORDER_BRASS),
+            BackgroundColor(bg),
+            BorderColor::all(trim),
             GlobalZIndex(20),
         ))
         .with_children(|parent| {
             parent.spawn((
-                Text::new(format!("GLYCO-METER // {PROJECT_NAME}")),
-                hud_font(11.0),
-                TextColor(TEXT_MUTED),
+                Text::new(if hosted {
+                    "Sugar meter".to_string()
+                } else {
+                    format!("GLYCO-METER // {PROJECT_NAME}")
+                }),
+                heading(11.0),
+                TextColor(if hosted { ICING } else { TEXT_MUTED }),
             ));
             parent.spawn((
                 GlucometerReadoutText,
@@ -203,10 +287,12 @@ fn spawn_gameplay_hud(mut commands: Commands) {
     commands
         .spawn((
             MarketPanelRoot,
+            EconomyPanel,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(14.0),
-                right: Val::Px(16.0),
+                top,
+                right: edge,
+                border_radius: radius,
                 width: Val::Px(424.0),
                 padding: UiRect::all(Val::Px(12.0)),
                 border: UiRect::all(Val::Px(2.0)),
@@ -214,15 +300,19 @@ fn spawn_gameplay_hud(mut commands: Commands) {
                 row_gap: Val::Px(6.0),
                 ..default()
             },
-            BackgroundColor(BG_INK),
-            BorderColor::all(BORDER_BRASS),
+            BackgroundColor(bg),
+            BorderColor::all(trim),
             Visibility::Hidden,
             GlobalZIndex(25),
         ))
         .with_children(|parent| {
             parent.spawn((
-                Text::new("THE CONFECTIONERY BOARD // LIVE EXCHANGE"),
-                hud_font(13.0),
+                Text::new(if hosted {
+                    "Confectionery exchange"
+                } else {
+                    "THE CONFECTIONERY BOARD // LIVE EXCHANGE"
+                }),
+                heading(13.0),
                 TextColor(COLOR_AMBER),
             ));
             parent.spawn((
@@ -246,8 +336,26 @@ fn spawn_gameplay_hud(mut commands: Commands) {
                         BorderColor::all(Color::srgba(0.45, 0.37, 0.28, 0.35)),
                     ))
                     .with_children(|row| {
+                        // The default font lacks block glyphs. Draw the history once
+                        // as a row of bars and update only their heights.
+                        let bars = std::array::from_fn(|i| {
+                            row.spawn((
+                                SparkBar,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    right: Val::Px(8. + 8. * i as f32),
+                                    bottom: Val::Px(4.),
+                                    width: Val::Px(5.),
+                                    height: Val::Px(0.),
+                                    border_radius: BorderRadius::MAX,
+                                    ..default()
+                                },
+                                BackgroundColor(if hosted { MINT } else { COLOR_AMBER }),
+                            ))
+                            .id()
+                        });
                         row.spawn((
-                            MarketRowText(idx),
+                            MarketRowText(idx, bars),
                             Text::new(""),
                             hud_font(12.0),
                             TextColor(TEXT_CREAM),
@@ -288,9 +396,11 @@ fn spawn_gameplay_hud(mut commands: Commands) {
     commands
         .spawn((
             RhythmPanelRoot,
+            EconomyPanel,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(16.0),
+                top: if hosted { top } else { Val::Px(16.) },
+                border_radius: radius,
                 left: Val::Percent(50.0),
                 margin: UiRect::left(Val::Px(-180.0)),
                 width: Val::Px(360.0),
@@ -301,8 +411,8 @@ fn spawn_gameplay_hud(mut commands: Commands) {
                 row_gap: Val::Px(6.0),
                 ..default()
             },
-            BackgroundColor(BG_INK),
-            BorderColor::all(BORDER_BRASS),
+            BackgroundColor(bg),
+            BorderColor::all(trim),
             Visibility::Hidden,
             GlobalZIndex(30),
         ))
@@ -310,7 +420,7 @@ fn spawn_gameplay_hud(mut commands: Commands) {
             parent.spawn((
                 RhythmEnemyTitleText,
                 Text::new("Glaze Herald Scout"),
-                hud_font(14.0),
+                heading(14.0),
                 TextColor(TEXT_CREAM),
             ));
 
@@ -414,6 +524,18 @@ fn spawn_gameplay_hud(mut commands: Commands) {
                 .with_children(|highway| {
                     // Hit receptor pads at bottom of highway.
                     for lane in 0..4 {
+                        if hosted {
+                            highway.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(lane as f32 * LANE_WIDTH_PX + 6.),
+                                    width: Val::Px(LANE_WIDTH_PX - 12.),
+                                    height: Val::Percent(100.),
+                                    ..default()
+                                },
+                                BackgroundColor(COLOR_LANE_ACCENT[lane].with_alpha(0.12)),
+                            ));
+                        }
                         highway
                             .spawn((
                                 RhythmReceptorNode(lane),
@@ -424,6 +546,11 @@ fn spawn_gameplay_hud(mut commands: Commands) {
                                     width: Val::Px(LANE_WIDTH_PX - 12.0),
                                     height: Val::Px(30.0),
                                     border: UiRect::all(Val::Px(2.0)),
+                                    border_radius: if hosted {
+                                        BorderRadius::MAX
+                                    } else {
+                                        default()
+                                    },
                                     justify_content: JustifyContent::Center,
                                     align_items: AlignItems::Center,
                                     ..default()
@@ -451,6 +578,7 @@ fn spawn_gameplay_hud(mut commands: Commands) {
                                 width: Val::Px(LANE_WIDTH_PX - 16.0),
                                 height: Val::Px(16.0),
                                 border: UiRect::all(Val::Px(1.0)),
+                                border_radius: if hosted { BorderRadius::MAX } else { default() },
                                 ..default()
                             },
                             BackgroundColor(COLOR_SLIME),
@@ -472,6 +600,7 @@ fn spawn_gameplay_hud(mut commands: Commands) {
     commands
         .spawn((
             GameOverOverlayRoot,
+            EconomyPanel,
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Percent(22.0),
@@ -504,8 +633,9 @@ fn spawn_gameplay_hud(mut commands: Commands) {
         });
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_glucometer_ui(
+    host: Option<Res<DemoOnlyEconomy>>,
     sugar: Res<BloodSugarLevel>,
     diabetes: Res<DiabetesState>,
     market: Res<CandyMarket>,
@@ -520,10 +650,22 @@ fn update_glucometer_ui(
 ) {
     let mg = level_to_mg_dl(sugar.0);
     let band_color = match diabetes.band {
-        GlycemicBand::Stable => COLOR_GAIN,
+        GlycemicBand::Stable => {
+            if host.is_some() {
+                MINT
+            } else {
+                COLOR_GAIN
+            }
+        }
         GlycemicBand::Elevated => COLOR_AMBER,
         GlycemicBand::Warning => Color::srgb(0.92, 0.50, 0.20),
-        GlycemicBand::Critical | GlycemicBand::GameOver => COLOR_LOSS,
+        GlycemicBand::Critical | GlycemicBand::GameOver => {
+            if host.is_some() {
+                CHERRY
+            } else {
+                COLOR_LOSS
+            }
+        }
     };
 
     if let Ok((mut text, mut color)) = readout_q.single_mut() {
@@ -540,30 +682,46 @@ fn update_glucometer_ui(
     }
 
     if let Ok(mut border) = panel_q.single_mut() {
-        let pulsing_alert =
-            matches!(diabetes.band, GlycemicBand::Critical | GlycemicBand::GameOver)
-                && ((diabetes.pulse_timer * 5.0) as i32) % 2 == 0;
+        let pulsing_alert = matches!(
+            diabetes.band,
+            GlycemicBand::Critical | GlycemicBand::GameOver
+        ) && ((diabetes.pulse_timer * 5.0) as i32) % 2 == 0;
         border.set_all(if pulsing_alert {
             BORDER_ALERT
+        } else if host.is_some() {
+            ICING
         } else {
             BORDER_BRASS
         });
     }
 
     if let Ok(mut meta) = meta_q.single_mut() {
-        let mode_tag = if *mode == GameMode::Demo { "DEMO" } else { "FULL" };
-        let next = format!(
-            "{mode_tag} | Tea [I]: {} | Cash: ${:.0} | [M] Board [E] Battle [Q] Gun",
-            diabetes.bitter_tea_doses, market.cash
-        );
+        let next = if host.is_some() {
+            format!(
+                "Tea [I] {}   Cash ${:.0}   Board [M]",
+                diabetes.bitter_tea_doses, market.cash
+            )
+        } else {
+            let mode_tag = if *mode == GameMode::Demo {
+                "DEMO"
+            } else {
+                "FULL"
+            };
+            format!(
+                "{mode_tag} | Tea [I]: {} | Cash: ${:.0} | [M] Board [E] Battle [Q] Gun",
+                diabetes.bitter_tea_doses, market.cash
+            )
+        };
         if meta.0 != next {
             meta.0 = next;
         }
     }
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_market_ui(
+    host: Option<Res<DemoOnlyEconomy>>,
+    mut bars: Query<&mut Node, With<SparkBar>>,
     market: Res<CandyMarket>,
     mut root_q: Query<&mut Visibility, With<MarketPanelRoot>>,
     mut header_q: Query<
@@ -642,26 +800,41 @@ fn update_market_ui(
         let c = &market.commodities[idx];
         let pct = c.pct_from_open();
         let sign = if pct >= 0.0 { "+" } else { "" };
-        let spark = format_sparkline(&c.history, 10);
+        let mut levels = spark_levels(&c.history, SPARK_BARS).rev();
+        for &bar in &row_idx.1 {
+            let height = Val::Px(levels.next().map_or(0., |i| 2. + i as f32 * 1.8));
+            if let Ok(mut node) = bars.get_mut(bar) {
+                if node.height != height {
+                    node.height = height;
+                }
+            }
+        }
         let qty = market.holdings[idx];
         let cursor = if idx == market.selected { ">" } else { " " };
         let next = format!(
-            "{cursor}[{}] {:4}  ${:6.2}  {}{:5.1}%  {}  x{}",
+            "{cursor}[{}] {:4}  ${:6.2}  {}{:5.1}%  x{}",
             idx + 1,
             c.id.ticker(),
             c.price,
             sign,
             pct,
-            spark,
             qty
         );
         if text.0 != next {
             text.0 = next;
         }
         color.0 = if pct > 1.0 {
-            COLOR_GAIN
+            if host.is_some() {
+                MINT
+            } else {
+                COLOR_GAIN
+            }
         } else if pct < -1.0 {
-            COLOR_LOSS
+            if host.is_some() {
+                CHERRY
+            } else {
+                COLOR_LOSS
+            }
         } else {
             TEXT_CREAM
         };
@@ -682,6 +855,7 @@ fn update_market_ui(
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_rhythm_ui(
+    host: Option<Res<DemoOnlyEconomy>>,
     combat: Res<RhythmCombatState>,
     mut root_q: Query<&mut Visibility, (With<RhythmPanelRoot>, Without<RhythmNoteNode>)>,
     mut title_q: Query<
@@ -737,7 +911,12 @@ fn update_rhythm_ui(
     >,
     mut receptor_q: Query<(&RhythmReceptorNode, &mut BackgroundColor)>,
     mut note_q: Query<
-        (&RhythmNoteNode, &mut Node, &mut BackgroundColor, &mut Visibility),
+        (
+            &RhythmNoteNode,
+            &mut Node,
+            &mut BackgroundColor,
+            &mut Visibility,
+        ),
         (
             Without<RhythmPanelRoot>,
             Without<RhythmReceptorNode>,
@@ -759,13 +938,22 @@ fn update_rhythm_ui(
     }
 
     if let Ok(mut title) = title_q.single_mut() {
-        let next = format!(
-            "{} [TARGETING: {} ({})] -- {}",
-            enc.alien_name,
-            enc.targeted_color.label().to_uppercase(),
-            enc.targeted_color.key_label(),
-            enc.alien_subtitle
-        );
+        let next = if host.is_some() {
+            format!(
+                "{}    {} [{}]",
+                enc.alien_name,
+                enc.targeted_color.label(),
+                enc.targeted_color.key_label()
+            )
+        } else {
+            format!(
+                "{} [TARGETING: {} ({})] -- {}",
+                enc.alien_name,
+                enc.targeted_color.label().to_uppercase(),
+                enc.targeted_color.key_label(),
+                enc.alien_subtitle
+            )
+        };
         if title.0 != next {
             title.0 = next;
         }
@@ -831,6 +1019,8 @@ fn update_rhythm_ui(
                     HitGrade::Miss => COLOR_LOSS,
                 },
             )
+        } else if host.is_some() {
+            ("Q  Switch   U  Upgrade   D F J K  Play".to_string(), ICING)
         } else {
             (
                 "[Q] Switch Gun | [U] Upgrade | D / F / J / K ON THE BEAT".to_string(),
@@ -865,7 +1055,7 @@ fn update_rhythm_ui(
             node.left = Val::Px(lane as f32 * LANE_WIDTH_PX + 8.0);
             node.top = Val::Px(y_px);
             bg.0 = COLOR_LANE_ACCENT[lane as usize];
-            *vis = Visibility::Visible;
+            *vis = Visibility::Inherited;
         } else {
             *vis = Visibility::Hidden;
         }

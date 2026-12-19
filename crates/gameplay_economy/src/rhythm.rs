@@ -717,7 +717,8 @@ impl Plugin for RhythmCombatPlugin {
                     rhythm_combat_update_system,
                     rhythm_restart_system,
                 )
-                    .chain(),
+                    .chain()
+                    .run_if(crate::economy_enabled),
             );
     }
 }
@@ -834,33 +835,6 @@ fn rhythm_combat_update_system(
         return;
     };
 
-    // Hot-adopt `audio_narrative`'s ActiveBeatmap if it arrives a frame after encounter start.
-    if enc.using_fallback_chart {
-        if let Some(ext) = active_beatmap.0.as_ref() {
-            if !ext.notes.is_empty() {
-                let current_t = if song_pos.playing {
-                    song_pos.seconds + offset
-                } else {
-                    enc.local_clock_secs + offset
-                };
-                enc.beatmap = ext.clone();
-                enc.note_states = enc
-                    .beatmap
-                    .notes
-                    .iter()
-                    .map(|n| {
-                        if current_t - enc.beatmap.note_time(n) > MISS_AFTER_SECS {
-                            NoteState::Skipped
-                        } else {
-                            NoteState::Pending
-                        }
-                    })
-                    .collect();
-                enc.using_fallback_chart = false;
-            }
-        }
-    }
-
     // Decay UI flash timers even during dialogue.
     for flash in &mut enc.lane_flash {
         *flash = (*flash - dt).max(0.0);
@@ -891,18 +865,57 @@ fn rhythm_combat_update_system(
         return;
     }
 
-    if dialogue.0 || diabetes.is_game_over() {
+    if diabetes.is_game_over() {
         return;
     }
 
-    // Lock to Shloak's `SongPosition` when audio playback is active; otherwise use internal clock.
+    // During a cut the previous track may still be playing, and the clock
+    // and chart can refresh on different frames. Never judge that old time.
     let song_time = if song_pos.playing {
-        song_pos.seconds + offset
+        let Some(chart) = active_beatmap.0.as_ref() else {
+            return;
+        };
+        if chart.notes.is_empty()
+            || !song_pos.seconds.is_finite()
+            || !song_pos.bpm.is_finite()
+            || !chart.bpm.is_finite()
+            || chart.bpm <= 0.
+            || (chart.bpm - song_pos.bpm).abs() > 1e-6
+            || (!enc.using_fallback_chart && chart != &enc.beatmap)
+        {
+            return;
+        }
+        if enc.using_fallback_chart {
+            enc.beatmap = chart.clone();
+            enc.note_states = vec![NoteState::Pending; chart.notes.len()];
+            enc.using_fallback_chart = false;
+            enc.song_time_secs = FALLBACK_COUNTIN_SECS;
+        }
+        let t = song_pos.seconds + offset;
+        // Audio continues during dialogue. Ignore elapsed notes without
+        // damage, rewards or sound effects. Allow the normal late window
+        // when joining a chart already in progress.
+        if dialogue.0 || enc.song_time_secs == FALLBACK_COUNTIN_SECS {
+            let cutoff = if dialogue.0 { t } else { t - MISS_AFTER_SECS };
+            for (state, note) in enc.note_states.iter_mut().zip(&chart.notes) {
+                if *state == NoteState::Pending && chart.note_time(note) <= cutoff {
+                    *state = NoteState::Skipped;
+                }
+            }
+        }
+        t
     } else {
-        enc.local_clock_secs += dt as f64;
+        // Only the standalone encounter owns a pausable local clock.
+        if dialogue.0 || !enc.using_fallback_chart {
+            return;
+        }
+        enc.local_clock_secs += f64::from(dt);
         enc.local_clock_secs + offset
     };
     enc.song_time_secs = song_time;
+    if dialogue.0 {
+        return;
+    }
 
     let mut all_effects = Vec::new();
 
@@ -924,7 +937,9 @@ fn rhythm_combat_update_system(
                 continue;
             }
             let note_time = enc.beatmap.note_time(note);
-            if song_time >= note_time - 0.008 && song_time <= note_time + 0.045 {
+            // A 200 ms demo step can cross the entire input window. Each
+            // pending note is consumed once, at its own chart time.
+            if note_time <= song_time {
                 let jitter = (enc.auto_rng.next_signed_f32() as f64) * 0.048;
                 let synthetic_time = note_time + jitter;
                 lanes_to_hit.push((note.lane, synthetic_time));
@@ -1055,6 +1070,94 @@ mod tests {
         let fx1 = enc1.judge_lane_input(note.lane, t, CandyWeapon::RockCandyRifle, 1);
         let fx2 = enc2.judge_lane_input(note.lane, t, CandyWeapon::RockCandyRifle, 2);
         assert!(fx2.weapon_fire.unwrap().damage > fx1.weapon_fire.unwrap().damage);
+    }
+
+    fn demo_judge() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, shared_core::SharedCorePlugin))
+            .init_resource::<DiabetesState>()
+            .init_resource::<CandyMarket>()
+            .init_resource::<RhythmCombatState>()
+            .add_message::<SugarSpikeEvent>()
+            .add_message::<SugarReliefEvent>()
+            .add_message::<WeaponFireEvent>()
+            .add_systems(Update, rhythm_combat_update_system);
+        app.world_mut()
+            .resource_mut::<RhythmCombatState>()
+            .start_encounter(0, None, true, DEMO_SEED);
+        app.world_mut().insert_resource(SongPosition {
+            playing: true,
+            bpm: 128.0,
+            ..default()
+        });
+        app
+    }
+
+    fn current(app: &App) -> &ActiveEncounter {
+        app.world()
+            .resource::<RhythmCombatState>()
+            .active
+            .as_ref()
+            .unwrap()
+    }
+
+    #[test]
+    fn stale_flight_clock_cannot_grade_or_skip_battle_notes() {
+        let mut app = demo_judge();
+        app.world_mut().resource_mut::<SongPosition>().seconds = 35.0;
+        app.update(); // no chart yet
+        app.world_mut().resource_mut::<SongPosition>().bpm = 100.0;
+        app.world_mut()
+            .insert_resource(ActiveBeatmap(Some(build_world1_beatmap(0))));
+        app.update(); // chart arrived before the clock changed
+        let enc = current(&app);
+        assert!(enc.using_fallback_chart);
+        assert!(enc.note_states.iter().all(|&n| n == NoteState::Pending));
+        assert_eq!(enc.player_shield, 100.0);
+
+        app.world_mut().insert_resource(SongPosition {
+            playing: true,
+            bpm: 128.0,
+            ..default()
+        });
+        app.update();
+        assert_eq!(current(&app).perfects, 1);
+        app.world_mut()
+            .resource_mut::<ActiveBeatmap>()
+            .0
+            .as_mut()
+            .unwrap()
+            .name = "other".into();
+        app.world_mut().resource_mut::<SongPosition>().seconds = 8.0;
+        app.update();
+        assert_eq!(current(&app).perfects, 1);
+        assert_eq!(current(&app).misses, 0);
+    }
+
+    #[test]
+    fn locked_notes_are_skipped_and_autoplay_handles_two_hundred_ms_steps() {
+        let mut app = demo_judge();
+        app.world_mut()
+            .insert_resource(ActiveBeatmap(Some(build_world1_beatmap(0))));
+        app.world_mut().resource_mut::<DialogueActive>().0 = true;
+        for step in 0..=20 {
+            app.world_mut().resource_mut::<SongPosition>().seconds = step as f64 / 5.0;
+            app.update();
+        }
+        let enc = current(&app);
+        assert_eq!(enc.song_time_secs, 4.0);
+        assert!(enc.note_states.contains(&NoteState::Skipped));
+        assert_eq!((enc.perfects, enc.misses), (0, 0));
+        app.world_mut().resource_mut::<DialogueActive>().0 = false;
+        for step in 21..=70 {
+            app.world_mut().resource_mut::<SongPosition>().seconds = step as f64 / 5.0;
+            app.update();
+            if current(&app).outcome != EncounterOutcome::Ongoing {
+                break;
+            }
+        }
+        assert_eq!(current(&app).misses, 0);
+        assert_eq!(current(&app).outcome, EncounterOutcome::Won);
     }
 
     #[test]

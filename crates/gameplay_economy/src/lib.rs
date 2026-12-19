@@ -11,6 +11,16 @@ pub mod rhythm;
 pub mod rng;
 pub mod ui;
 
+/// Opt in when the host owns all Full-mode input, simulation and HUD.
+#[derive(Resource, Default)]
+pub struct DemoOnlyEconomy {
+    pub hidden: bool,
+}
+
+fn economy_enabled(hosted: Option<Res<DemoOnlyEconomy>>, mode: Res<shared_core::GameMode>) -> bool {
+    hosted.is_none() || *mode == shared_core::GameMode::Demo
+}
+
 pub struct GameplayEconomyPlugin;
 
 impl Plugin for GameplayEconomyPlugin {
@@ -62,6 +72,65 @@ mod tests {
             assert!(app.world().contains_resource::<diabetes::DiabetesState>());
             assert!(app.world().contains_resource::<rhythm::RhythmCombatState>());
         }
+    }
+
+    #[test]
+    fn hosted_full_leaves_courier_input_alone_and_hides_the_demo_hud_on_exit() {
+        fn check_panels(app: &mut App, display: Display) {
+            let world = app.world_mut();
+            let mut panels = world.query_filtered::<&Node, With<ui::EconomyPanel>>();
+            assert_eq!(panels.iter(world).count(), 4);
+            assert!(panels.iter(world).all(|node| node.display == display));
+        }
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<DemoOnlyEconomy>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(200),
+            ))
+            .add_plugins((DemoDirectorPlugin, GameplayEconomyPlugin));
+        app.update();
+        let initial_ticks = app.world().resource::<market::CandyMarket>().tick_count;
+        for key in [KeyCode::KeyE, KeyCode::KeyM, KeyCode::KeyC, KeyCode::KeyQ] {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(key);
+        }
+        app.update();
+        app.insert_resource(ButtonInput::<KeyCode>::default());
+        for _ in 0..3 {
+            app.update();
+        }
+        check_panels(&mut app, Display::None);
+        let combat = app.world().resource::<rhythm::RhythmCombatState>();
+        assert!(combat.active.is_none());
+        assert_eq!(combat.equipped_weapon, rhythm::CandyWeapon::default());
+        let market = app.world().resource::<market::CandyMarket>();
+        assert!(!market.terminal_open);
+        assert_eq!(market.cash, market::STARTING_CASH);
+        assert_eq!(market.tick_count, initial_ticks);
+
+        app.insert_resource(GameMode::Demo)
+            .insert_resource(DemoMoment::MarketCrash);
+        app.update();
+        app.update();
+        check_panels(&mut app, Display::Flex);
+        assert!(app.world().resource::<market::CandyMarket>().terminal_open);
+        app.world_mut().resource_mut::<DemoOnlyEconomy>().hidden = true;
+        app.update();
+        check_panels(&mut app, Display::None);
+        app.world_mut().resource_mut::<DemoOnlyEconomy>().hidden = false;
+        app.update();
+        check_panels(&mut app, Display::Flex);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        app.update();
+        check_panels(&mut app, Display::None);
+        app.update(); // Allow the independent demo exit reader to consume the message.
+        assert!(!app.world().resource::<market::CandyMarket>().terminal_open);
     }
 
     #[test]

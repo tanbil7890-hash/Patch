@@ -93,8 +93,8 @@ fn sync_demo_moment_system(
             }
             DemoMoment::MarketCrash => {
                 combat.clear();
-                let crash_cue = market.trigger_demo_crash();
-                cues.write(crash_cue);
+                // The narrative director already plays the sting on this transition.
+                market.trigger_demo_crash();
                 spikes.write(SugarSpikeEvent {
                     amount: 0.42,
                     cause: "Candy market panic + frosting fallout".to_string(),
@@ -136,5 +136,49 @@ fn handle_exit_demo_system(
         market.terminal_open = false;
         diabetes.reset(&mut sugar);
         combat.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diabetes::{DiabetesPlugin, GlycemicBand};
+    use bevy::ecs::message::Messages;
+    use shared_core::{DialogueActive, SharedCorePlugin};
+
+    #[test]
+    fn narrated_crash_has_two_spikes_and_no_duplicate_sting_without_demo_director() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins((SharedCorePlugin, DiabetesPlugin, GameplayDemoPlugin))
+            .init_resource::<DemoClock>()
+            .init_resource::<CandyMarket>()
+            .init_resource::<RhythmCombatState>()
+            .add_message::<StartEncounterRequest>()
+            .insert_resource(GameMode::Demo)
+            .insert_resource(DemoMoment::MarketCrash)
+            .insert_resource(DialogueActive(true))
+            .insert_resource(BloodSugarLevel(0.01));
+
+        // Allow a frame for each message to reach the independently scheduled reader.
+        app.update();
+        app.update();
+        assert!(app.world().resource::<CandyMarket>().terminal_open);
+        assert!((app.world().resource::<BloodSugarLevel>().0 - 0.43).abs() < 1e-5);
+        assert!(app.world().resource::<Messages<NarrativeCue>>().is_empty());
+
+        app.world_mut().resource_mut::<DemoClock>().in_moment = 4.5;
+        app.update();
+        app.update();
+        let peak = app.world().resource::<BloodSugarLevel>().0;
+        assert_eq!(GlycemicBand::from_level(peak), GlycemicBand::Critical);
+        app.update();
+        assert_eq!(app.world().resource::<BloodSugarLevel>().0, peak);
+
+        app.insert_resource(GameMode::Full);
+        app.world_mut().write_message(ExitDemoRequested);
+        app.update();
+        assert!(!app.world().resource::<CandyMarket>().terminal_open);
+        assert_eq!(app.world().resource::<DiabetesState>().band, GlycemicBand::Stable);
     }
 }

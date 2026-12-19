@@ -8,6 +8,13 @@ use shared_core::config::PROJECT_NAME;
 fn main() -> AppExit {
     App::new()
         .insert_resource(shared_core::GameMode::from_args())
+        .init_resource::<gameplay_economy::DemoOnlyEconomy>()
+        .add_systems(
+            Update,
+            |flight: Res<world_3d_art::Flight>, mut hud: ResMut<gameplay_economy::DemoOnlyEconomy>| {
+                hud.hidden = flight.hidden;
+            },
+        )
         .add_plugins(
             DefaultPlugins
                 .set(valley_assets::plugin())

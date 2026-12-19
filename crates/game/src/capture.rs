@@ -6,6 +6,7 @@
 //! controls and story, using the live input path on a 60 Hz virtual clock.
 //! With --demo and no capture directory, PATCH_SOAK_LOOPS=N watches the real
 //! director. Its clock advances 200 ms per update without skipping any cues.
+//! Each lap must finish exactly one rhythm victory before the story cut.
 
 use bevy::{
     input::InputSystems,
@@ -13,6 +14,7 @@ use bevy::{
     render::view::screenshot::{save_to_disk, Screenshot, ScreenshotCaptured},
     time::{TimeSystems, TimeUpdateStrategy},
 };
+use gameplay_economy::rhythm::RhythmCombatState;
 use shared_core::{DemoClock, DemoMoment, DialogueActive, GameMode};
 use std::{
     env, fs,
@@ -329,6 +331,7 @@ fn validate_shot(run: &mut Capture, flight: &Flight, talking: bool) -> Result<()
 struct Soak {
     goal: u32,
     passed: u32,
+    confirmed_wins: u32,
     index: usize,
     last_time: f32,
     first_frame: Instant,
@@ -344,6 +347,7 @@ impl Soak {
         Self {
             goal,
             passed: 0,
+            confirmed_wins: 0,
             index: 0,
             last_time: 0.,
             first_frame: start,
@@ -359,6 +363,7 @@ impl Soak {
         moment: DemoMoment,
         clock: &DemoClock,
         elapsed: f64,
+        wins: u32,
     ) -> Result<bool, String> {
         if !clock.in_moment.is_finite() || clock.in_moment < 0. {
             return Err("invalid scene time".into());
@@ -393,6 +398,26 @@ impl Soak {
                 self.last_time, clock.in_moment
             ));
         }
+        // clear() drops the encounter at the story cut, but preserves the
+        // cumulative win counter. A win counts only once its banner expires.
+        // Use the previous moment so a win recorded on the cut frame counts.
+        if wins != self.confirmed_wins {
+            if current != DemoMoment::RhythmEncounter
+                || self.confirmed_wins != self.passed
+                || wins != self.passed + 1
+            {
+                return Err(format!(
+                    "unexpected rhythm wins {} -> {wins} during {current:?}",
+                    self.confirmed_wins
+                ));
+            }
+            self.confirmed_wins = wins;
+        }
+        if changed && current == DemoMoment::RhythmEncounter && wins == self.passed {
+            return Err(format!(
+                "no completed rhythm victory before {moment:?} (total wins {wins})"
+            ));
+        }
         let count = self.passed + u32::from(wrapped);
         if clock.loops != count {
             return Err(format!(
@@ -411,6 +436,7 @@ fn observe_tour(
     mode: Res<GameMode>,
     moment: Res<DemoMoment>,
     clock: Res<DemoClock>,
+    combat: Res<RhythmCombatState>,
     time: Res<Time<Virtual>>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -427,7 +453,7 @@ fn observe_tour(
     run.total_frames += 1;
     run.frames += 1;
     let now = time.elapsed_secs_f64();
-    match run.check(*moment, &clock, now) {
+    match run.check(*moment, &clock, now, combat.encounters_won) {
         Err(reason) => {
             error!("Soak loop {} failed: {reason}", run.passed + 1);
             exit.write(AppExit::error());
@@ -436,8 +462,8 @@ fn observe_tour(
         Ok(true) => {
             run.passed += 1;
             let wall = run.lap_start.elapsed().as_secs_f64().max(1e-6);
-            info!("SOAK PASS {}/{} | all {} scenes | {:.1}s virtual | {:.2}s wall | {} frames | {:.1} wall FPS",
-                  run.passed,run.goal,DemoMoment::ALL.len(),now-run.start_sim,wall,run.frames,run.frames as f64/wall);
+            info!("SOAK PASS {}/{} | all {} scenes | {} rhythm wins total | {:.1}s virtual | {:.2}s wall | {} frames | {:.1} wall FPS",
+                  run.passed,run.goal,DemoMoment::ALL.len(),run.confirmed_wins,now-run.start_sim,wall,run.frames,run.frames as f64/wall);
             run.lap_start = Instant::now();
             run.start_sim = now;
             run.frames = 0;
@@ -481,14 +507,18 @@ mod tests {
     }
 
     #[test]
-    fn monitor_accepts_twenty_real_director_loops() {
+    fn monitor_accepts_twenty_director_loops_with_one_simulated_win_each() {
         let mut run = Soak::new(20);
         let mut clock = DemoClock::default();
         let mut moment = DemoMoment::default();
+        let mut wins = 0;
         for frame in 1..=2000 * run.goal {
             shared_core::demo::step_demo(&mut moment, &mut clock, 0.2);
             let now = frame as f64 * 0.2;
-            if run.check(moment, &clock, now).unwrap() {
+            if moment == DemoMoment::RhythmEncounter && clock.in_moment >= 22.0 {
+                wins = run.passed + 1;
+            }
+            if run.check(moment, &clock, now, wins).unwrap() {
                 run.passed += 1;
                 run.start_sim = now;
                 if run.passed == run.goal {
@@ -497,18 +527,44 @@ mod tests {
             }
         }
         assert_eq!(run.passed, 20);
+        assert_eq!(run.confirmed_wins, 20);
         assert_eq!(clock.loops, run.passed);
+    }
+
+    #[test]
+    fn monitor_requires_a_fresh_single_victory_each_lap() {
+        // Start at the end of lap two's battle with one prior victory.
+        let battle = DemoMoment::RhythmEncounter;
+        let make_run = || Soak {
+            passed: 1,
+            confirmed_wins: 1,
+            index: DemoMoment::ALL.iter().position(|&m| m == battle).unwrap(),
+            last_time: battle.duration_secs() - 0.2,
+            ..Soak::new(2)
+        };
+        let cut = DemoClock { loops: 1, ..default() };
+        let story = DemoMoment::SourPatchBeat;
+        for wins in [0, 1, 3] {
+            assert!(make_run().check(story, &cut, 30., wins).is_err());
+        }
+        let mut run = make_run();
+        assert!(run.check(story, &cut, 30., 2).is_ok());
+        assert!(run.check(story, &cut, 30.2, 3).is_err());
+        let mut run = make_run();
+        let clock = DemoClock { in_moment: 29.9, ..cut };
+        assert!(run.check(battle, &clock, 29.9, 2).is_ok());
+        assert!(run.check(story, &cut, 30., 3).is_err());
     }
 
     #[test]
     fn monitor_rejects_skips_early_advances_bad_counts_and_hangs() {
         let clock = DemoClock::default();
         for cue in [DemoMoment::MarketCrash, DemoMoment::FlightReveal] {
-            assert!(Soak::new(1).check(cue, &clock, 0.2).is_err());
+            assert!(Soak::new(1).check(cue, &clock, 0.2, 0).is_err());
         }
         let mismatched = DemoClock { loops: 1, ..clock };
         assert!(Soak::new(1)
-            .check(DemoMoment::TitleCard, &mismatched, 0.2)
+            .check(DemoMoment::TitleCard, &mismatched, 0.2, 0)
             .is_err());
         let hung = DemoClock {
             hold: true,
@@ -516,7 +572,7 @@ mod tests {
             ..clock
         };
         assert!(Soak::new(1)
-            .check(DemoMoment::TitleCard, &hung, 400.)
+            .check(DemoMoment::TitleCard, &hung, 400., 0)
             .is_err());
     }
 }

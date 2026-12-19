@@ -42,6 +42,8 @@ cargo run --release -p game
 
 Press **D** at the title or results screen, or run `cargo run --release -p game -- --demo`. The seven scenes loop from the title through flight, cottage collapse, Glaze attack, Night shift and Sugar crash to the end card. **N** or **→** skips ahead, **R** restarts the tour and **Esc** starts a flight.
 
+The Glaze encounter plays on its own. Use **D / F / J / K** to take over the four lanes once dialogue ends. **M** toggles the candy market during the demo. **F1** hides the flight and economy panels. In courier flight, **M** returns to mouse steering and **Q / E** control the rudder.
+
 Night shift can hold the scene for dialogue even when the countdown reaches zero. The offline music preview `Valley Tour.wav` follows the fixed 123-second cue sheet.
 
 ## Team checks
@@ -56,7 +58,7 @@ PATCH_CAPTURE_DIR=target/tour PATCH_CAPTURE_PASSES=2 cargo run --release -p game
 PATCH_SOAK_LOOPS=2 cargo run --release -p game -- --demo
 ```
 
-The playtest checks 15 stages across flight, pause, retry and story screens at 60 virtual frames per second. The tour captures seven fixed views per pass. The soak test checks scene order and timing at 200 ms per update. Leave `PATCH_CAPTURE_DIR` unset for the soak test.
+The playtest checks 15 stages across flight, pause, retry and story screens at 60 virtual frames per second. The tour captures seven fixed views per pass. The soak test checks scene order, timing and one completed rhythm victory per lap at 200 ms per update. Leave `PATCH_CAPTURE_DIR` unset for the soak test.
 
 For a manual check, press **M**, steer toward a ring, then hold C to look sideways. Release C and check that the view recenters. Press P and check that the cursor returns and the bolts freeze.
 
