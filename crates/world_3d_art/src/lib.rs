@@ -144,7 +144,7 @@ fn lighting(mut commands: Commands) {
         IsDefaultUiCamera,
         Projection::Perspective(PerspectiveProjection {
             fov: 52f32.to_radians(),
-            far: 600.,
+            far: 1400.,
             ..default()
         }),
         ColorGrading {

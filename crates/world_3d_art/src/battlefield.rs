@@ -41,7 +41,9 @@ fn show(
         };
     }
     for mut dome in &mut sky {
-        dome.scale = Vec3::splat(if *visible { 1.48 } else { 1. });
+        // Keep even the nearest sky layer behind the opposite corner of
+        // the candy range when the pilot approaches the edge of the map.
+        dome.scale = Vec3::splat(if *visible { 4.0 } else { 1. });
     }
     for mut fog in &mut camera {
         let (start, end) = if *visible { (70., 370.) } else { (24., 142.) };

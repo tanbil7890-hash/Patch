@@ -1,6 +1,6 @@
-//! Offline stereo orchestra. Voices ring into a circular bus so both the
-//! instrument releases and the room reflections continue across the loop.
-use super::{track_len_samples, SAMPLE_RATE};
+//! The six cues and three Flight parts share a little room and one old
+//! instrument case. All timings are in score beats, including the clockwork.
+use super::{reverb, track_len_samples, SAMPLE_RATE};
 use crate::TrackId;
 use std::f32::consts::TAU;
 
@@ -10,34 +10,60 @@ mod sky_music;
 
 #[derive(Clone, Copy)]
 enum Voice {
-    Felt,
-    Celesta,
-    Pluck,
-    Marimba,
-    Strings,
-    Reed,
-    Bass,
-    Brass,
-    Kick,
-    Snare,
-    Tick,
-    Cymbal,
-    Tom,
+    Felt,  // worn upright, two unison strings
+    Tine,  // spring-steel music box
+    Glass, // a wet finger circling a glass rim
+    Bow,   // muted viola and cello
+    Pluck, // stopped gut string
+    Pulse, // low padded beater
+    Tick,  // escapement, alternating teeth
 }
+
+// Beat, MIDI note, duration in beats, velocity.
+type Note = (f32, i32, f32, f32);
 
 struct Score {
     dry: Vec<[f32; 2]>,
-    beat: f32,
+    beat: f64,
     seed: u32,
 }
+
 const SR: f32 = SAMPLE_RATE as f32;
 
 impl Score {
     fn new(id: TrackId) -> Self {
         Self {
             dry: vec![[0.; 2]; track_len_samples(id)],
-            beat: 60. / id.bpm() as f32,
-            seed: 0xac5167,
+            beat: 60. / id.bpm(),
+            seed: 0x13a0_d387,
+        }
+    }
+
+    fn line(&mut self, voice: Voice, pan: f32, notes: &[Note]) {
+        for &(at, key, hold, gain) in notes {
+            self.note(voice, at, hold, key, gain, pan);
+        }
+    }
+
+    // The upper desk arrives just after the cello.
+    fn strings(&mut self, at: f32, hold: f32, keys: &[i32], gain: f32) {
+        for (i, &key) in keys.iter().enumerate() {
+            let delay = [0., 0.055, 0.023][i];
+            self.note(
+                Voice::Bow,
+                at + delay,
+                hold - delay,
+                key,
+                gain,
+                [-0.34, 0.41, 0.17][i],
+            );
+        }
+    }
+
+    fn clock(&mut self, at: f32, count: usize, gain: f32) {
+        for i in 0..count {
+            let (key, level) = if i % 2 == 0 { (80, 1.) } else { (88, 0.74) };
+            self.note(Voice::Tick, at + i as f32, 0.08, key, gain * level, -0.42);
         }
     }
 
@@ -46,189 +72,147 @@ impl Score {
             .seed
             .wrapping_mul(1_664_525)
             .wrapping_add(1_013_904_223);
-        (self.seed as i32) as f32 / 2147483648.
+        self.seed as i32 as f32 / 2_147_483_648.
     }
 
-    fn note(&mut self, voice: Voice, beat: f32, duration: f32, key: i32, gain: f32, pan: f32) {
+    fn note(&mut self, voice: Voice, at: f32, duration: f32, key: i32, gain: f32, pan: f32) {
         use Voice::*;
-        let size = self.dry.len();
-        let start = (beat * self.beat * SR).round() as usize;
-        debug_assert!(start < size && duration > 0. && (0..128).contains(&key));
-        let f = 440. * 2f32.powf((key - 69) as f32 / 12.);
-        let gate = duration * self.beat;
-        // Attack, damper release, maximum resonance and ensemble balance.
-        let (attack, release, limit, level): (f32, f32, f32, f32) = match voice {
-            Felt => (0.004, 0.51, 3.8, 0.83),
-            Celesta => (0.002, 0.85, 2.6, 0.68),
-            Pluck => (0.003, 0.21, 1.2, 0.92),
-            Marimba => (0.002, 0.29, 1.6, 0.86),
-            Strings => (0.158, 0.47, 9., 0.53),
-            Reed => (0.026, 0.115, 6., 0.61),
-            Bass => (0.012, 0.132, 4.5, 0.87),
-            Brass => (0.049, 0.194, 6., 0.64),
-            Kick => (0.002, 0.27, 0.52, 1.16),
-            Snare => (0.0015, 0.2, 0.35, 0.82),
-            Tick => (0.001, 0.06, 0.105, 0.42),
-            Cymbal => (0.005, 0.7, 1.55, 0.46),
-            Tom => (0.002, 0.25, 0.72, 0.92),
+        let n = self.dry.len();
+        let mut index = (f64::from(at) * self.beat * f64::from(SAMPLE_RATE)).round() as usize;
+        debug_assert!(at >= 0. && index < n && duration > 0. && (0..=90).contains(&key));
+        let hold = duration * self.beat as f32;
+        // Attack, release in seconds, voice trim and tuning drift in cents.
+        let (attack, release, trim, drift): (f32, f32, f32, f32) = match voice {
+            Felt => (0.006, 0.81, 0.90, 1.8),
+            Tine => (0.0024, 1.14, 0.66, 3.7),
+            Glass => (0.235, 1.08, 0.50, 2.1),
+            Bow => (0.196, 0.57, 0.61, 1.6),
+            Pluck => (0.004, 0.29, 0.77, 1.6),
+            Pulse => (0.003, 0.32, 0.91, 0.),
+            Tick => (0.0008, 0.065, 0.68, 4.),
         };
-        let length = (gate + release).min(limit);
+        let attack = attack.min(hold * 0.65);
+        let length = hold + release;
         let frames = (length * SR).round() as usize;
-        let attack = attack.min(gate * 0.54);
-        let amp = level * gain;
-        let pan = pan.clamp(-1., 1.);
-        let left = (0.5 - 0.5 * pan).sqrt();
-        let right = (0.5 + 0.5 * pan).sqrt();
-        let pitch = TAU * f;
-        let vib = TAU * self.noise();
-        let mut previous = 0.;
-        let mut soft = 0.;
-        let mut idx = start % size;
-        for j in 0..frames {
-            let t = j as f32 / SR;
-            let phase = pitch * t;
+        let left = (0.5 - 0.5 * pan).sqrt() * gain * trim;
+        let right = (0.5 + 0.5 * pan).sqrt() * gain * trim;
+        // Let each tine keep its own tuning from one strike to the next.
+        let wear = ((key * 17 % 23) - 11) as f32 / 11.;
+        let f = 440. * 2f32.powf(((key - 69) as f32 + 0.01 * drift * wear) / 12.);
+        let phase = TAU * self.noise();
+        let speed = TAU * (4.12 + 0.41 * self.noise());
+        let mut wood = 0.;
+        let mut felt = 0.;
+        for i in 0..frames {
+            let t = i as f32 / SR;
+            let p = (TAU * f) * t;
             let noise = self.noise();
-            soft += 0.25 * (noise - soft);
-            let high = 0.64 * (noise - previous);
-            previous = noise;
-            let onset = (t / attack).min(1.);
-            let tail = ((length - t) / release.min(length)).min(1.);
-            let envelope = onset * (2. - onset) * tail * tail;
+            wood += 0.35 * (noise - wood);
+            felt += 0.15 * (wood - felt);
+            let a = (t / attack).min(1.);
+            let r = ((length - t) / release).min(1.);
+            let envelope = a * a * (3. - 2. * a) * r * r * (3. - 2. * r);
             let sample = match voice {
-                // Unison piano strings with progressively shorter overtones.
                 Felt => {
-                    let hammer = (0.4 * (2.002 * phase).sin() + 0.18 * (3.008 * phase).sin())
-                        * (-5.2 * t).exp();
-                    ((0.62 * phase.sin() + 0.38 * (1.0016 * phase).sin()) + hammer)
-                        * (-1.86 * t).exp()
-                        + 0.055 * soft * (-79. * t).exp()
+                    // A string out of unison beats more slowly in the bass.
+                    // The hammer dies away before the soundboard does.
+                    let unison = 0.63 * p.sin() + 0.37 * (1.0019 * p).sin();
+                    let hammer = 0.39 * (2.001 * p).sin()
+                        + (0.215 * (3.005 * p).sin() + 0.103 * (4.014 * p).sin())
+                            * (-4.2 * t).exp();
+                    (unison + hammer * (-1.83 * t).exp()) * (-(0.72 + 0.00155 * f) * t).exp()
+                        + 0.32 * felt * (-60. * t).exp()
                 }
-                Celesta => {
-                    (phase.sin()
-                        + 0.19 * (2.004 * phase).sin()
-                        + 0.39 * (-7. * t).exp() * (3.91 * phase).sin())
-                        * (-2.95 * t).exp()
+                Tine => {
+                    // Short inharmonic attack and a softer note from the case.
+                    let pin = (0.32 * (4.76 * p).sin() + 0.13 * (8.96 * p).sin() + 0.32 * wood)
+                        * (-27. * t).exp();
+                    (0.78 * p.sin()
+                        + 0.22 * (0.9959 * p).sin()
+                        + 0.146 * (2.012 * p).sin() * (-4.4 * t).exp()
+                        + pin)
+                        * (-2.03 * t).exp()
+                }
+                Glass => {
+                    let turn = (TAU * 0.83 * t + phase).sin();
+                    let rim = p + 0.19 * turn;
+                    (0.68 * rim.sin()
+                        + 0.29 * (p * 1.0024 + 0.4).sin()
+                        + 0.062 * (rim * 2.72).sin()
+                        + 0.025 * (rim * 4.97).sin())
+                        * (0.93 + 0.07 * turn)
+                }
+                Bow => {
+                    // Vibrato grows after the bow catches. Two neighbours
+                    // continue through the centre player's vibrato.
+                    let sway = (phase + speed * t).sin();
+                    let q = p + (f * 0.00097).min(0.40) * sway * (t * 2.5).min(1.);
+                    let unison = 0.59 * q.sin()
+                        + 0.26 * (0.9974 * p + 0.33).sin()
+                        + 0.23 * (1.0027 * p).sin();
+                    let body = 0.42 * (2. * q).sin()
+                        + 0.23 * (3. * q).sin()
+                        + 0.11 * (4. * q).sin()
+                        + 0.073 * (5. * q).sin();
+                    (unison + body + 0.051 * (wood - felt))
+                        * (0.86 + 0.14 * (phase + 4.8 * t).sin())
                 }
                 Pluck => {
-                    (phase.sin()
-                        + 0.48 * (-8. * t).exp() * (2. * phase + 0.3).sin()
-                        + 0.17 * (3. * phase).sin())
-                        * (-6.4 * t).exp()
+                    let finger = (0.45 * (2. * p).sin() + 0.29 * (3. * p).sin() + wood * 0.18)
+                        * (-11. * t).exp();
+                    (p.sin() + finger) * (-5.9 * t).exp()
                 }
-                Marimba => {
-                    (phase.sin() + 0.38 * (-16. * t).exp() * (4.019 * phase).sin() + 0.095 * soft)
-                        * (-5.6 * t).exp()
+                Pulse => {
+                    let skin = p + 3.9 * (1. - (-65. * t).exp());
+                    (skin.sin() + 0.29 * (1.59 * skin).sin()) * (-9.8 * t).exp()
+                        + 0.71 * wood * (-78. * t).exp()
                 }
-                Strings => {
-                    let shimmer = 0.16 * (TAU * 5.34 * t + vib).sin();
-                    let p = phase + shimmer;
-                    (0.48 * p.sin()
-                        + 0.31 * (phase * 1.0035).sin()
-                        + 0.27 * (phase * 0.9966).sin()
-                        + 0.26 * (p * 2.).sin()
-                        + 0.14 * (p * 3.).sin()
-                        + 0.085 * (p * 4.).sin()
-                        + 0.041 * (p * 5.).sin())
-                        * (0.88 + 0.12 * (vib + TAU * 1.05 * t).sin())
+                Tick => {
+                    let tooth = (1.58 * p).sin() + 0.53 * (2.57 * p).sin();
+                    (0.34 * tooth + 1.25 * (wood - felt)) * (-84. * t).exp()
                 }
-                Reed => {
-                    let p = phase
-                        + 0.21 * (TAU * 5.17 * t + vib).sin() * (t * 4.).min(1.)
-                        + 0.44 * (-38. * t).exp();
-                    (p.sin()
-                        + 0.15 * (2. * p).sin()
-                        + 0.31 * (3. * p).sin()
-                        + 0.082 * (5. * p).sin()
-                        + 0.026 * soft)
-                        * (0.85 + 0.15 * (-10. * t).exp())
-                }
-                Bass => {
-                    (phase.sin()
-                        + 0.26 * (2. * phase).sin()
-                        + 0.16 * (3. * phase).sin() * (-4.7 * t).exp())
-                        * (-0.73 * t).exp()
-                }
-                Brass => {
-                    let p = phase + 0.63 * (-25. * t).exp() + 0.086 * (TAU * 4.5 * t + vib).sin();
-                    let edge = 0.5 + 0.40 * gain + 0.39 * (-6. * t).exp();
-                    p.sin()
-                        + edge
-                            * (0.43 * (2. * p).sin()
-                                + 0.26 * (3. * p).sin()
-                                + 0.13 * (4. * p).sin()
-                                + 0.05 * (5. * p).sin())
-                }
-                Kick => {
-                    (TAU * 54. * t + 13.7 * (1. - (-52. * t).exp())).sin() * (-8.9 * t).exp()
-                        + 0.2 * noise * (-200. * t).exp()
-                }
-                Snare => {
-                    (0.52 * (TAU * 174. * t).sin() + 0.24 * (TAU * 277. * t).sin())
-                        * (-23. * t).exp()
-                        + 0.8 * (noise - soft) * (-15. * t).exp()
-                }
-                Tick => high * (-49. * t).exp(),
-                Cymbal => {
-                    (0.61 * high
-                        + 0.23 * noise
-                        + 0.085 * (TAU * 3642. * t).sin() * (TAU * 4569. * t).sin())
-                        * (-3.7 * t).exp()
-                }
-                Tom => {
-                    let p = phase + f * 0.031 * (1. - (-27. * t).exp());
-                    (p.sin() + 0.36 * (1.508 * p).sin() + 0.064 * noise) * (-7.5 * t).exp()
-                }
-            } * envelope
-                * amp;
-            self.dry[idx][0] += sample * left;
-            self.dry[idx][1] += sample * right;
-            idx += 1;
-            if idx == size {
-                idx = 0;
+            } * envelope;
+            self.dry[index][0] += sample * left;
+            self.dry[index][1] += sample * right;
+            index += 1;
+            if index == n {
+                index = 0;
             }
         }
     }
 
-    fn finish(self, rms: f32, ceiling: f32) -> Vec<f32> {
+    fn finish(self, target: f32, ceiling: f32) -> Vec<f32> {
+        // Prime the hall with the preceding three seconds of the loop. The
+        // instrument releases are already wrapped into the start of the bus.
         let n = self.dry.len();
+        let warm = (3 * SAMPLE_RATE as usize).min(n);
+        let send: Vec<_> = self.dry[n - warm..]
+            .iter()
+            .chain(&self.dry)
+            .map(|p| 0.5 * (p[0] + p[1]))
+            .collect();
+        let (l, r) = reverb(&send, 0.866, 0.49, 0.024);
         let mut stereo = Vec::with_capacity(n * 2);
-        // Unevenly spaced, cross-fed reflections keep the center clear for
-        // dialogue. Each tap reads the unmodified dry signal across the seam.
-        let taps = [
-            (733, 0.086),
-            (1271, 0.073),
-            (2127, 0.079),
-            (3481, 0.069),
-            (5159, 0.057),
-            (7561, 0.047),
-            (10931, 0.036),
-            (14639, 0.029),
-            (19531, 0.024),
-            (26573, 0.016),
-        ];
-        for (i, &[mut left, mut right]) in self.dry.iter().enumerate() {
-            for (lag, wet) in taps {
-                left += wet * self.dry[(n + i - lag) % n][1];
-                right += wet * self.dry[(n + i - (lag + 233)) % n][0];
+        let mut sum = [0f64; 2];
+        let mut energy = 0f64;
+        for (i, &[a, b]) in self.dry.iter().enumerate() {
+            let pair = [
+                a + 0.13 * self.dry[(n + i - 1079) % n][1] + 0.86 * l[i + warm],
+                b + 0.12 * self.dry[(n + i - 1499) % n][0] + 0.86 * r[i + warm],
+            ];
+            for (s, x) in sum.iter_mut().zip(pair) {
+                *s += f64::from(x);
+                energy += f64::from(x).powi(2);
             }
-            stereo.extend_from_slice(&[left, right]);
+            stereo.extend_from_slice(&pair);
         }
-        let mut mean = [0f64; 2];
-        for pair in stereo.chunks_exact(2) {
-            mean[0] += pair[0] as f64;
-            mean[1] += pair[1] as f64;
-        }
-        let energy = stereo.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / stereo.len() as f64;
-        let gain = rms / (energy.sqrt() as f32).max(0.0001);
-        for (i, v) in stereo.iter_mut().enumerate() {
-            let x = (*v - (mean[i % 2] / n as f64) as f32) * gain;
-            let knee = 0.73 * ceiling;
-            *v = if x.abs() <= knee {
-                x
-            } else {
-                let over = x.abs() - knee;
-                x.signum() * (knee + over / (1. + over / (ceiling - knee)))
-            };
+        let mean = sum.map(|s| (s / n as f64) as f32);
+        let gain = target / (energy / stereo.len() as f64).sqrt().max(1e-6) as f32;
+        let knee = 0.76 * ceiling;
+        for (i, sample) in stereo.iter_mut().enumerate() {
+            let x = (*sample - mean[i % 2]) * gain;
+            let over = (x.abs() - knee).max(0.);
+            *sample = x.signum() * (x.abs().min(knee) + over / (1. + over / (ceiling - knee)));
         }
         stereo
     }
@@ -236,37 +220,20 @@ impl Score {
 
 pub(super) fn track(id: TrackId) -> Vec<f32> {
     let mut s = Score::new(id);
-    let target = match id {
-        TrackId::Title => {
-            home_music::title(&mut s);
-            0.142
-        }
-        TrackId::Flight => {
-            sky_music::flight(&mut s);
-            0.154
-        }
-        TrackId::Battle => {
-            heat_music::battle(&mut s);
-            0.177
-        }
-        TrackId::Lullaby => {
-            home_music::lullaby(&mut s);
-            0.115
-        }
-        TrackId::Crash => {
-            heat_music::crash(&mut s);
-            0.157
-        }
-        TrackId::End => {
-            home_music::end(&mut s);
-            0.138
-        }
+    let (compose, target): (fn(&mut Score), f32) = match id {
+        TrackId::Title => (home_music::title, 0.119),
+        TrackId::Flight => (sky_music::flight, 0.123),
+        TrackId::Battle => (heat_music::battle, 0.149),
+        TrackId::Lullaby => (home_music::lullaby, 0.097),
+        TrackId::Crash => (heat_music::crash, 0.132),
+        TrackId::End => (home_music::end, 0.113),
     };
-    s.finish(target, 0.96)
+    compose(&mut s);
+    s.finish(target, if id == TrackId::Flight { 0.72 } else { 0.88 })
 }
 
 pub(super) fn layer(index: usize) -> Vec<f32> {
     let mut s = Score::new(TrackId::Flight);
     sky_music::layer(&mut s, index);
-    s.finish([0.037, 0.033, 0.049][index], 0.235)
+    s.finish([0.028, 0.029, 0.042][index], 0.174)
 }

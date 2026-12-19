@@ -118,8 +118,8 @@ impl Plugin for CampaignPlugin {
             .add_systems(Update, settle.after(EconomyUpdate))
             .add_systems(PostUpdate, feedback);
         ui::install(app);
+        crate::proof::install(app, false);
         if app.world().get_resource::<GameMode>() != Some(&GameMode::Demo) {
-            crate::proof::install(app);
             qa::install(app);
             crate::air_check::install(app);
             crate::story_check::install(app);

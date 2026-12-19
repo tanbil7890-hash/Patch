@@ -4,6 +4,9 @@
 #[path = "../../src/narrative.rs"]
 mod narrative;
 #[cfg(unix)]
+#[path = "../../src/proof.rs"]
+mod proof;
+#[cfg(unix)]
 mod record;
 #[cfg(unix)]
 #[path = "../../src/valley_assets.rs"]

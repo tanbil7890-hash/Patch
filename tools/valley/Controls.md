@@ -8,7 +8,7 @@ Open **Galactose Galore.app** and click a mode or press its key. On a Mac, **Ret
 | Air battle | **A** | Fly with two escorts against six Glaze interceptors. |
 | Open Skies | **O** | Collect eight landmark stamps at your own pace. |
 | Free flight | **F** | Practice the Caramel Valley courier course and beat your best ring count. |
-| Story mode | **B** | Choose your replies along the narrative route, then take off in Free flight. |
+| Story mode | **B** | Follow the five chapters of World 1 and complete objectives between them. |
 | Watch demo | **D** | Watch the seven-scene tour or jump into the action. |
 
 ## Flying the Berry Express
@@ -90,6 +90,8 @@ To **replace your campaign save**, press **Backspace** twice within three second
 ## Story mode
 
 Press **Enter**, **Space**, **Z** or left-click to reveal a line or advance. Highlight a reply with **↑ / ↓** or **W / S** and confirm with **Enter**, or press the reply's number. **Esc** goes back to the title.
+
+When a chapter ends, read the hint and return to play. Press **B** at the title to check the hint again or start the next chapter. In order, fly for a minute, win a rhythm duel, knock down two gingerbread structures, play for three minutes, then win a final duel midway through Chapter 5. Each objective also clears after four minutes of play. Story progress lasts for the current session. The three-delivery campaign has its own saved checkpoints.
 
 ## Watch demo
 

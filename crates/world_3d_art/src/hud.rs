@@ -1,4 +1,4 @@
-//! Piped lettering and ticket-shaped controls. All dimensions scale with the viewport.
+//! The brass bell and star chart share the same scale as the title lettering.
 use crate::{flight::*, geometry::rgb};
 use bevy::{
     picking::hover::Hovered,
@@ -8,16 +8,19 @@ use bevy::{
     ui_widgets::{Activate, Button},
 };
 use shared_core::{config::PROJECT_NAME, DemoClock, DemoMoment, DialogueActive, GameMode};
-use std::f32::consts::TAU;
 
-const CHOC: u32 = 0x502439;
-const JAM: u32 = 0xbf2546;
-const CREAM: u32 = 0xfff3d2;
-const MINT: u32 = 0x11635e;
+const INK: u32 = 0x15152a;
+const DUSK: u32 = 0x27243f;
+const PLUM: u32 = 0x41344f;
+const CREAM: u32 = 0xfff2dc;
+const GOLD: u32 = 0xe6c487;
+const ROSE: u32 = 0xe5adb8;
+const SAGE: u32 = 0xaccdbf;
 
 #[derive(Component, PartialEq, Clone, Copy)]
 pub enum Panel {
     Brand,
+    Veil,
     Menu,
     Stage,
     Score,
@@ -51,21 +54,20 @@ pub struct CampaignMenu {
 pub struct Flavor(bool);
 
 struct Faces {
-    display: Handle<Font>,
     copy: Handle<Font>,
 }
 impl Faces {
+    fn typeface(&self, size: f32, weight: u16) -> TextFont {
+        TextFont::from_font_size(FontSize::VMin(size))
+            .with_font(self.copy.clone())
+            .with_font_weight(FontWeight(weight))
+    }
+
     fn label(&self, s: impl Into<String>, size: f32, hex: u32, display: bool) -> impl Bundle {
-        let font = if display {
-            self.display.clone()
-        } else {
-            self.copy.clone()
-        };
+        let font = self.typeface(size, if display { 680 } else { 740 });
         (
             Text::new(s.into()),
-            TextFont::from_font_size(FontSize::VMin(size))
-                .with_font(font)
-                .with_font_weight(FontWeight(if display { 400 } else { 840 })),
+            font,
             TextLayout::no_wrap(),
             TextColor(rgb(hex)),
             Pickable::IGNORE,
@@ -81,177 +83,351 @@ fn at(x: f32, y: f32) -> Node {
         ..default()
     }
 }
-fn lozenge(color: u32, node: Node) -> impl Bundle {
+
+fn plaque(color: u32, node: Node) -> impl Bundle {
     (
         Node {
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            border_radius: BorderRadius::MAX,
-            padding: UiRect::axes(vmin(2.6), vmin(0.93)),
+            border_radius: BorderRadius::all(vmin(0.95)),
+            padding: UiRect::axes(vmin(2.15), vmin(0.8)),
+            border: UiRect::all(vmin(0.14)),
             ..node
         },
-        BackgroundColor(rgb(color)),
+        BackgroundColor(rgb(color).with_alpha(0.92)),
+        BorderColor::all(rgb(GOLD).with_alpha(0.59)),
         BoxShadow::new(
-            rgb(0x4a2330).with_alpha(0.29),
+            rgb(INK).with_alpha(0.32),
             px(0.),
-            vmin(0.42),
+            vmin(0.38),
             px(0.),
-            vmin(0.18),
+            vmin(1.15),
         ),
     )
 }
-fn logo_line(
-    p: &mut ChildSpawnerCommands,
-    faces: &Faces,
-    value: &str,
-    y: f32,
-    size: f32,
-    color: u32,
-) {
-    // Each ring is an outline layer, like icing piped on the edge of a biscuit.
-    for (radius, drop, hex, count) in [
-        (1.51, 0.65, 0x4a2132, 16),
-        (1.16, 0.16, 0xfff0cd, 16),
-        (0.68, 0.14, 0x7e273b, 12),
-        (0., 0.52, 0xa33143, 1),
-        (0., -0.32, 0xffdf99, 1),
-        (0., 0., color, 1),
-    ] {
-        for j in 0..count {
-            let a = j as f32 * TAU / count as f32;
-            p.spawn((
-                faces.label(value, size, hex, true),
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: vmin(y + drop + radius * a.sin()),
-                    left: vmin(radius * a.cos()),
-                    width: percent(100.),
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-            ))
-            .insert(TextLayout::no_wrap().with_justify(Justify::Center));
-        }
+
+// Small ornaments use viewport units, with all coordinates at their centers.
+fn shape(x: f32, y: f32, width: f32, height: f32) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: vmin(x - 0.5 * width),
+        top: vmin(y - 0.5 * height),
+        width: vmin(width),
+        height: vmin(height),
+        border_radius: BorderRadius::MAX,
+        ..default()
     }
 }
-fn sweet_button(
+
+fn thread(p: &mut ChildSpawnerCommands, a: (f32, f32), b: (f32, f32), width: f32, color: Color) {
+    let dx = b.0 - a.0;
+    let dy = b.1 - a.1;
+    p.spawn((
+        shape((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5, dx.hypot(dy), width),
+        UiTransform::from_rotation(Rot2::radians(dy.atan2(dx))),
+        BackgroundColor(color),
+        Pickable::IGNORE,
+    ));
+}
+
+fn halo(p: &mut ChildSpawnerCommands, x: f32, y: f32, size: f32, color: Color) {
+    p.spawn((
+        shape(x, y, size, size),
+        BackgroundGradient::from(RadialGradient::new(
+            UiPosition::CENTER,
+            RadialGradientShape::FarthestCorner,
+            vec![
+                ColorStop::percent(color, 0.),
+                ColorStop::percent(color.with_alpha(0.), 71.),
+            ],
+        )),
+        Pickable::IGNORE,
+    ));
+}
+
+fn star(p: &mut ChildSpawnerCommands, x: f32, y: f32, size: f32, color: Color) {
+    for (width, height, angle) in [(0.19, 2.1, 0.), (1.56, 0.16, 0.), (0.56, 0.56, 45.)] {
+        p.spawn((
+            Node {
+                border_radius: BorderRadius::all(vmin(0.08)),
+                ..shape(x, y, size * width, size * height)
+            },
+            BackgroundColor(color),
+            UiTransform::from_rotation(Rot2::degrees(angle)),
+            Pickable::IGNORE,
+        ));
+    }
+}
+
+fn circle(p: &mut ChildSpawnerCommands, x: f32, y: f32, size: f32, color: Color) {
+    p.spawn((
+        Node {
+            border: UiRect::all(vmin(0.17)),
+            ..shape(x, y, size, size)
+        },
+        BorderColor::all(color),
+        Pickable::IGNORE,
+    ));
+}
+
+fn bell(p: &mut ChildSpawnerCommands) {
+    let brass = rgb(GOLD);
+    let frost = rgb(CREAM);
+    halo(p, 31., 8.4, 25., rgb(0xf8bb77).with_alpha(0.27));
+    circle(p, 31., 8.35, 12.6, brass.with_alpha(0.43));
+    thread(p, (31., 0.), (31., 4.5), 0.15, brass);
+    circle(p, 31., 5.4, 1.85, brass);
+    p.spawn((
+        shape(31., 12., 1.33, 1.52),
+        BackgroundColor(rgb(ROSE)),
+        Pickable::IGNORE,
+    ));
+    p.spawn((
+        Node {
+            border_radius: BorderRadius::new(vmin(3.2), vmin(3.2), vmin(0.65), vmin(0.65)),
+            ..shape(31., 8.78, 5.65, 5.5)
+        },
+        BackgroundGradient::from(LinearGradient::to_right(vec![
+            ColorStop::percent(rgb(0xce915e), 0.),
+            ColorStop::percent(rgb(0xffe2a6), 22.),
+            ColorStop::percent(frost, 36.),
+            ColorStop::percent(brass, 60.),
+            ColorStop::percent(rgb(0xc08a73), 95.),
+        ])),
+        Pickable::IGNORE,
+    ));
+    // Two deep pinholes and a blush on the silent bell.
+    for side in [-1., 1.] {
+        let x = 31. + side * 1.04;
+        p.spawn((
+            shape(x, 9.04, 0.36, 0.83),
+            BackgroundColor(rgb(INK)),
+            Pickable::IGNORE,
+        ));
+        p.spawn((
+            shape(x + side * 0.45, 9.68, 0.77, 0.33),
+            BackgroundColor(rgb(0xc17c80)),
+            Pickable::IGNORE,
+        ));
+    }
+    p.spawn((
+        shape(31., 11.26, 6.9, 0.73),
+        BackgroundColor(brass),
+        Pickable::IGNORE,
+    ));
+    thread(p, (27.94, 11.05), (34.06, 11.05), 0.14, frost);
+    star(p, 29.58, 7.15, 0.56, frost);
+    for side in [-1., 1.] {
+        let mut previous = (31. + 6.4 * side, 8.35);
+        for (d, y, r) in [
+            (8.6, 9.25, 0.81),
+            (14.4, 6.24, 0.42),
+            (19.5, 10.1, 1.06),
+            (24.2, 8.03, 0.42),
+        ] {
+            let x = 31. + d * side;
+            thread(p, previous, (x, y), 0.12, brass.with_alpha(0.47));
+            star(p, x, y, r, if r > 0.5 { frost } else { rgb(ROSE) });
+            previous = (x, y);
+        }
+        star(p, 31. + side * 11.4, 12.5, 0.4, rgb(SAGE));
+        star(p, 31. + side * 22.6, 4.6, 0.54, brass);
+        thread(
+            p,
+            (31. + side * 2.1, 38.65),
+            (31. + side * 22.8, 38.65),
+            0.13,
+            brass.with_alpha(0.74),
+        );
+        star(p, 31. + side * 23.8, 38.65, 0.63, brass);
+    }
+    halo(p, 31., 38.65, 7., rgb(GOLD).with_alpha(0.35));
+    star(p, 31., 38.65, 1.53, frost);
+}
+
+fn wordmark(p: &mut ChildSpawnerCommands, faces: &Faces) {
+    let (first, second) = PROJECT_NAME.split_once(' ').unwrap_or((PROJECT_NAME, ""));
+    let spaced = first
+        .to_uppercase()
+        .chars()
+        .map(|c| c.to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    bell(p);
+    for (word, y, size, weight, color) in [
+        (spaced.as_str(), 15.6, 5.32, 660, GOLD),
+        (second, 18.62, 15.5, 510, CREAM),
+    ] {
+        if word.is_empty() {
+            continue;
+        }
+        p.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: vmin(y),
+                left: px(0.),
+                width: percent(100.),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Text::new(word),
+            faces.typeface(size, weight),
+            TextColor(rgb(color)),
+            TextLayout::no_wrap(),
+            TextShadow {
+                offset: Vec2::new(0., 2.),
+                color: rgb(INK).with_alpha(0.77),
+            },
+            Pickable::IGNORE,
+        ));
+    }
+}
+
+// Tiny brass cuts in the margin echo the flight instruments and the atlas.
+fn emblem(p: &mut ChildSpawnerCommands, key: &str, color: Color) {
+    match key {
+        "A" => {
+            for side in [-1., 1.] {
+                thread(p, (2., 2.93), (2. + side * 1.9, 1.54), 0.28, color);
+                thread(p, (2., 2.11), (2. + side * 1.14, 1.26), 0.21, color);
+            }
+        }
+        "O" => {
+            circle(p, 2., 2., 3.28, color);
+            star(p, 2., 2., 1., color);
+        }
+        "F" => {
+            circle(p, 2.56, 1.67, 2.44, color);
+            thread(p, (0.12, 2.2), (1.67, 1.27), 0.23, color);
+            thread(p, (0.64, 3.4), (2.28, 2.48), 0.23, color);
+        }
+        "B" => {
+            for side in [-1., 1.] {
+                let x = 2. + side * 1.62;
+                thread(p, (x, 0.76), (x, 3.05), 0.22, color);
+                thread(p, (2., 1.24), (x, 0.76), 0.2, color);
+                thread(p, (2., 3.53), (x, 3.05), 0.2, color);
+            }
+            thread(p, (2., 1.24), (2., 3.53), 0.24, color);
+        }
+        "D" => {
+            let points = [(1., 0.54), (3.53, 2.), (1., 3.46), (1., 0.54)];
+            for pair in points.windows(2) {
+                thread(p, pair[0], pair[1], 0.26, color);
+            }
+        }
+        _ => star(p, 2., 2., 1.74, color),
+    }
+}
+
+fn menu_row(
     p: &mut ChildSpawnerCommands,
     faces: &Faces,
     label: &str,
     key: &str,
     primary: bool,
 ) -> Entity {
-    let dark = if primary { JAM } else { MINT };
+    let foreground = if primary { INK } else { CREAM };
+    let accent = if primary { PLUM } else { GOLD };
     let mut button = p.spawn((
         Button,
         Flavor(primary),
         Hovered::default(),
-        BackgroundColor(rgb(dark)),
-        BorderColor::all(rgb(CREAM)),
+        BackgroundColor(rgb(if primary { GOLD } else { DUSK })),
+        BorderColor::all(rgb(if primary { CREAM } else { 0x70607b })),
         Node {
-            width: vmin(if primary { 40. } else { 36.8 }),
-            height: vmin(if primary { 7.65 } else { 6.48 }),
-            border_radius: BorderRadius::MAX,
-            border: UiRect::all(vmin(0.43)),
+            width: percent(100.),
+            height: vmin(if primary { 7.95 } else { 7.12 }),
+            border_radius: BorderRadius::all(vmin(1.05)),
+            border: UiRect::all(vmin(0.15)),
             align_items: AlignItems::Center,
-            justify_content: JustifyContent::SpaceBetween,
-            padding: UiRect::left(vmin(3.2)).with_right(vmin(1.23)),
+            padding: UiRect::horizontal(vmin(2.36)),
+            column_gap: vmin(2.18),
             ..default()
         },
-        BoxShadow::new(rgb(CHOC), px(0.), vmin(0.65), vmin(0.18), px(0.)),
     ));
-    button.with_children(|b| {
-        b.spawn((
+    button.with_children(|row| {
+        row.spawn((
             Node {
-                position_type: PositionType::Absolute,
-                left: vmin(2.1),
-                top: vmin(0.36),
-                width: vmin(6.8),
-                height: vmin(0.31),
-                border_radius: BorderRadius::MAX,
+                width: vmin(4.),
+                height: vmin(4.),
                 ..default()
             },
-            BackgroundColor(rgb(CREAM).with_alpha(0.55)),
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| emblem(p, key, rgb(accent)));
+        let mut caption = row.spawn((
+            Text::new(label),
+            TextLayout::no_wrap(),
+            faces.typeface(
+                if primary { 3.65 } else { 3.27 },
+                if primary { 820 } else { 670 },
+            ),
+            TextColor(rgb(foreground)),
             Pickable::IGNORE,
         ));
-        let mut caption =
-            b.spawn(faces.label(label, if primary { 4.18 } else { 3.58 }, CREAM, true));
         if label == "Campaign" {
             caption.insert(Label::Campaign);
         }
-        b.spawn((
+        row.spawn((
             Node {
-                min_width: vmin(4.4),
-                height: vmin(4.35),
-                padding: UiRect::horizontal(vmin(1.18)),
-                border_radius: BorderRadius::all(vmin(1.42)),
+                margin: UiRect::left(Val::Auto),
+                min_width: vmin(3.58),
+                height: vmin(3.45),
+                padding: UiRect::horizontal(vmin(0.74)),
+                border: UiRect::all(vmin(0.13)),
+                border_radius: BorderRadius::all(vmin(0.68)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            BackgroundColor(rgb(CREAM)),
+            BorderColor::all(rgb(accent).with_alpha(0.57)),
             Pickable::IGNORE,
         ))
-        .with_child(faces.label(key, 1.83, dark, false));
+        .with_child(faces.label(key, 1.89, accent, false));
     });
     button.id()
 }
 
 pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<CampaignMenu>>) {
     let faces = Faces {
-        display: server.load("fonts/LilitaOne.ttf"),
         copy: server.load("fonts/Nunito.ttf"),
     };
-    // Set the long first word above the larger punch line. Read both from
-    // the shared title so packaging, story cards and the menu stay in sync.
-    let (line1, line2) = PROJECT_NAME.split_once(' ').unwrap_or((PROJECT_NAME, ""));
+    // Fade only the title side of the valley. Keep the biplane and windows clear.
+    commands.spawn((
+        Panel::Veil,
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0.),
+            top: px(0.),
+            width: vw(60.),
+            height: vh(100.),
+            ..default()
+        },
+        GlobalZIndex(-3),
+        BackgroundGradient::from(LinearGradient::to_right(vec![
+            ColorStop::percent(rgb(0x121124).with_alpha(0.96), 0.),
+            ColorStop::percent(rgb(0x211b39).with_alpha(0.91), 39.),
+            ColorStop::percent(rgb(0x231d39).with_alpha(0.69), 66.),
+            ColorStop::percent(rgb(INK).with_alpha(0.), 100.),
+        ])),
+        Pickable::IGNORE,
+    ));
     commands
         .spawn((
             Panel::Brand,
             Node {
-                left: vw(23.),
-                top: vh(30.),
                 width: vmin(62.),
-                height: vmin(37.),
-                margin: UiRect::left(vmin(-31.)).with_top(vmin(-17.5)),
-                position_type: PositionType::Absolute,
-                ..default()
+                height: vmin(41.),
+                margin: UiRect::left(vmin(-31.)),
+                ..at(22.6, 0.)
             },
-            UiTransform::from_rotation(Rot2::degrees(-5.)),
             Pickable::IGNORE,
         ))
-        .with_children(|p| {
-            logo_line(p, &faces, line1, 0.5, 14.05, 0xfb5162);
-            if !line2.is_empty() {
-                logo_line(p, &faces, line2, 12.35, 18.9, 0xffc451);
-            }
-            // The scattered sugar strands are actual UI shapes, not baked into the title.
-            for (x, y, angle, color) in [
-                (-0.9, 0.7, -32., 0xf75672),
-                (2.6, -1.0, 6., 0xffc64d),
-                (58., 0.1, 30., 0x17c4ac),
-                (61.2, 3., 59., 0xf76269),
-                (0., 30., 32., 0x16a8ac),
-                (59., 32., -42., 0xf96076),
-            ] {
-                p.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: vmin(x),
-                        top: vmin(y),
-                        width: vmin(1.55),
-                        height: vmin(3.6),
-                        border_radius: BorderRadius::MAX,
-                        border: UiRect::all(vmin(0.29)),
-                        ..default()
-                    },
-                    BorderColor::all(rgb(CREAM)),
-                    UiTransform::from_rotation(Rot2::degrees(angle)),
-                    BackgroundColor(rgb(color)),
-                    Pickable::IGNORE,
-                ));
-            }
-        });
+        .with_children(|p| wordmark(p, &faces));
     let mut explore = None;
     let mut air = None;
     let mut play = None;
@@ -262,27 +438,28 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
         .spawn((
             Panel::Menu,
             Node {
-                left: vw(23.),
-                top: vh(if host.is_some() { 51.3 } else { 54.7 }),
-                margin: UiRect::left(vmin(-20.)),
+                left: vw(22.6),
+                width: vmin(47.),
+                top: vh(if host.is_some() { 43.0 } else { 51.0 }),
+                margin: UiRect::left(vmin(-23.5)),
                 position_type: PositionType::Absolute,
                 flex_direction: FlexDirection::Column,
-                row_gap: vmin(if host.is_some() { 1.15 } else { 2.2 }),
+                row_gap: vmin(0.74),
                 align_items: AlignItems::Center,
                 ..default()
             },
         ))
         .with_children(|p| {
             if host.is_some() {
-                campaign = Some(sweet_button(p, &faces, "Campaign", "ENTER", true));
-                air = Some(sweet_button(p, &faces, "Air battle", "A", false));
-                explore = Some(sweet_button(p, &faces, "Open skies", "O", false));
-                play = Some(sweet_button(p, &faces, "Free flight", "F", false));
+                campaign = Some(menu_row(p, &faces, "Campaign", "ENTER", true));
+                air = Some(menu_row(p, &faces, "Air battle", "A", false));
+                explore = Some(menu_row(p, &faces, "Open skies", "O", false));
+                play = Some(menu_row(p, &faces, "Free flight", "F", false));
             } else {
-                play = Some(sweet_button(p, &faces, "Take flight", "ENTER", true));
+                play = Some(menu_row(p, &faces, "Take flight", "ENTER", true));
             }
-            story = Some(sweet_button(p, &faces, "Story mode", "B", false));
-            demo = Some(sweet_button(p, &faces, "Watch demo", "D", false));
+            story = Some(menu_row(p, &faces, "Story mode", "B", false));
+            demo = Some(menu_row(p, &faces, "Watch demo", "D", false));
         });
     if let Some(button) = explore {
         commands
@@ -323,10 +500,10 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
         },
     );
     commands
-        .spawn((Panel::Story, lozenge(CHOC, at(2.5, 4.))))
+        .spawn((Panel::Story, plaque(INK, at(2.5, 4.))))
         .with_child(faces.label("ESC   Main menu", 2.22, CREAM, false));
     commands
-        .spawn((Panel::Stage, lozenge(CHOC, at(2.5, 4.))))
+        .spawn((Panel::Stage, plaque(INK, at(2.5, 4.))))
         .with_child((Label::Phase, faces.label("", 2.22, CREAM, false)));
     commands
         .spawn((
@@ -341,13 +518,13 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
             },
         ))
         .with_children(|p| {
-            p.spawn(lozenge(CHOC, Node::default()))
-                .with_child((Label::Count, faces.label("", 2.6, CREAM, true)));
-            p.spawn(lozenge(MINT, Node::default()))
-                .with_child((Label::Time, faces.label("", 2.6, CREAM, true)));
+            p.spawn(plaque(INK, Node::default()))
+                .with_child((Label::Count, faces.label("", 2.45, CREAM, true)));
+            p.spawn(plaque(DUSK, Node::default()))
+                .with_child((Label::Time, faces.label("", 2.45, CREAM, true)));
         });
     commands.spawn((Panel::Instructions,Node{position_type:PositionType::Absolute,bottom:vh(3.4),width:percent(100.),justify_content:JustifyContent::Center,..default()}))
-        .with_child((lozenge(CHOC,Node::default()),children![faces.label("W/S   Pitch      A/D   Roll      Q/E   Rudder      Shift/Ctrl   Power      F   Fire      M   Aim      C   Look      Z   Zoom      P   Pause",2.04,CREAM,false)]));
+        .with_child((plaque(INK,Node::default()),children![faces.label("W/S   Pitch      A/D   Roll      Q/E   Rudder      Shift/Ctrl   Power      F   Fire      M   Aim      C   Look      Z   Zoom      P   Pause",2.04,CREAM,false)]));
     commands
         .spawn((
             Panel::Feedback,
@@ -361,17 +538,17 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
         ))
         .with_child((
             Label::Feedback,
-            faces.label("", 4.45, 0xfff5d8, true),
+            faces.label("", 4.45, CREAM, true),
             TextShadow {
                 offset: Vec2::new(1., 3.),
-                color: rgb(CHOC),
+                color: rgb(INK),
             },
         ));
     commands
         .spawn((
             Panel::DemoInfo,
-            lozenge(
-                CHOC,
+            plaque(
+                INK,
                 Node {
                     position_type: PositionType::Absolute,
                     right: vw(2.5),
@@ -394,10 +571,10 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            BackgroundColor(rgb(0x36192d).with_alpha(0.67)),
+            BackgroundColor(rgb(INK).with_alpha(0.67)),
         ))
         .with_children(|p| {
-            p.spawn(faces.label("Flight paused", 9., CREAM, true));
+            p.spawn(faces.label("Flight paused", 7.4, CREAM, true));
             p.spawn(faces.label(
                 "P   Resume        R   Restart        ESC   Main menu",
                 2.75,
@@ -413,24 +590,24 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
                 top: vh(29.),
                 left: vw(5.),
                 padding: UiRect::all(vmin(3.6)),
-                border_radius: BorderRadius::all(vmin(3.2)),
-                border: UiRect::all(vmin(0.55)),
+                border_radius: BorderRadius::all(vmin(1.4)),
+                border: UiRect::all(vmin(0.15)),
                 flex_direction: FlexDirection::Column,
                 row_gap: vmin(1.4),
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(rgb(CHOC)),
-            BorderColor::all(rgb(CREAM)),
+            BackgroundColor(rgb(INK)),
+            BorderColor::all(rgb(GOLD)),
         ))
         .with_children(|p| {
-            p.spawn((Label::Outcome, faces.label("", 5.8, 0xffc451, true)));
-            p.spawn((Label::Medal, faces.label("", 4.6, CREAM, true)));
+            p.spawn((Label::Outcome, faces.label("", 5.2, GOLD, true)));
+            p.spawn((Label::Medal, faces.label("", 3.9, CREAM, true)));
             p.spawn((Label::Best, faces.label("", 2.55, CREAM, false)));
             p.spawn(faces.label(
                 "ENTER   Fly again      /      ESC   Menu",
                 2.18,
-                0xa2e4d3,
+                SAGE,
                 false,
             ));
         });
@@ -447,16 +624,16 @@ pub fn buttons(
 ) {
     for (kind, hot, down, mut color, mut transform) in &mut q {
         let tint = match (kind.0, hot.0) {
-            (true, true) => 0xe54459,
-            (true, false) => JAM,
-            (false, true) => 0x00867e,
-            (false, false) => MINT,
+            (true, true) => 0xf9dca3,
+            (true, false) => GOLD,
+            (false, true) => PLUM,
+            (false, false) => DUSK,
         };
-        color.0 = rgb(tint);
+        color.0 = rgb(tint).with_alpha(if kind.0 || hot.0 { 0.98 } else { 0.80 });
         transform.scale = Vec2::splat(if down {
-            0.96
+            0.984
         } else if hot.0 {
-            1.045
+            1.018
         } else {
             1.
         });
@@ -471,16 +648,20 @@ pub fn refresh(
     campaign: Res<crate::CampaignView>,
     patrol: Res<crate::AirBattle>,
     menu: Option<Res<CampaignMenu>>,
+    presenting: Option<Res<shared_core::Presenting>>,
     mut panels: Query<(&Panel, &mut Node)>,
     mut fields: Query<(&Label, &mut Text)>,
 ) {
     let demo = *mode == GameMode::Demo;
+    let slides = presenting.as_ref().is_some_and(|s| s.slides_on_screen);
+    let pitch = presenting.as_ref().is_some_and(|s| s.active);
     for (panel, mut node) in &mut panels {
         let on = if demo {
             match panel {
-                Panel::Brand => {
+                Panel::Brand | Panel::Veil => {
                     matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard)
                 }
+                Panel::DemoInfo if pitch => false,
                 Panel::DemoInfo | Panel::Stage => {
                     !matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard)
                 }
@@ -488,7 +669,7 @@ pub fn refresh(
             }
         } else {
             match panel {
-                Panel::Brand | Panel::Menu => f.page == Page::Title,
+                Panel::Brand | Panel::Veil | Panel::Menu => f.page == Page::Title,
                 Panel::Score | Panel::Instructions => f.page == Page::Flying && !dialogue.0,
                 Panel::Feedback => {
                     f.page == Page::Flying
@@ -501,7 +682,7 @@ pub fn refresh(
             }
         };
         let hidden = f.hidden && (demo || f.page == Page::Flying);
-        let display = if on && !hidden && !patrol.active() {
+        let display = if on && !slides && !hidden && !patrol.active() {
             Display::Flex
         } else {
             Display::None
@@ -532,16 +713,16 @@ pub fn refresh(
                 f.air.pos.y
             ),
             Label::Feedback if f.warning() => "Turn back toward the valley".into(),
-            Label::Feedback if f.volley.burst_left > 0. => "Glaze popped!".into(),
+            Label::Feedback if f.volley.burst_left > 0. => "Glaze cleared".into(),
             Label::Feedback if f.feedback > 0. => {
                 if f.clean {
-                    "Sweet!  +1".into()
+                    "Ring  +1".into()
                 } else {
-                    "Missed!".into()
+                    "Missed".into()
                 }
             }
             Label::Outcome if f.page == Page::Results => match f.finish {
-                Finish::Delivered => "Delivery complete!",
+                Finish::Delivered => "Delivery complete",
                 Finish::Ground => "Rough landing",
                 Finish::Boundary => "Outside the valley",
             }
@@ -589,8 +770,8 @@ pub enum Sight {
 
 pub fn sights(mut commands: Commands) {
     for (kind, size, color) in [
-        (Sight::Aim, 3.15, 0x73fff0),
-        (Sight::Lead, 2.1, 0xffc546),
+        (Sight::Aim, 3.15, 0xabe5ce),
+        (Sight::Lead, 2.1, 0xffce7e),
         (Sight::Heading, 3.85, 0xfffce6),
     ] {
         let aim = !matches!(kind, Sight::Lead);
@@ -614,7 +795,7 @@ pub fn sights(mut commands: Commands) {
                 ..default()
             },
             BorderColor::all(rgb(color)),
-            Outline::new(vmin(0.17), px(0.), rgb(CHOC)),
+            Outline::new(vmin(0.17), px(0.), rgb(INK)),
             UiTransform::from_rotation(Rot2::degrees(if aim { 0. } else { 45. })),
         ));
         if matches!(kind, Sight::Aim) {
@@ -626,7 +807,7 @@ pub fn sights(mut commands: Commands) {
                     ..default()
                 },
                 BackgroundColor(rgb(CREAM)),
-                Outline::new(vmin(0.15), px(0.), rgb(CHOC)),
+                Outline::new(vmin(0.15), px(0.), rgb(INK)),
                 Pickable::IGNORE,
             ));
         }

@@ -174,7 +174,7 @@ pub fn landscape(
 
 // The sky, crescent, stars and far ridges travel as one mesh centred on the
 // viewer. This also keeps the night sky outside the entire playable map.
-pub(super) const VEIL: u32 = 0xba93ad;
+pub(super) const VEIL: u32 = 0x867ba1;
 const MOON_RADIUS: f32 = 0.046;
 
 fn moon_axis() -> Vec3 {

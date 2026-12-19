@@ -1,4 +1,4 @@
-//! Give the two scripted keyboard tests a fixed-size render target. Keep the
+//! Give the scripted visual tests a fixed-size render target. Keep the
 //! primary window and input systems alive, but don't depend on its swapchain.
 use bevy::{
     camera::RenderTarget,
@@ -20,11 +20,12 @@ impl ProofTarget {
     }
 }
 
-pub fn install(app: &mut App) {
-    if app.world().get_resource::<GameMode>() == Some(&GameMode::Demo) {
-        return;
-    }
-    if env::var_os("PATCH_CAMPAIGN_TEST").is_some() || env::var_os("PATCH_AIR_TEST").is_some() {
+pub fn install(app: &mut App, recording: bool) {
+    let capture = env::var_os("PATCH_CAPTURE_DIR").is_some_and(|dir| !dir.is_empty());
+    let scripted = app.world().get_resource::<GameMode>() != Some(&GameMode::Demo)
+        && (env::var_os("PATCH_CAMPAIGN_TEST").is_some()
+            || env::var_os("PATCH_AIR_TEST").is_some());
+    if recording || capture || scripted {
         app.add_systems(PostStartup, redirect);
     }
 }
@@ -50,6 +51,7 @@ fn redirect(
     // roots on the original 3D camera, including roots created mid-test.
     commands.entity(camera).insert((
         RenderTarget::Image(target.clone().into()),
+        bevy::camera::ShadowLodOrigin,
         IsDefaultUiCamera,
     ));
     commands.insert_resource(ProofTarget(target));

@@ -227,7 +227,9 @@ pub fn light_cues(
         * Vec3::ONE.lerp(Vec3::new(1.18, 0.82, 0.93), alarm);
     for (mut fog, mut bloom) in &mut camera {
         let c = pigment(VEIL) * shift;
-        fog.color = Color::linear_rgb(c.x, c.y, c.z);
+        // The far hills extend past the fog range on both maps. Retain a
+        // little of their own colour and shading beyond the last cascade.
+        fog.color = Color::linear_rgba(c.x, c.y, c.z, 0.81);
         bloom.intensity = 0.075 + 0.035 * night + 0.008 * dawn;
     }
     for handle in &sky {

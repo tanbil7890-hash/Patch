@@ -11,7 +11,7 @@
 use bevy::{
     input::InputSystems,
     prelude::*,
-    render::view::screenshot::{save_to_disk, Screenshot, ScreenshotCaptured},
+    render::view::screenshot::{save_to_disk, ScreenshotCaptured},
     time::{TimeSystems, TimeUpdateStrategy},
 };
 use gameplay_economy::rhythm::RhythmCombatState;
@@ -110,11 +110,27 @@ impl Plugin for CapturePlugin {
     }
 }
 
-fn completed(_: On<ScreenshotCaptured>, mut run: ResMut<Capture>) {
+fn completed(
+    shot: On<ScreenshotCaptured>,
+    mut run: ResMut<Capture>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    // Both native BGRA and RGBA store the alpha byte last. A valid scene
+    // has visible pixels even during the night shift.
+    if !shot.image.data.as_deref().is_some_and(|data| {
+        data.chunks_exact(4)
+            .step_by(101)
+            .any(|p| p[..3].iter().any(|&v| v > 16))
+    }) {
+        error!("Blank visual check at step {}", run.step);
+        exit.write(AppExit::error());
+        return;
+    }
     run.completed = true;
 }
 
 fn capture(
+    proof: Res<crate::proof::ProofTarget>,
     mut commands: Commands,
     mut run: ResMut<Capture>,
     mut moment: ResMut<DemoMoment>,
@@ -196,7 +212,7 @@ fn capture(
     if !run.pending {
         info!("Capturing {name}");
         commands
-            .spawn(Screenshot::primary_window())
+            .spawn(proof.shot())
             .observe(save_to_disk(temp))
             .observe(completed);
         run.frame = 0;
@@ -226,7 +242,7 @@ fn capture(
             }
         }
     } else if run.frame > 600 {
-        error!("No primary-window screenshot received for {name} after 600 frames");
+        error!("No camera screenshot received for {name} after 600 frames");
         exit.write(AppExit::error());
     }
 }

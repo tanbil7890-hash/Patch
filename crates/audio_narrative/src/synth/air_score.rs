@@ -1,4 +1,4 @@
-//! Three independently mixed parts of Updraft share one 64-beat timeline.
+//! Three independently mixed parts of The Last Delivery share one 64-beat timeline.
 use super::orchestra;
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum Layer {

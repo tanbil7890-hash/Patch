@@ -403,24 +403,24 @@ impl Tone {
             env: Adsr::new(0.002, 0.18, 0.0, 0.08),
         }
     }
-    /// Brass-ish stab (filter opens with the attack).
-    fn brass() -> Self {
+    /// The market's low string swell, under the same D as the crash cue.
+    fn swell() -> Self {
         Tone {
-            saws: 3,
-            detune: 6.0,
-            width: 0.5,
-            sine: 0.2,
+            saws: 2,
+            detune: 4.0,
+            width: 0.46,
+            sine: 0.74,
             sub: 0.0,
             tri: 0.0,
-            noise: 0.0,
-            cut: 350.0,
-            cut_env: 2800.0,
-            f_att: 0.05,
-            f_dec: 0.35,
-            q: 0.8,
-            vib: 0.0,
-            vib_delay: 0.0,
-            env: Adsr::new(0.02, 0.3, 0.6, 0.18),
+            noise: 0.05,
+            cut: 380.0,
+            cut_env: 650.0,
+            f_att: 0.13,
+            f_dec: 0.48,
+            q: 0.72,
+            vib: 2.7,
+            vib_delay: 0.19,
+            env: Adsr::new(0.095, 0.62, 0.35, 0.45),
         }
     }
 }
@@ -1030,25 +1030,25 @@ pub fn render_sfx_samples(sfx: Sfx) -> Vec<f32> {
             (0.85, (0.6, 0.12))
         }
         Sfx::HitPerfect => {
-            let sparkle = e.render_metal(0.08, 8000.0, 0.4);
+            let sparkle = e.render_metal(0.052, 5300.0, 0.28);
             e.bell(
                 0,
-                mtof(88.0),
+                mtof(81.0),
                 0.55,
                 2.0,
-                1.4,
+                0.18,
                 Out::new(0.6).pan(-0.1).rev(0.3),
             );
             e.bell(
                 Engine::ms(35.0),
-                mtof(95.0),
+                mtof(88.0),
                 0.5,
                 2.0,
-                1.0,
+                0.11,
                 Out::new(0.45).pan(0.15).rev(0.35),
             );
-            e.place_sample(&sparkle, 0, Out::new(0.35));
-            (0.8, (0.7, 0.2))
+            e.place_sample(&sparkle, 0, Out::new(0.24));
+            (0.61, (0.7, 0.2))
         }
         Sfx::HitGood => {
             let t = Tone {
@@ -1058,12 +1058,12 @@ pub fn render_sfx_samples(sfx: Sfx) -> Vec<f32> {
             e.tone(
                 0,
                 Engine::ms(140.0),
-                mtof(84.0),
+                mtof(76.0),
                 &t,
                 Out::new(0.8).rev(0.25),
             );
-            e.bell(0, mtof(84.0), 0.3, 2.0, 0.6, Out::new(0.3).rev(0.2));
-            (0.65, (0.6, 0.15))
+            e.bell(0, mtof(76.0), 0.3, 2.0, 0.08, Out::new(0.3).rev(0.2));
+            (0.51, (0.6, 0.15))
         }
         Sfx::Miss => {
             let t = Tone {
@@ -1082,48 +1082,49 @@ pub fn render_sfx_samples(sfx: Sfx) -> Vec<f32> {
             (0.7, (0.5, 0.05))
         }
         Sfx::SlimeSplat => {
-            let len = Engine::ms(380.0);
-            e.sweep(
-                0,
-                len,
-                2400.0,
-                260.0,
-                0.9,
-                0.05,
-                3.0,
-                Out::new(1.0).rev(0.15),
-            );
-            // Bubbly blorps falling in pitch.
-            for k in 0..4 {
-                let st = Engine::ms(40.0 + k as f32 * 70.0 + e.rng.f() * 20.0);
-                let f = 520.0 - k as f32 * 90.0;
-                let pan = e.rng.bi() * 0.5;
-                e.bell(st, f, 0.16, 1.5, 3.0, Out::new(0.35).pan(pan));
+            // The shell breaks with a short crack. Two fragments of
+            // candied glass fall away in opposite directions.
+            let crack = e.render_metal(0.038, 3200., 0.81);
+            let shell = e.render_tom(130.);
+            e.place_sample(&crack, 0, Out::new(0.47).rev(0.18));
+            e.place_sample(&shell, 0, Out::new(0.63));
+            for (t, note, pan) in [(27., 81., -0.28), (86., 76., 0.27)] {
+                e.bell(
+                    Engine::ms(t),
+                    mtof(note),
+                    0.35,
+                    2.73,
+                    0.29,
+                    Out::new(0.26).pan(pan).rev(0.29),
+                );
             }
-            (0.8, (0.55, 0.1))
+            (0.64, (0.66, 0.14))
         }
         Sfx::MarketSting => {
-            // Three descending brass stabs, the last one sagging down.
-            let brass = Tone::brass();
-            let chords: [(f32, [f32; 3]); 3] = [
-                (0.0, [67.0, 71.0, 74.0]),
-                (0.2, [66.0, 70.0, 73.0]),
-                (0.42, [63.0, 66.0, 70.0]),
-            ];
-            for (k, (t, ch)) in chords.iter().enumerate() {
-                let st = Engine::ms(t * 1000.0);
-                let gate = if k == 2 {
-                    Engine::ms(900.0)
-                } else {
-                    Engine::ms(150.0)
-                };
-                for &m in ch {
-                    e.tone(st, gate, mtof(m - 12.0), &brass, Out::new(0.3).rev(0.25));
-                }
+            // A low bow, then the clock's A and B-flat rubbing together.
+            let swell = Tone::swell();
+            for (key, pan) in [(38., -0.12), (45., 0.28), (53., -0.26)] {
+                e.tone(
+                    0,
+                    Engine::ms(880.),
+                    mtof(key),
+                    &swell,
+                    Out::new(0.25).pan(pan).rev(0.26),
+                );
             }
-            let thump = e.render_kick(0.6, 0.5, 0.1);
-            e.place_sample(&thump, Engine::ms(420.0), Out::new(0.5));
-            (0.85, (0.75, 0.25))
+            let strike = e.render_tom(mtof(38.));
+            e.place_sample(&strike, 0, Out::new(0.77));
+            for (at, key, gain) in [(5., 69., 0.49), (312., 70., 0.27), (646., 69., 0.23)] {
+                e.bell(
+                    Engine::ms(at),
+                    mtof(key),
+                    1.15,
+                    2.014,
+                    0.093,
+                    Out::new(gain).pan(0.15).rev(0.37),
+                );
+            }
+            (0.66, (0.8, 0.21))
         }
         Sfx::SugarWarning => {
             let beat = e.render_kick(0.35, 0.35, 0.0);
@@ -1140,32 +1141,36 @@ pub fn render_sfx_samples(sfx: Sfx) -> Vec<f32> {
             (0.85, (0.6, 0.1))
         }
         Sfx::UiConfirm => {
-            e.bell(0, mtof(81.0), 0.18, 2.0, 0.5, Out::new(0.5).pan(-0.1));
+            e.bell(0, mtof(69.0), 0.18, 2.0, 0.08, Out::new(0.5).pan(-0.1));
             e.bell(
                 Engine::ms(55.0),
-                mtof(88.0),
+                mtof(76.0),
                 0.2,
                 2.0,
-                0.5,
+                0.07,
                 Out::new(0.5).pan(0.1),
             );
-            (0.55, (0.5, 0.1))
+            (0.43, (0.5, 0.1))
         }
         Sfx::Shimmer => {
-            let notes = [73, 75, 77, 80, 82, 85, 87, 89, 92, 94, 97, 99];
-            for (k, &m) in notes.iter().enumerate() {
-                let st = Engine::ms(k as f32 * 42.0);
-                let pan = (k as f32 * 1.3).sin() * 0.6;
+            // Three sympathetic strings behind the title's first phrase.
+            // Keep A and E common to the short end card and the title.
+            for (at, key, gain, pan) in [
+                (0., 69., 0.55, -0.18),
+                (119., 76., 0.34, 0.32),
+                (356., 81., 0.26, -0.26),
+                (802., 76., 0.14, 0.22),
+            ] {
                 e.bell(
-                    st,
-                    mtof(m as f32),
-                    1.1,
-                    3.5,
-                    0.6,
-                    Out::new(0.25).pan(pan).rev(0.5),
+                    Engine::ms(at),
+                    mtof(key),
+                    1.52,
+                    3.76,
+                    0.052,
+                    Out::new(gain).pan(pan).rev(0.46),
                 );
             }
-            (0.7, (0.82, 0.45))
+            (0.46, (0.84, 0.30))
         }
     };
     let mut out = e.master_oneshot(rev.0, rev.1 * 6.0);

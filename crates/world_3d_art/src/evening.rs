@@ -5,7 +5,7 @@ use crate::{
     landscape::{ground_at, river},
 };
 use bevy::{
-    gltf::GltfMaterialName,
+    gltf::{GltfMaterialName, GltfMeshName},
     light::{NotShadowCaster, NotShadowReceiver},
     prelude::*,
 };
@@ -19,11 +19,18 @@ pub fn install(app: &mut App) {
 // The same glTF material can occur in hundreds of scene instances. Tint
 // the shared asset exactly once, leaving vertex paint and textures in place.
 fn enamel(
-    pieces: Query<(&GltfMaterialName, &MeshMaterial3d<StandardMaterial>), Added<GltfMaterialName>>,
+    pieces: Query<
+        (
+            &GltfMaterialName,
+            Option<&GltfMeshName>,
+            &MeshMaterial3d<StandardMaterial>,
+        ),
+        Added<GltfMaterialName>,
+    >,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut known: Local<std::collections::HashSet<AssetId<StandardMaterial>>>,
 ) {
-    for (tag, material) in &pieces {
+    for (tag, mesh, material) in &pieces {
         let id = material.0.id();
         if known.contains(&id) {
             continue;
@@ -32,23 +39,37 @@ fn enamel(
             continue;
         };
         known.insert(id);
+        // The wing piping, tail star and brass trim catch the last warm
+        // light. The village uses the same icing name on a different mesh.
+        let aircraft = mesh.is_some_and(|name| {
+            matches!(
+                name.0.as_str(),
+                "Berry Express surfaces" | "Toffee propeller surfaces"
+            )
+        });
         let (hex, light) = match tag.0.as_str() {
+            "Royal icing" if aircraft => (0xffedcd, [0.34, 0.25, 0.17]),
+            "Spun brass" if aircraft => (0xeeb879, [0.185, 0.074, 0.028]),
+            "Raspberry drop" if aircraft => (0xff6850, [1.9, 0.125, 0.048]),
             "Lamp light" | "Molten amber light" => (0xffcd86, [4.2, 1.75, 0.52]),
             "Lemon light" => (0xffcc7a, [2.9, 1.18, 0.36]),
-            "Sky reflection" => (0x94bcca, [0.12, 0.16, 0.21]),
+            "Sky reflection" => (0x93dce1, [0.12, 0.41, 0.52]),
             "Mint glass" => (0x447785, [0.023, 0.062, 0.082]),
-            "Strawberry lacquer" => (0xb34059, [0.066, 0.009, 0.021]),
+            "Strawberry lacquer" => (0xcd3951, [0.145, 0.011, 0.022]),
             "Spun brass" | "Honey brass" => (0xd7a775, [0.062, 0.032, 0.017]),
             "Royal icing" | "Sugar peaks" | "Vanilla" => (0xeddccc, [0.034, 0.025, 0.043]),
             "Roast cocoa" | "Cacao nib" | "Bittersweet" => (0x382637, [0.; 3]),
             "Glazed petrol" | "Petrol enamel" | "Deep mint" => (0x244058, [0.003, 0.008, 0.016]),
-            "Morello cherry" | "Cranberry glaze" | "Cherry preserves" => (0x73304d, [0.; 3]),
+            "Cherry preserves" => (0x481c35, [0.; 3]),
+            "Morello cherry" | "Cranberry glaze" => (0x73304d, [0.; 3]),
             "Strawberry" | "Strawberry silk" | "Glazed cherry" => (0xae546c, [0.; 3]),
             "Black cherry" => (0x572e4d, [0.; 3]),
             "Pistachio" | "Salt mint" | "Mint" => (0x629497, [0.; 3]),
-            "Spiced biscuit" | "Caramel biscuit" | "Cinnamon" => (0x955c51, [0.; 3]),
+            "Caramel biscuit" => (0x794942, [0.; 3]),
+            "Spiced biscuit" | "Cinnamon" => (0x955c51, [0.; 3]),
             "Honey crumb" | "Baked wafer" | "Warm waffle" => (0xd39a75, [0.; 3]),
-            "Waffle ridges" | "Candied orange" => (0xe2ab79, [0.032, 0.012, 0.006]),
+            "Waffle ridges" => (0xf4bc81, [0.152, 0.058, 0.018]),
+            "Candied orange" => (0xe2ab79, [0.032, 0.012, 0.006]),
             "Watermelon silk" => (0xb67183, [0.; 3]),
             "Mint and meringue" => (0xb5c1de, [0.; 3]),
             "Twisted sugar" => (0xe6ced7, [0.; 3]),
@@ -56,7 +77,8 @@ fn enamel(
         };
         mat.base_color = rgb(hex).with_alpha(mat.base_color.alpha());
         mat.emissive = LinearRgba::rgb(light[0], light[1], light[2]);
-        mat.perceptual_roughness = (mat.perceptual_roughness + 0.095).clamp(0.32, 0.89);
+        let finish = if aircraft { 0.024 } else { 0.095 };
+        mat.perceptual_roughness = (mat.perceptual_roughness + finish).clamp(0.32, 0.89);
     }
 }
 

@@ -11,10 +11,7 @@ use audio_narrative::{
 use bevy::{
     input::InputSystems,
     prelude::*,
-    render::{
-        render_resource::TextureFormat,
-        view::screenshot::{Screenshot, ScreenshotCaptured},
-    },
+    render::{render_resource::TextureFormat, view::screenshot::ScreenshotCaptured},
     time::TimeUpdateStrategy,
 };
 use shared_core::{DemoClock, DemoMoment, GameMode, SongPosition};
@@ -58,6 +55,7 @@ struct Movie {
 
 impl Plugin for RecordPlugin {
     fn build(&self, app: &mut App) {
+        crate::proof::install(app, true);
         app.init_resource::<DemoClock>()
             .init_resource::<DemoMoment>()
             .add_plugins((DialoguePlugin, DialogueUiPlugin, NarrativeDirectorPlugin));
@@ -214,7 +212,7 @@ fn collect_frame(
     let format = image.texture_descriptor.format;
     if (image.width(), image.height()) != (WIDTH, HEIGHT) {
         movie.failure = Some(format!(
-            "Window changed to {}x{} at frame {index}, expected {WIDTH}x{HEIGHT}",
+            "Camera changed to {}x{} at frame {index}, expected {WIDTH}x{HEIGHT}",
             image.width(),
             image.height()
         ));
@@ -239,7 +237,7 @@ fn collect_frame(
         }
         _ => {
             movie.failure = Some(format!(
-                "Unsupported window format {format:?} at frame {index}"
+                "Unsupported image format {format:?} at frame {index}"
             ));
             return;
         }
@@ -256,6 +254,7 @@ fn collect_frame(
 }
 
 fn drive(
+    proof: Res<crate::proof::ProofTarget>,
     mut commands: Commands,
     mut movie: ResMut<Movie>,
     mut moment: ResMut<DemoMoment>,
@@ -315,7 +314,7 @@ fn drive(
     }
     if m.progress.elapsed() > Duration::from_secs(45) && m.warmup == 0 {
         error!(
-            "Video stalled at frame {} of {}. Check the FIFO reader and primary window.",
+            "Video stalled at frame {} of {}. Check the FIFO reader and render target.",
             m.sent, m.total
         );
         exit.write(AppExit::error());
@@ -347,7 +346,7 @@ fn drive(
     clock.hold = true;
     virtual_time.advance_to(Duration::from_secs_f64(index as f64 / m.fps as f64));
     if submit {
-        commands.spawn((Screenshot::primary_window(), FrameNumber(index)));
+        commands.spawn((proof.shot(), FrameNumber(index)));
         m.submitted += 1;
     }
 }

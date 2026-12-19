@@ -57,14 +57,14 @@ PATCH_CAMPAIGN_TEST="$qa/takeover" cargo run --release --locked -p game -- --dem
 | --- | --- |
 | Campaign | All three deliveries, a market checkpoint and purchase, a weapon upgrade, a deliberate loss, retry, scored duels and victory. |
 | Air battle and Open Skies | A confirmed scout hit, steering, zoom, pause, restart, defeat and retry. The same run returns home, stamps Berry Bend, switches targets with Tab and leaves through pause. Nine PNGs are checked for size, dimensions and black frames. |
-| Story | The B menu route through five chapters, using the first response at each choice and checking scene order. |
+| Story | The B menu route through five chapters, using the first response at each choice and checking scene order. This dialogue test skips the gameplay objectives. The audio_narrative chapter tests exercise them separately. |
 | Demo takeover | The same campaign test variable with `--demo` presses A during visible dialogue. It checks dialogue cleanup, player fire, pause, return to title and entry to the first campaign briefing. |
 
 Both campaign runs use `test-progress.json` in their own directories. Normal play on macOS stores the checkpoint in `~/Library/Application Support/GalactoseGalore/courier-v1.json`.
 
 ### Free flight, snapshots and loop stability
 
-Run these in the same shell with `qa` set as above. Keep the primary window visible for the screenshot checks.
+Run these in the same shell with `qa` set as above. The screenshot checks read the 1440 × 810 camera image directly, so covering the window does not blank the capture.
 
 ```sh
 PATCH_CAPTURE_DIR="$qa/play" PATCH_PLAYTEST=1 cargo run --release --locked -p game
@@ -105,7 +105,7 @@ cargo test --locked -p game --example record_valley
 bash tools/valley/record_tour.sh "$media/score/Valley Tour.wav" "$media/Valley Tour.mp4"
 ```
 
-Keep the 1440 × 810 recording window visible and at its original size. The recorder captures game frames directly and uses the exported stereo mix. The fixed 123-second cut fits all seven scenes at 30 fps. The script publishes the MP4 only after checking all 3,690 frames. Choose an unused filename on a local filesystem that supports hard links.
+The recorder captures 1440 × 810 frames directly from the camera and uses the exported stereo mix. The fixed 123-second cut fits all seven scenes at 30 fps. The script publishes the MP4 only after checking all 3,690 frames. Choose an unused filename on a local filesystem that supports hard links.
 
 ## Package on macOS
 
