@@ -135,16 +135,21 @@ fn capture(
     } else if run.play {
         let shot = PLAY[run.step];
         if !run.pending {
+            if shot.0 == "paused" && run.frame == 0 {
+                run.pause_time = flight.course_time;
+            }
             controls(&mut keys, shot, run.frame);
         }
         shot.0
     } else if run.step == 0 {
         "full"
     } else {
-        match run.frame {
-            0 => keys.press(KeyCode::Enter),
-            1 => keys.release(KeyCode::Enter),
-            _ => {}
+        if !run.pending {
+            match run.frame {
+                0 => keys.press(KeyCode::Enter),
+                1 => keys.release(KeyCode::Enter),
+                _ => {}
+            }
         }
         "flying"
     };
@@ -169,8 +174,8 @@ fn capture(
             return;
         }
         info!(
-            "Playtest {label}: {:?}, {:.2} m/s, bank {:.3}, offset {:?}, course {:.3}s",
-            flight.page, flight.speed, flight.bank, flight.offset, flight.course_time
+            "Playtest {label}: {:?}, {:.2} m/s, bank {:.3}, position {:?}, course {:.3}s",
+            flight.page, flight.air.speed, flight.air.bank, flight.air.pos, flight.course_time
         );
     }
     let pass = if run.demo {
@@ -280,25 +285,37 @@ fn validate_shot(run: &mut Capture, flight: &Flight, talking: bool) -> Result<()
             "unexpected DialogueActive({talking}) on {expected:?}"
         ));
     }
-    if !flight.offset.is_finite() || !flight.bank.is_finite() || !flight.speed.is_finite() {
+    if !flight.air.pos.is_finite()
+        || !flight.air.velocity.is_finite()
+        || !flight.air.bank.is_finite()
+        || !flight.air.speed.is_finite()
+        || !flight.course_time.is_finite()
+    {
         return Err("non-finite flight state".into());
     }
     match label {
         "bank" => {
-            if flight.bank >= 0.0 || flight.speed <= 7.0 {
-                return Err("Shift + W + D did not accelerate and bank right".into());
+            if flight.air.bank >= 0.0 || flight.air.speed <= 7.0 || flight.air.velocity.y <= 0.0 {
+                return Err("Shift + W + D did not accelerate, climb and bank right".into());
             }
-            run.bank_speed = flight.speed;
+            run.bank_speed = flight.air.speed;
         }
-        "brake" if flight.speed >= run.bank_speed => {
-            return Err("Control did not reduce speed".into())
+        "brake" if flight.air.speed >= run.bank_speed || flight.air.throttle >= 0.33 => {
+            return Err("Control + Q did not reduce power and speed".into())
         }
-        "paused" => run.pause_time = flight.course_time,
+        "paused" if flight.course_time != run.pause_time => {
+            return Err("course timer advanced while paused".into())
+        }
         "resumed" if flight.course_time <= run.pause_time => {
             return Err("course timer did not restart".into())
         }
         "reset" | "retry" if flight.course_time > 0.5 || flight.passed != 0 => {
             return Err("course timer or gate counter did not reset".into())
+        }
+        "course" | "results"
+            if flight.air.heading.abs() > 0.0001 || flight.air.bank.abs() > 0.0001 =>
+        {
+            return Err("steering persisted after reset".into());
         }
         "results" if flight.passed == 0 => return Err("no gates passed on the course".into()),
         _ => {}
@@ -429,5 +446,75 @@ fn observe_tour(
                 exit.write(AppExit::Success);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gestures_release_taps_and_keep_fire_down() {
+        let mut keys = ButtonInput::default();
+        let shot = |name: &str| PLAY.iter().copied().find(|s| s.0 == name).unwrap();
+        controls(&mut keys, shot("bank"), 0);
+        assert!(keys.all_pressed([KeyCode::ShiftLeft, KeyCode::KeyW, KeyCode::KeyD]));
+        controls(&mut keys, shot("brake"), 0);
+        assert!(keys.just_released(KeyCode::ShiftLeft));
+        assert!(!keys.any_pressed([KeyCode::KeyW, KeyCode::KeyD]));
+        controls(&mut keys, shot("reset"), 0);
+        assert!(keys.just_pressed(KeyCode::KeyR));
+        assert!(keys.just_pressed(KeyCode::KeyF));
+        controls(&mut keys, shot("reset"), 1);
+        assert!(keys.just_released(KeyCode::KeyR));
+        for name in ["course", "results"] {
+            controls(&mut keys, shot(name), 0);
+            assert!(!keys.just_pressed(KeyCode::KeyF));
+            assert!(keys.pressed(KeyCode::KeyF));
+            assert_eq!(keys.get_pressed().count(), 1);
+        }
+        controls(&mut keys, shot("retry"), 0);
+        assert!(keys.just_released(KeyCode::KeyF));
+        assert!(keys.just_pressed(KeyCode::Enter));
+    }
+
+    #[test]
+    fn monitor_accepts_twenty_real_director_loops() {
+        let mut run = Soak::new(20);
+        let mut clock = DemoClock::default();
+        let mut moment = DemoMoment::default();
+        for frame in 1..=2000 * run.goal {
+            shared_core::demo::step_demo(&mut moment, &mut clock, 0.2);
+            let now = frame as f64 * 0.2;
+            if run.check(moment, &clock, now).unwrap() {
+                run.passed += 1;
+                run.start_sim = now;
+                if run.passed == run.goal {
+                    break;
+                }
+            }
+        }
+        assert_eq!(run.passed, 20);
+        assert_eq!(clock.loops, run.passed);
+    }
+
+    #[test]
+    fn monitor_rejects_skips_early_advances_bad_counts_and_hangs() {
+        let clock = DemoClock::default();
+        for cue in [DemoMoment::MarketCrash, DemoMoment::FlightReveal] {
+            assert!(Soak::new(1).check(cue, &clock, 0.2).is_err());
+        }
+        let mismatched = DemoClock { loops: 1, ..clock };
+        assert!(Soak::new(1)
+            .check(DemoMoment::TitleCard, &mismatched, 0.2)
+            .is_err());
+        let hung = DemoClock {
+            hold: true,
+            in_moment: 400.,
+            ..clock
+        };
+        assert!(Soak::new(1)
+            .check(DemoMoment::TitleCard, &hung, 400.)
+            .is_err());
     }
 }

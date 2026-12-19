@@ -4,6 +4,8 @@ use bevy::render::view::{ColorGrading, ColorGradingGlobal};
 use bevy::{light::CascadeShadowConfigBuilder, post_process::bloom::Bloom, prelude::*};
 use shared_core::{DemoMoment, GameMode};
 
+mod airframe;
+mod chase;
 mod confection;
 mod effects;
 mod flight;

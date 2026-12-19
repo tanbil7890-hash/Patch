@@ -1,4 +1,5 @@
 mod capture;
+mod courier_audio;
 mod narrative;
 mod valley_assets;
 use bevy::prelude::*;
@@ -30,6 +31,10 @@ fn main() -> AppExit {
             gameplay_economy::GameplayEconomyPlugin,
             physics_destruction::PhysicsDestructionPlugin,
         ))
-        .add_plugins((narrative::StoryMode, capture::CapturePlugin))
+        .add_plugins((
+            narrative::StoryMode,
+            courier_audio::CourierAudio,
+            capture::CapturePlugin,
+        ))
         .run()
 }

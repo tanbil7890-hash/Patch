@@ -1,0 +1,215 @@
+//! Map the courier's completed simulation steps to the team's audio mixer.
+//! The story director retains ownership of every cue in Story and Demo.
+use audio_narrative::music::{FlightMix, MintBolt};
+use audio_narrative::{PlayMusic, PlaySfx, Sfx, TrackId};
+use bevy::prelude::*;
+use shared_core::{DemoClock, DemoMoment, GameMode, SongPosition};
+use world_3d_art::{Flight, Page};
+
+pub struct CourierAudio;
+
+impl Plugin for CourierAudio {
+    fn build(&self, app: &mut App) {
+        app.add_systems(PostUpdate, (courier_audio, dynamics));
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Score {
+    time: f32,
+    passed: usize,
+    hit: usize,
+    pops: usize,
+    shots: u32,
+}
+
+impl Score {
+    // Count volley pairs, not key presses, so holds, mouse and keyboard agree.
+    fn effects(self, previous: Self) -> [Option<Sfx>; 3] {
+        // A restart can reset all counters and fire again in a single update.
+        let prior = if self.time < previous.time {
+            Self::default()
+        } else {
+            previous
+        };
+        let gate = (self.passed > prior.passed).then_some(if self.hit > prior.hit {
+            Sfx::HitGood
+        } else {
+            Sfx::Miss
+        });
+        [
+            gate,
+            (self.pops > prior.pops).then_some(Sfx::SlimeSplat),
+            (self.shots > prior.shots).then_some(Sfx::UiConfirm),
+        ]
+    }
+}
+
+fn track(mode: GameMode, page: Page) -> Option<TrackId> {
+    match (mode, page) {
+        (GameMode::Demo, _) | (_, Page::Story) => None,
+        (_, Page::Title) => Some(TrackId::Title),
+        (_, Page::Flying | Page::Paused) => Some(TrackId::Flight),
+        (_, Page::Results) => Some(TrackId::End),
+    }
+}
+
+fn courier_audio(
+    mode: Res<GameMode>,
+    flight: Res<Flight>,
+    mut requested: Local<Option<TrackId>>,
+    mut previous: Local<Score>,
+    mut music: MessageWriter<PlayMusic>,
+    mut effects: MessageWriter<PlaySfx>,
+    mut bolts: MessageWriter<MintBolt>,
+) {
+    // Escape may switch the shared mode after this frame's flight update.
+    // Wait for the new run rather than replaying a stale results screen.
+    if *mode == GameMode::Full && flight.was_demo {
+        return;
+    }
+    let next = track(*mode, flight.page);
+    if *requested != next {
+        *requested = next;
+        if let Some(song) = next {
+            music.write(PlayMusic(Some(song)));
+        }
+    }
+
+    if next.is_none() || flight.page == Page::Title {
+        *previous = Score::default();
+        return;
+    }
+    let score = Score {
+        time: flight.course_time,
+        passed: flight.passed,
+        hit: flight.hit,
+        pops: flight.pops(),
+        shots: flight.shots(),
+    };
+    // A pop or a shot may land in the very last step that opens Results.
+    if flight.page != Page::Paused {
+        for sound in score.effects(*previous).into_iter().flatten() {
+            if sound == Sfx::UiConfirm {
+                bolts.write(MintBolt);
+            } else {
+                effects.write(PlaySfx(sound));
+            }
+        }
+    }
+    *previous = score;
+}
+
+fn dynamics(
+    mode: Res<GameMode>,
+    moment: Res<DemoMoment>,
+    clock: Res<DemoClock>,
+    song: Res<SongPosition>,
+    flight: Res<Flight>,
+    mut mix: ResMut<FlightMix>,
+    mut last: Local<Option<(DemoMoment, i64)>>,
+    mut bolts: MessageWriter<MintBolt>,
+    mut sfx: MessageWriter<PlaySfx>,
+) {
+    if *mode == GameMode::Full {
+        *last = None;
+        *mix = if flight.page == Page::Flying {
+            FlightMix {
+                active: true,
+                power: flight.air.throttle,
+                rush: ((flight.air.speed - 4.) / 8.).clamp(0., 1.),
+                bank: (flight.air.bank.sin().abs() * 1.4).min(1.),
+                pursuit: flight.threat(),
+            }
+        } else {
+            default()
+        };
+        return;
+    }
+    // The scripted pass has the same forces as the displayed bank and acceleration.
+    let t = clock.in_moment;
+    *mix = match *moment {
+        DemoMoment::FlightReveal => FlightMix {
+            active: true,
+            power: 0.56,
+            rush: (t / 6.).min(0.9),
+            bank: (1.13 * t).sin().abs(),
+            pursuit: (t / 18.).powi(3).min(1.),
+        },
+        DemoMoment::GingerbreadCollapse => FlightMix {
+            active: true,
+            power: 0.08,
+            rush: 0.05,
+            bank: 0.12,
+            pursuit: (1. - t / 9.).max(0.),
+        },
+        _ => default(),
+    };
+    let beat = if song.playing {
+        song.beat
+    } else {
+        f64::from(t) * 2.
+    };
+    let now = (*moment, beat.floor() as i64);
+    if *moment == DemoMoment::RhythmEncounter && *last != Some(now) {
+        bolts.write(MintBolt);
+    }
+    if *moment == DemoMoment::GingerbreadCollapse {
+        let collapse = (*moment, i64::from(t >= 3.25));
+        if t >= 3.25 && *last == Some((*moment, 0)) {
+            sfx.write(PlaySfx(Sfx::GingerbreadCrunch));
+        }
+        *last = Some(collapse);
+    } else {
+        *last = Some(now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn narrative_owns_story_and_demo_and_pause_keeps_the_flight_track() {
+        use GameMode::{Demo, Full};
+        assert_eq!(track(Full, Page::Title), Some(TrackId::Title));
+        assert_eq!(track(Full, Page::Flying), Some(TrackId::Flight));
+        assert_eq!(track(Full, Page::Paused), Some(TrackId::Flight));
+        assert_eq!(track(Full, Page::Results), Some(TrackId::End));
+        assert_eq!(track(Full, Page::Story), None);
+        assert_eq!(track(Demo, Page::Flying), None);
+        assert_eq!(track(Demo, Page::Title), None);
+    }
+
+    #[test]
+    fn one_shot_per_change_even_when_actions_share_a_frame() {
+        let hit = Score {
+            time: 2.,
+            passed: 1,
+            hit: 1,
+            pops: 1,
+            shots: 2,
+        };
+        assert_eq!(
+            hit.effects(Score::default()),
+            [
+                Some(Sfx::HitGood),
+                Some(Sfx::SlimeSplat),
+                Some(Sfx::UiConfirm)
+            ]
+        );
+        assert_eq!(hit.effects(hit), [None; 3]);
+        let miss = Score {
+            time: 4.,
+            passed: 2,
+            ..hit
+        };
+        assert_eq!(miss.effects(hit), [Some(Sfx::Miss), None, None]);
+        let restart = Score {
+            time: 0.01,
+            shots: 1,
+            ..default()
+        };
+        assert_eq!(restart.effects(miss), [None, None, Some(Sfx::UiConfirm)]);
+    }
+}

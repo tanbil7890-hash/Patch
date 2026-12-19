@@ -44,6 +44,7 @@ pub struct Volley {
     pub burst: Vec3,
     pub burst_left: f32,
     pub cooldown: f32,
+    pub fired: u32,
 }
 
 // In the saucer's moving frame the bolt traces a short segment. Intersect
@@ -65,6 +66,7 @@ impl Volley {
             return;
         }
         self.cooldown = RELOAD;
+        self.fired += 1;
         let aim = plane.transform_point(Vec3::NEG_Z * CONVERGENCE);
         for side in [-1., 1.] {
             let p = plane.transform_point(Vec3::new(side * 0.94, -0.29, -0.60));
@@ -90,7 +92,10 @@ impl Volley {
             bolt.position += bolt.velocity * step;
             bolt.life -= step;
             for (i, z) in Z.into_iter().enumerate() {
-                if self.popped[i] || z < bolt.position.z - RADII.z || z > prev.z + RADII.z {
+                if self.popped[i]
+                    || z < bolt.position.z.min(prev.z) - RADII.z
+                    || z > prev.z.max(bolt.position.z) + RADII.z
+                {
                     continue;
                 }
                 let dst = saucer(i, time + step);
@@ -108,10 +113,18 @@ impl Volley {
     /// A suggested intercept, never a change to an in-flight bolt's direction.
     pub fn lead(&self, plane: &Transform, time: f32, speed: f32) -> Option<Vec3> {
         let p = plane.transform_point(Vec3::new(0., -0.29, -0.6));
-        let i = Z
-            .iter()
-            .enumerate()
-            .position(|(i, &z)| !self.popped[i] && p.z - z > 1.5)?;
+        let forward = plane.rotation * Vec3::NEG_Z;
+        let i = (0..SAUCERS)
+            .filter(|&i| {
+                let delta = saucer(i, time) - p;
+                !self.popped[i]
+                    && delta.dot(forward) > 1.5
+                    && delta.normalize_or_zero().dot(forward) > 0.70
+            })
+            .min_by(|&a, &b| {
+                p.distance_squared(saucer(a, time))
+                    .total_cmp(&p.distance_squared(saucer(b, time)))
+            })?;
         let mut travel = 0.;
         for _ in 0..5 {
             travel = p.distance(saucer(i, time + travel)) / (SPEED + speed);

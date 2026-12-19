@@ -1,6 +1,10 @@
-use super::sprinkles::Volley;
+use super::{airframe::Airframe, chase::Chase, sprinkles::Volley};
 use super::{geometry::*, landscape::*, village::*, ValleyCamera};
 use bevy::prelude::*;
+use bevy::{
+    input::mouse::AccumulatedMouseMotion,
+    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
+};
 use shared_core::{DemoClock, DemoMoment, DialogueActive, GameMode};
 use std::f32::consts::{PI, TAU};
 
@@ -18,9 +22,13 @@ pub enum Page {
     Paused,
     Results,
 }
-const CRUISE: f32 = 7.;
-pub const MIN_SPEED: f32 = 3.5;
-pub const MAX_SPEED: f32 = 14.;
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Finish {
+    #[default]
+    Delivered,
+    Ground,
+    Boundary,
+}
 
 #[derive(Default, Clone, Copy)]
 struct Controls {
@@ -57,12 +65,9 @@ pub struct Flight {
     pub best: usize,
     pub hit: usize,
     pub passed: usize,
-    pub next_z: f32,
-    pub vel: Vec2,
-    pub offset: Vec2,
-    pub speed: f32,
-    pub bank: f32,
-    roll_rate: f32,
+    pub air: Airframe,
+    pub chase: Chase,
+    pub finish: Finish,
     pub prop_angle: f32,
     pub(crate) volley: Volley,
     pub hide_lead: bool,
@@ -77,24 +82,35 @@ impl Flight {
     pub fn launch(&mut self) {
         *self = Flight {
             page: Page::Flying,
-            next_z: START,
-            speed: CRUISE,
+            air: Airframe::new(route(START)),
             hide_lead: self.hide_lead,
             best: self.best,
             seconds: self.seconds,
             ..default()
         };
     }
-    pub fn throttle(&self) -> f32 {
-        ((self.speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED)).clamp(0., 1.)
+    pub fn pops(&self) -> usize {
+        self.volley.score()
     }
-    pub fn pose(&self) -> Transform {
-        let pos = route(self.next_z) + self.offset.extend(0.);
-        let tangent = course_direction(self.next_z);
-        let level = Transform::from_translation(pos).looking_at(pos + tangent, Vec3::Y);
-        let yaw = -self.vel.x * 0.049;
-        let pitch = self.vel.y * 0.057;
-        level.with_rotation(level.rotation * Quat::from_euler(EulerRot::YXZ, yaw, pitch, self.bank))
+    pub fn shots(&self) -> u32 {
+        self.volley.fired
+    }
+    pub fn threat(&self) -> f32 {
+        (0..crate::sprinkles::SAUCERS)
+            .filter(|&i| !self.volley.popped[i])
+            .map(|i| {
+                (1. - self
+                    .air
+                    .pos
+                    .distance(crate::sprinkles::saucer(i, self.course_time))
+                    / 32.)
+                    .clamp(0., 1.)
+            })
+            .fold(0., f32::max)
+    }
+    pub fn warning(&self) -> bool {
+        let p = self.air.pos;
+        p.x.abs() > 40. || p.z > 82. || p.y > 36.
     }
     fn step(&mut self, dt: f32, controls: Controls) {
         // Limit angular steps and collision segments even on a slow display.
@@ -111,42 +127,37 @@ impl Flight {
     }
     fn advance(&mut self, dt: f32, c: Controls) {
         if c.fire {
-            self.volley.fire(&self.pose(), self.speed);
+            self.volley.fire(&self.air.pose(), self.air.speed);
         }
         self.volley.step(self.course_time, dt);
         self.course_time += dt;
         self.feedback = (self.feedback - dt).max(0.);
-        self.speed = (self.speed + c.throttle * 5.5 * dt).clamp(MIN_SPEED, MAX_SPEED);
-        self.prop_angle = (self.prop_angle + dt * (18. + 2.6 * self.speed)).rem_euclid(TAU);
-
-        // The courier follows the valley. Holding roll completes a full revolution.
-        // Releasing the key levels the wings along the shorter arc.
-        let target_rate = if c.roll != 0. {
-            -c.roll * 3.95
-        } else {
-            (-self.bank * 7.).clamp(-5., 5.)
-        };
-        self.roll_rate += (target_rate - self.roll_rate) * (1. - (-18. * dt).exp());
-        self.bank = (self.bank + self.roll_rate * dt + PI).rem_euclid(TAU) - PI;
-        let old_z = self.next_z;
-        let old_offset = self.offset;
-        let side = 5.8 * c.slide - self.bank.sin() * (2.3 + 1.6 * self.throttle());
-        let desired = Vec2::new(side.clamp(-7.2, 7.2), c.pitch * 5.3);
-        self.vel += (desired - self.vel) * (1. - (-7.7 * dt).exp());
-        self.offset =
-            (self.offset + self.vel * dt).clamp(Vec2::new(-5.45, -2.6), Vec2::new(5.45, 4.1));
-        self.next_z = (self.next_z - self.speed * dt).max(END);
-        while self.passed < COUNT && self.next_z <= gate(self.passed).z {
+        let old = self.air.pos;
+        let (pitch, roll, rudder) = self.chase.guide(&self.air, c.pitch, c.roll, c.slide);
+        self.air.advance(dt, c.throttle, pitch, roll, rudder);
+        self.chase.follow(&self.air, dt);
+        self.prop_angle = (self.prop_angle + dt * (18. + 36. * self.air.throttle)).rem_euclid(TAU);
+        let p = self.air.pos;
+        while self.passed < COUNT && p.z <= gate(self.passed).z && old.z > p.z {
             let target = gate(self.passed);
-            let frac = ((old_z - target.z) / (old_z - self.next_z).max(0.0001)).clamp(0., 1.);
-            let pos = route(target.z) + old_offset.lerp(self.offset, frac).extend(0.);
-            self.clean = pos.distance(target) < RADIUS;
+            let fraction = ((old.z - target.z) / (old.z - p.z)).clamp(0., 1.);
+            self.clean = old.lerp(p, fraction).distance(target) < RADIUS;
             self.hit += usize::from(self.clean);
             self.passed += 1;
             self.feedback = 0.88;
         }
-        if self.next_z <= END {
-            self.best = self.hit.max(self.best);
+        let ground_contact = p.y <= ground(p.x, p.z).max(0.) + 0.77;
+        if ground_contact || p.x.abs() > 56. || p.y > 49. || p.z > 96. || p.z <= END {
+            self.finish = if ground_contact {
+                Finish::Ground
+            } else if p.z <= END {
+                Finish::Delivered
+            } else {
+                Finish::Boundary
+            };
+            if self.finish == Finish::Delivered {
+                self.best = self.hit.max(self.best);
+            }
             self.page = Page::Results;
         }
     }
@@ -160,6 +171,7 @@ pub struct Presentation {
     pub demo: bool,
     pub object_time: f32,
     pub shot: f32,
+    pub fov: f32,
 }
 #[derive(Component)]
 pub struct Plane;
@@ -280,6 +292,9 @@ pub fn drive(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    mut cursor: Query<(&Window, &mut CursorOptions), With<PrimaryWindow>>,
+    mut flight_speed: ResMut<shared_core::FlightVelocity>,
     mut mode: ResMut<GameMode>,
     mut moment: ResMut<DemoMoment>,
     mut clock: ResMut<DemoClock>,
@@ -352,11 +367,39 @@ pub fn drive(
             f.hide_lead = !f.hide_lead;
         }
         let mut controls = Controls::read(&keys, &mouse);
+        let orbit = keys.pressed(KeyCode::KeyC);
+        let zoom = mouse.pressed(MouseButton::Right) || keys.pressed(KeyCode::KeyZ);
+        f.chase
+            .input(&f.air, dt, motion.delta, orbit, zoom, on(KeyCode::KeyM));
         // A click on Take flight (or Space on the menu) isn't a shot.
         controls.fire &= f.course_time > 0. || on(KeyCode::KeyF);
         f.step(dt, controls);
     }
+    let in_flight = !demo && f.page == Page::Flying && !talking;
+    if let Ok((window, mut pointer)) = cursor.single_mut() {
+        let locked =
+            in_flight && window.focused && (f.chase.aim.is_some() || keys.pressed(KeyCode::KeyC));
+        let grab = if locked {
+            CursorGrabMode::Locked
+        } else {
+            CursorGrabMode::None
+        };
+        if pointer.grab_mode != grab {
+            pointer.grab_mode = grab;
+        }
+        if pointer.visible == locked {
+            pointer.visible = !locked;
+        }
+    }
+    flight_speed.0 = if in_flight {
+        f.air.speed
+    } else if demo && *moment == DemoMoment::FlightReveal {
+        (START - END) / 20.
+    } else {
+        0.
+    };
     let t = if demo { clock.in_moment } else { f.seconds };
+    view.fov = 52f32.to_radians();
     view.demo = demo;
     view.shot = t;
     view.object_time = if demo {
@@ -388,44 +431,25 @@ pub fn drive(
             cam.rotation
                 * Quat::from_euler(EulerRot::YXZ, yaw, -0.085, -0.18 + 0.085 * (t * 1.25).sin()),
         );
-    } else if !demo || *moment == DemoMoment::FlightReveal {
-        let z = if demo {
-            START - (START - END) * (t / 20.).clamp(0., 1.)
-        } else {
-            f.next_z
-        };
-        let pos = route(z)
-            + if demo {
-                Vec3::new(1.2 * (0.94 * t).sin(), 1.4 + 1.6 * (t * 0.74).cos(), 0.)
-            } else {
-                f.offset.extend(0.)
-            };
+    } else if !demo {
+        view.plane = f.air.pose();
+        view.camera = f.chase.camera(&f.air);
+        view.fov = f.chase.fov();
+    } else if *moment == DemoMoment::FlightReveal {
+        let z = START - (START - END) * (t / 20.).clamp(0., 1.);
+        let pos = route(z) + Vec3::new(1.2 * (0.94 * t).sin(), 1.4 + 1.6 * (t * 0.74).cos(), 0.);
         let tangent = course_direction(z);
-        view.plane = if demo {
-            let level = look(pos, pos + tangent);
-            level.with_rotation(level.rotation * Quat::from_rotation_z(0.38 * (t * 1.13).sin()))
-        } else {
-            f.pose()
-        };
-        let mut eye = pos - 6.2 * tangent + Vec3::Y * 2.12;
-        if demo {
-            eye += Vec3::new(
+        let level = look(pos, pos + tangent);
+        view.plane =
+            level.with_rotation(level.rotation * Quat::from_rotation_z(0.38 * (t * 1.13).sin()));
+        let eye = pos - 6.2 * tangent
+            + Vec3::Y * 2.12
+            + Vec3::new(
                 (t * 0.57).sin() * 3.6,
                 3.1 * (1. - t / 4.).max(0.),
                 1.6 * (t * 0.7).cos(),
             );
-        } else {
-            eye += Vec3::new(
-                -f.vel.x * 0.09,
-                -0.115 * f.vel.y,
-                (f.throttle() - 0.33) * 1.4,
-            );
-        }
         view.camera = look(eye, pos + Vec3::Y * 0.62 + tangent * 3.8);
-        if !demo {
-            // Keep the horizon readable, even through a complete roll.
-            view.camera.rotation *= Quat::from_rotation_z(0.075 * f.bank.sin());
-        }
     } else {
         view.plane_visible = false;
         view.camera = match *moment {
@@ -484,6 +508,7 @@ pub struct Moving<'w> {
     sky: Option<&'w Sky>,
     ripples: Option<&'w Ripples>,
     camera: Option<&'w ValleyCamera>,
+    projection: Option<&'w mut Projection>,
 }
 use bevy::ecs::query::QueryData;
 pub fn animate(
@@ -510,6 +535,11 @@ pub fn animate(
         let tr = &mut actor.transform;
         if actor.camera.is_some() {
             **tr = view.camera;
+            if let Some(mut projection) = actor.projection {
+                if let Projection::Perspective(lens) = &mut *projection {
+                    lens.fov = view.fov;
+                }
+            }
         }
         if actor.sky.is_some() {
             tr.translation = view.camera.translation;
@@ -560,12 +590,11 @@ mod tests {
         let mut f = Flight::default();
         f.launch();
         for i in 0..COUNT {
-            f.next_z = gate(i).z + 0.1;
-            f.offset = Vec2::new(OFFSETS[i].0, OFFSETS[i].1);
+            f.air.pos = gate(i) + Vec3::Z * 0.1;
             f.step(1. / 30., Controls::default());
             assert_eq!(f.hit, i + 1);
         }
-        f.next_z = END + 0.1;
+        f.air.pos.z = END + 0.1;
         f.step(0.1, Controls::default());
         assert_eq!(f.page, Page::Results);
         f.launch();
@@ -584,7 +613,7 @@ mod tests {
                 ..default()
             },
         );
-        assert_eq!(f.next_z, START);
+        assert_eq!(f.air.pos.z, START);
         for i in 0..COUNT {
             assert!(gate(i).y - RADIUS > 2.);
         }
@@ -619,59 +648,6 @@ mod tests {
         );
     }
     #[test]
-    fn throttle_persists_and_both_limits_work() {
-        let mut f = launched();
-        f.step(
-            2.,
-            Controls {
-                throttle: 1.,
-                ..default()
-            },
-        );
-        assert_eq!(f.speed, MAX_SPEED);
-        f.step(0.5, default());
-        assert_eq!(f.speed, MAX_SPEED);
-        f.step(
-            3.,
-            Controls {
-                throttle: -1.,
-                ..default()
-            },
-        );
-        assert_eq!(f.speed, MIN_SPEED);
-        f.step(0.2, default());
-        assert_eq!(f.speed, MIN_SPEED);
-        f.launch();
-        assert_eq!(f.speed, CRUISE);
-    }
-    #[test]
-    fn full_roll_flips_then_levels_and_rudder_never_rolls() {
-        for sign in [-1., 1.] {
-            let mut f = launched();
-            let roll = Controls {
-                roll: sign,
-                ..default()
-            };
-            f.step(0.8, roll);
-            assert!(f.pose().up().dot(Vec3::Y) < -0.92);
-            f.step(0.84, roll);
-            assert!(f.pose().up().dot(Vec3::Y) > 0.92);
-            f.step(1., default());
-            assert!(f.bank.abs() < 0.005);
-            f.launch();
-            f.step(
-                0.4,
-                Controls {
-                    slide: sign,
-                    pitch: -sign,
-                    ..default()
-                },
-            );
-            assert!(f.offset.x * sign > 1. && f.offset.y * sign < -1.);
-            assert!(f.bank.abs() < 0.001);
-        }
-    }
-    #[test]
     fn pause_freezes_projectiles_and_retry_clears_them() {
         let mut f = launched();
         f.step(
@@ -698,26 +674,73 @@ mod tests {
         assert_eq!(f.volley.score(), 0);
     }
     #[test]
-    fn all_rings_are_reachable_with_keyboard_inputs_at_different_frame_rates() {
-        for fps in [30, 60, 120] {
+    fn both_keyboard_replays_clear_every_ring_without_auto_steering() {
+        let rudder = [
+            (0, 27, 1.),
+            (84, 126, -1.),
+            (192, 261, 1.),
+            (417, 540, -1.),
+            (720, 864, 1.),
+            (963, 1056, -1.),
+        ];
+        let rolls = [
+            (0, 15, 1.),
+            (59, 83, -1.),
+            (137, 148, 1.),
+            (191, 217, 1.),
+            (359, 378, -1.),
+            (423, 442, -1.),
+            (481, 509, -1.),
+            (681, 707, 1.),
+            (746, 763, 1.),
+            (796, 823, 1.),
+            (914, 932, -1.),
+            (972, 1000, -1.),
+        ];
+        for use_rudder in [true, false] {
             let mut f = launched();
-            for _ in 0..(fps * 24) {
-                let aim = OFFSETS.get(f.passed).copied().unwrap_or_default();
-                let delta = Vec2::from(aim) - f.offset - f.vel * 0.12;
-                f.step(
-                    1. / fps as f32,
-                    Controls {
-                        slide: delta.x.signum(),
-                        pitch: delta.y.signum(),
-                        ..default()
-                    },
-                );
+            for frame in 0..1500 {
+                let tap = |pulses: &[(usize, usize, f32)]| {
+                    pulses
+                        .iter()
+                        .find(|&&(a, b, _)| a <= frame && frame < b)
+                        .map_or(0., |&(_, _, r)| r)
+                };
+                let pitch = if use_rudder {
+                    frame < 15
+                } else {
+                    frame < 14 || (710..729).contains(&frame)
+                };
+                let input = Controls {
+                    pitch: if pitch { 1. } else { 0. },
+                    slide: if use_rudder { tap(&rudder) } else { 0. },
+                    roll: if use_rudder { 0. } else { tap(&rolls) },
+                    ..default()
+                };
+                f.step(1. / 60., input);
                 if f.page == Page::Results {
                     break;
                 }
             }
             assert_eq!(f.hit, COUNT);
+            assert_eq!(f.finish, Finish::Delivered);
             assert_eq!(f.page, Page::Results);
         }
+    }
+    #[test]
+    fn neutral_course_and_ground_contact() {
+        let mut f = launched();
+        let x = f.air.pos.x;
+        f.step(3., default());
+        assert!((f.air.pos.x - x).abs() < 0.001);
+        f.step(
+            5.,
+            Controls {
+                pitch: -1.,
+                ..default()
+            },
+        );
+        assert_eq!(f.finish, Finish::Ground);
+        assert_eq!(f.page, Page::Results);
     }
 }

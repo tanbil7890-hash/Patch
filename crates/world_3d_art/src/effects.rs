@@ -232,7 +232,7 @@ pub fn animate(
             Fx::Saucer(i) => {
                 let pos = if flying {
                     let pos = sprinkles::saucer(i, f.course_time);
-                    let ahead = f.next_z - pos.z;
+                    let ahead = f.air.pos.distance(pos);
                     show = !f.volley.popped[i] && (0.0..55.).contains(&ahead);
                     pos
                 } else if battle && i < 3 {
@@ -364,7 +364,7 @@ pub fn animate(
                     *tr = Transform::from_translation(p)
                         .with_rotation(view.plane.rotation)
                         .with_scale(
-                            Vec3::new(0.035, 0.035, 0.135 + f.throttle() * 0.13)
+                            Vec3::new(0.035, 0.035, 0.135 + f.air.throttle * 0.13)
                                 * (1. - q).max(0.04),
                         );
                 }

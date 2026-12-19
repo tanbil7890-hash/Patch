@@ -27,6 +27,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{mpsc, Mutex};
 
+mod flight;
+pub use flight::{FlightMix, MintBolt};
+
 /// Blip variants rendered per voice (`PlayVoiceBlip::variant % BLIP_VARIANTS`).
 pub const BLIP_VARIANTS: u8 = 6;
 /// Music crossfade length in seconds.
@@ -54,6 +57,9 @@ impl Plugin for MusicPlugin {
         // All idempotent: safe even if lib.rs / SharedCorePlugin did it too.
         app.add_message::<PlayMusic>()
             .add_message::<PlaySfx>()
+            .add_message::<MintBolt>()
+            .init_resource::<FlightMix>()
+            .init_resource::<flight::Clips>()
             .add_message::<PlayVoiceBlip>()
             .add_message::<GingerbreadDestroyedEvent>()
             .init_resource::<NowPlaying>()
@@ -69,7 +75,9 @@ impl Plugin for MusicPlugin {
                     read_music_requests,
                     apply_music_request,
                     fade_music,
+                    flight::mix_loops,
                     play_sfx,
+                    flight::play_bolts,
                     play_blips,
                     expire_one_shots,
                 )
@@ -122,6 +130,7 @@ pub struct MusicVoice {
     pub track: TrackId,
     gain: f32,
     target: f32,
+    started_elapsed: f64,
 }
 
 /// One-shot SFX player (despawned by Bevy when done, or by us at `expires`).
@@ -152,6 +161,8 @@ struct OneShotClock {
 
 enum Rendered {
     Track(TrackId, Vec<u8>),
+    Flight(flight::Arrangement),
+    MintBolt(Vec<u8>),
     Sfx(Sfx, Vec<u8>),
     Blip(VoiceId, u8, Vec<u8>),
 }
@@ -221,8 +232,12 @@ fn start_rendering(mut commands: Commands, assets: Option<Res<Assets<AudioSource
         .name("synth-music-a".into())
         .spawn(move || {
             for t in RENDER_ORDER_A {
-                let bytes = override_bytes(t).unwrap_or_else(|| synth::render_track(t));
-                if tx.send(Rendered::Track(t, bytes)).is_err() {
+                let item = if t == TrackId::Flight {
+                    Rendered::Flight(flight::Arrangement::render(override_bytes(t)))
+                } else {
+                    Rendered::Track(t, override_bytes(t).unwrap_or_else(|| synth::render_track(t)))
+                };
+                if tx.send(item).is_err() {
                     return;
                 }
             }
@@ -230,6 +245,10 @@ fn start_rendering(mut commands: Commands, assets: Option<Res<Assets<AudioSource
     let b = std::thread::Builder::new()
         .name("synth-music-b".into())
         .spawn(move || {
+            let bolt = synth::wav_bytes(&synth::flight_sounds::mint_bolt(), synth::SAMPLE_RATE);
+            if tx_b.send(Rendered::MintBolt(bolt)).is_err() {
+                return;
+            }
             for s in Sfx::ALL {
                 if tx_b.send(Rendered::Sfx(s, synth::render_sfx(s))).is_err() {
                     return;
@@ -258,6 +277,7 @@ fn receive_renders(
     inbox: Option<Res<RenderInbox>>,
     assets: Option<ResMut<Assets<AudioSource>>>,
     mut lib: ResMut<MusicLibrary>,
+    mut clips: ResMut<flight::Clips>,
 ) {
     let (Some(inbox), Some(mut assets)) = (inbox, assets) else {
         return;
@@ -271,6 +291,13 @@ fn receive_renders(
             break;
         };
         match item {
+            Rendered::Flight(arrangement) => {
+                let base = clips.install(arrangement, &mut assets);
+                lib.tracks.insert(TrackId::Flight, base);
+            }
+            Rendered::MintBolt(bytes) => {
+                clips.bolt = Some(assets.add(AudioSource { bytes: bytes.into() }));
+            }
             Rendered::Track(t, bytes) => {
                 let h = assets.add(AudioSource { bytes: bytes.into() });
                 lib.tracks.insert(t, h);
@@ -299,7 +326,8 @@ fn apply_music_request(
     lib: Res<MusicLibrary>,
     mut now: ResMut<NowPlaying>,
     time: Res<Time>,
-    mut voices: Query<&mut MusicVoice>,
+    mut voices: Query<(Entity, &mut MusicVoice)>,
+    clips: Res<flight::Clips>,
 ) {
     if state.desired == now.track {
         return;
@@ -307,7 +335,7 @@ fn apply_music_request(
     let elapsed = time.elapsed_secs_f64();
     match state.desired {
         None => {
-            for mut v in voices.iter_mut() {
+            for (_, mut v) in voices.iter_mut() {
                 v.target = 0.0;
             }
             *now = NowPlaying {
@@ -328,8 +356,20 @@ fn apply_music_request(
             let Some(handle) = lib.tracks.get(&track) else {
                 return;
             };
-            for mut v in voices.iter_mut() {
-                v.target = 0.0;
+            // A quick return to Flight reverses its fade instead of stacking
+            // another four loops on top of the still-playing arrangement.
+            let mut resume = None;
+            for (entity, mut v) in voices.iter_mut() {
+                if track == TrackId::Flight && v.track == track {
+                    v.target = 1.0;
+                    resume = Some((entity, v.started_elapsed));
+                } else {
+                    v.target = 0.0;
+                }
+            }
+            if let Some((entity, started_elapsed)) = resume {
+                *now = NowPlaying { track: Some(track), entity: Some(entity), started_elapsed };
+                return;
             }
             let e = commands
                 .spawn((
@@ -339,10 +379,14 @@ fn apply_music_request(
                         track,
                         gain: 0.0,
                         target: 1.0,
+                        started_elapsed: elapsed,
                     },
                     Name::new(format!("music: {}", track.name())),
                 ))
                 .id();
+            if track == TrackId::Flight {
+                clips.start(&mut commands, e);
+            }
             *now = NowPlaying {
                 track: Some(track),
                 entity: Some(e),

@@ -34,6 +34,7 @@ pub enum Label {
     Time,
     Phase,
     Feedback,
+    Outcome,
     Medal,
     Best,
     Playback,
@@ -291,7 +292,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
                 .with_child((Label::Time, faces.label("", 2.6, CREAM, true)));
         });
     commands.spawn((Panel::Instructions,Node{position_type:PositionType::Absolute,bottom:vh(3.4),width:percent(100.),justify_content:JustifyContent::Center,..default()}))
-        .with_child((lozenge(CHOC,Node::default()),children![faces.label("W/S   Pitch      A/D   Roll      Q/E   Slide      Shift/Ctrl   Speed      F   Fire      L   Lead      P   Pause      R   Retry",2.04,CREAM,false)]));
+        .with_child((lozenge(CHOC,Node::default()),children![faces.label("W/S   Pitch      A/D   Roll      Q/E   Rudder      Shift/Ctrl   Power      F   Fire      M   Aim      C   Look      Z   Zoom      P   Pause",2.04,CREAM,false)]));
     commands
         .spawn((
             Panel::Feedback,
@@ -368,7 +369,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
             BorderColor::all(rgb(CREAM)),
         ))
         .with_children(|p| {
-            p.spawn(faces.label("Delivery complete!", 5.8, 0xffc451, true));
+            p.spawn((Label::Outcome, faces.label("", 5.8, 0xffc451, true)));
             p.spawn((Label::Medal, faces.label("", 4.6, CREAM, true)));
             p.spawn((Label::Best, faces.label("", 2.55, CREAM, false)));
             p.spawn(faces.label(
@@ -430,7 +431,8 @@ pub fn refresh(
                 Panel::Brand | Panel::Menu => f.page == Page::Title,
                 Panel::Score | Panel::Instructions => f.page == Page::Flying && !dialogue.0,
                 Panel::Feedback => {
-                    f.page == Page::Flying && (f.feedback > 0. || f.volley.burst_left > 0.)
+                    f.page == Page::Flying
+                        && (f.feedback > 0. || f.volley.burst_left > 0. || f.warning())
                 }
                 Panel::Story => f.page == Page::Story,
                 Panel::Pause => f.page == Page::Paused,
@@ -455,7 +457,13 @@ pub fn refresh(
                 f.volley.score(),
                 crate::sprinkles::SAUCERS
             ),
-            Label::Time if !demo => format!("{:.1} s     ·     {:.1} m/s", f.course_time, f.speed),
+            Label::Time if !demo => format!(
+                "{}%     ·     {:.1} m/s     ·     {:.0} m",
+                (f.air.throttle * 100.).round() as i32,
+                f.air.speed,
+                f.air.pos.y
+            ),
+            Label::Feedback if f.warning() => "Turn back toward the valley".into(),
             Label::Feedback if f.volley.burst_left > 0. => "Glaze popped!".into(),
             Label::Feedback if f.feedback > 0. => {
                 if f.clean {
@@ -464,6 +472,12 @@ pub fn refresh(
                     "Missed!".into()
                 }
             }
+            Label::Outcome if f.page == Page::Results => match f.finish {
+                Finish::Delivered => "Delivery complete!",
+                Finish::Ground => "Rough landing",
+                Finish::Boundary => "Outside the valley",
+            }
+            .into(),
             Label::Medal if f.page == Page::Results => format!(
                 "{} / {COUNT} rings     {} / {} Glaze",
                 f.hit,
@@ -502,11 +516,16 @@ pub fn refresh(
 pub enum Sight {
     Aim,
     Lead,
+    Heading,
 }
 
 pub fn sights(mut commands: Commands) {
-    for (kind, size, color) in [(Sight::Aim, 3.15, 0x73fff0), (Sight::Lead, 2.1, 0xffc546)] {
-        let aim = matches!(kind, Sight::Aim);
+    for (kind, size, color) in [
+        (Sight::Aim, 3.15, 0x73fff0),
+        (Sight::Lead, 2.1, 0xffc546),
+        (Sight::Heading, 3.85, 0xfffce6),
+    ] {
+        let aim = !matches!(kind, Sight::Lead);
         let mut mark = commands.spawn((
             kind,
             Pickable::IGNORE,
@@ -530,7 +549,7 @@ pub fn sights(mut commands: Commands) {
             Outline::new(vmin(0.17), px(0.), rgb(CHOC)),
             UiTransform::from_rotation(Rot2::degrees(if aim { 0. } else { 45. })),
         ));
-        if aim {
+        if matches!(kind, Sight::Aim) {
             mark.with_child((
                 Node {
                     width: vmin(0.52),
@@ -554,7 +573,7 @@ pub fn update_sights(
 ) {
     let playing = f.page == Page::Flying && !view.demo && !f.hidden;
     let lead = playing
-        .then(|| f.volley.lead(&view.plane, f.course_time, f.speed))
+        .then(|| f.volley.lead(&view.plane, f.course_time, f.air.speed))
         .flatten();
     // Project both marks at the target's depth, accounting for the chase
     // camera being above the wing guns. The mint sight never tracks sideways.
@@ -566,6 +585,7 @@ pub fn update_sights(
     for (kind, mut node) in &mut marks {
         let point = match kind {
             Sight::Aim if playing => Some(aim),
+            Sight::Heading if playing => f.chase.aim_point(&f.air),
             Sight::Lead if !f.hide_lead => lead,
             _ => None,
         };
