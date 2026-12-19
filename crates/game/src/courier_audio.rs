@@ -105,6 +105,7 @@ fn dynamics(
     moment: Res<DemoMoment>,
     clock: Res<DemoClock>,
     song: Res<SongPosition>,
+    source: Res<audio_narrative::beat::BeatClockState>,
     flight: Res<Flight>,
     mut mix: ResMut<FlightMix>,
     mut last: Local<Option<(DemoMoment, i64)>>,
@@ -151,8 +152,18 @@ fn dynamics(
         f64::from(t) * 2.
     };
     let now = (*moment, beat.floor() as i64);
-    if *moment == DemoMoment::RhythmEncounter && *last != Some(now) {
-        bolts.write(MintBolt);
+    if *moment == DemoMoment::RhythmEncounter {
+        if song.playing && source.track != Some(TrackId::Battle) {
+            *last = None;
+            return;
+        }
+        // The device clock can jitter back over a whole beat. Never replay a volley.
+        if last.is_some_and(|(cue, index)| cue == now.0 && index >= now.1) {
+            return;
+        }
+        if now.1 >= 0 {
+            bolts.write(MintBolt);
+        }
     }
     if *moment == DemoMoment::GingerbreadCollapse {
         let collapse = (*moment, i64::from(t >= 3.25));
