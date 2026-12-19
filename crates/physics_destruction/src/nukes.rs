@@ -548,7 +548,7 @@ mod tests {
                 .iter_current_update_messages().count();
             assert!(app.world().resource::<Messages<world_3d_art::CaramelImpact>>().is_empty());
         }
-        assert_eq!(blasts, 1);
+        assert_eq!(blasts, 0, "discard_demo_impacts must clear damage in Last");
         assert_eq!(app.world_mut().query::<&Cloud>().iter(app.world()).count(), 4);
         app.world_mut().resource_mut::<DemoClock>().in_moment = 14.0;
         app.update();
