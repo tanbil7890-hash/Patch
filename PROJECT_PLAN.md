@@ -61,7 +61,7 @@ We have worked extensively to obtain **official, project-specific permission** t
 | **Billy** *(Comp 1)* | M4 MacBook Pro (macOS) | **Codex** | `world_3d_art` + main demo binary + **music** (`audio_narrative/src/synth.rs`, `music.rs`) | **Demo Host.** AAA 3D models/assets, PBR shaders, lighting, nuclear/slime VFX, macOS fan-speed hook, **all music & SFX**, final integration & profiling. |
 | **Shloak** *(Comp 2)* | Framework 13 (Fedora) | **Claude Max** (+ Chrome) | `audio_narrative` | Emotional storyline, Ralsei & Sour Patch dialogue systems and UI, narrative director, beat clock + beatmap sync. **No music work** (music is Billy's). |
 | **Askar** *(Comp 3)* | Arch Linux | **Antigravity Pro** | `gameplay_economy` | Rhythm combat judge & W1 nuclear candy alien encounters, Candy Trading Stock Market simulation & UI, Diabetes blood-sugar lose condition. |
-| **Jacob** *(Comp 4)* | Windows 11 | **Antigravity Pro** | `physics_destruction` | Realistic movement & flight physics (Avian/Rapier), destructible gingerbread house fracturing/debris, open-world chunk streaming & cross-platform QA. |
+| **Jacob** *(Comp 4)* | Windows 11 | **Antigravity Pro** | ~~`physics_destruction`~~ → **taken over by Shloak (Claude) on 2026-12-19** | Realistic movement & flight physics (Avian/Rapier), destructible gingerbread house fracturing/debris, open-world chunk streaming & cross-platform QA. |
 
 ---
 

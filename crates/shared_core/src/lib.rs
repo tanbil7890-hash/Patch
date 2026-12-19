@@ -21,6 +21,7 @@ impl Plugin for SharedCorePlugin {
             .add_message::<GingerbreadDestroyedEvent>()
             .add_message::<NarrativeCue>()
             .add_message::<CompanionLine>()
+            .add_message::<DestroyAt>()
             .init_resource::<GameMode>()
             .init_resource::<SongPosition>()
             .init_resource::<FlightVelocity>()
@@ -95,6 +96,25 @@ impl Beatmap {
 /// The chart for the encounter that is playing now (None outside encounters).
 #[derive(Resource, Debug, Clone, Default)]
 pub struct ActiveBeatmap(pub Option<Beatmap>);
+
+/// The player-controlled entity (spawned by `physics_destruction`). Art
+/// attaches models as children; combat reads its `Transform`.
+#[derive(Component, Debug, Default, Clone, Copy)]
+pub struct Player;
+
+/// The main gameplay camera (spawned by `physics_destruction` if none exists).
+#[derive(Component, Debug, Default, Clone, Copy)]
+pub struct PlayerCamera;
+
+/// Apply destructive force at a point: guns, lasers, glaze bombs, explosions.
+/// `physics_destruction` breaks gingerbread within `radius`.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct DestroyAt {
+    pub position: Vec3,
+    pub radius: f32,
+    /// Roughly "metres per second" of push given to debris at the centre.
+    pub force: f32,
+}
 
 /// Player flight speed (drives macOS fan modulation).
 #[derive(Resource, Debug, Default, Clone, Copy)]
