@@ -32,7 +32,7 @@ const TOUR: [(DemoMoment, f32, &str); 7] = [
     (DemoMoment::RhythmEncounter, 7.1, "04-rhythm"),
     (DemoMoment::SourPatchBeat, 5.0, "05-story"),
     (DemoMoment::MarketCrash, 6.0, "06-crash"),
-    (DemoMoment::EndCard, 2.0, "07-final"),
+    (DemoMoment::EndCard, 5.4, "07-final"),
 ];
 
 #[derive(Resource)]

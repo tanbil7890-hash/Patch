@@ -906,7 +906,7 @@ fn update_market_ui(
                 )
             };
             let next = format!(
-                "1-6  Select     B  Buy one     X  Buy five     V  Sell one\nQ  {} Mk.{}     {}\n{}",
+                "1-6 Select    B Buy 1    X Buy 5    V Sell 1\nQ  {} Mk.{}     {}\n{}",
                 combat.equipped_weapon.name(), combat.weapon_tier, upgrade, market.status_note
             );
             if s.0 != next {
@@ -1005,9 +1005,12 @@ fn update_rhythm_ui(
     if let Ok(mut title) = title_q.single_mut() {
         let next = if host.is_some() {
             format!(
-                "{}    {} [{}]",
+                "{}  {} [{}]",
                 enc.alien_name,
-                enc.targeted_color.label(),
+                match enc.targeted_color {
+                    crate::rhythm::CandyColor::LemonYellow => "Lemon",
+                    color => color.label(),
+                },
                 enc.targeted_color.key_label()
             )
         } else {
@@ -1037,7 +1040,7 @@ fn update_rhythm_ui(
                 "Assist off"
             };
             format!(
-                "Shield {:.0}    Combo {}x    {:.0}%    {:06} pts\nD F J K  Tap at pads    H  {}    [ ]  {:+.0} ms",
+                "Shield {:.0}    Combo {}x    {:.0}%    {:06} pts\nD F J K   H  {}   [ ]  {:+.0} ms",
                 enc.player_shield, enc.combo, enc.accuracy_pct(), enc.score, assist,
                 combat.judge_offset_secs * 1000.
             )
