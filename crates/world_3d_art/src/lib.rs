@@ -1,7 +1,129 @@
-use bevy::prelude::*;
+//! Candy-valley presentation. Gameplay systems own the shared rhythm and physics state.
+//! The optional courier course and the camera tour both work without those systems.
+use bevy::render::view::{ColorGrading, ColorGradingGlobal};
+use bevy::{light::CascadeShadowConfigBuilder, post_process::bloom::Bloom, prelude::*};
+use shared_core::{DemoMoment, GameMode};
+
+mod effects;
+mod flight;
+mod geometry;
+mod hud;
+mod landscape;
+mod village;
+
+use flight::{Flight, Presentation};
+use geometry::rgb;
 
 pub struct World3dArtPlugin;
-
 impl Plugin for World3dArtPlugin {
-    fn build(&self, _app: &mut App) {}
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Flight>()
+            .init_resource::<Presentation>()
+            .init_resource::<GameMode>()
+            .init_resource::<DemoMoment>()
+            .insert_resource(GlobalAmbientLight {
+                color: rgb(0xfff2f4),
+                brightness: 468.,
+                ..default()
+            })
+            .insert_resource(ClearColor(rgb(0xffdaaf)))
+            .add_systems(
+                Startup,
+                (
+                    lighting,
+                    landscape::landscape,
+                    village::village,
+                    flight::hangar,
+                    effects::prepare,
+                    hud::setup,
+                ),
+            )
+            .add_systems(
+                Update,
+                (
+                    hud::buttons,
+                    flight::drive,
+                    flight::animate,
+                    effects::animate,
+                    hud::refresh,
+                )
+                    .chain(),
+            );
+    }
+}
+
+#[derive(Component)]
+struct ValleyCamera;
+
+fn lighting(mut commands: Commands) {
+    commands.spawn((
+        Name::new("Honey sunlight"),
+        DirectionalLight {
+            color: rgb(0xffedd7),
+            illuminance: 11_800.,
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        Transform::from_xyz(-26., 38., 22.).looking_at(Vec3::ZERO, Vec3::Y),
+        CascadeShadowConfigBuilder {
+            num_cascades: 3,
+            first_cascade_far_bound: 11.,
+            maximum_distance: 69.,
+            ..default()
+        }
+        .build(),
+    ));
+    commands.spawn((
+        Name::new("Blueberry rim light"),
+        DirectionalLight {
+            color: rgb(0xb7dfff),
+            illuminance: 3600.,
+            ..default()
+        },
+        Transform::from_xyz(15., 13., -30.).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    commands.spawn((
+        Name::new("Valley camera"),
+        ValleyCamera,
+        Camera3d::default(),
+        IsDefaultUiCamera,
+        Projection::Perspective(PerspectiveProjection {
+            fov: 52f32.to_radians(),
+            far: 600.,
+            ..default()
+        }),
+        ColorGrading {
+            global: ColorGradingGlobal {
+                post_saturation: 1.17,
+                exposure: 0.035,
+                ..default()
+            },
+            ..default()
+        },
+        DistanceFog {
+            color: rgb(0xc4dcf6),
+            falloff: FogFalloff::Linear {
+                start: 24.,
+                end: 142.,
+            },
+            ..default()
+        },
+        Bloom {
+            intensity: 0.045,
+            ..Bloom::NATURAL
+        },
+        Transform::from_xyz(0., 8., 21.).looking_at(Vec3::new(0., 6., 0.), Vec3::Y),
+    ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn plugin_can_register_without_a_window() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, World3dArtPlugin));
+        assert!(app.world().contains_resource::<Flight>());
+        assert!(app.world().contains_resource::<GlobalAmbientLight>());
+    }
 }

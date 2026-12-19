@@ -1,0 +1,493 @@
+use super::{geometry::*, landscape::*, village::*, ValleyCamera};
+use bevy::prelude::*;
+use shared_core::{DemoClock, DemoMoment, DialogueActive, GameMode};
+use std::f32::consts::{PI, TAU};
+
+pub const COUNT: usize = 9;
+pub const START: f32 = 69.;
+pub const END: f32 = -65.;
+pub const RADIUS: f32 = 2.22;
+
+#[derive(Debug, PartialEq, Eq, Default, Clone, Copy)]
+pub enum Page {
+    #[default]
+    Title,
+    Flying,
+    Paused,
+    Results,
+}
+#[derive(Default, Resource)]
+pub struct Flight {
+    pub page: Page,
+    pub seconds: f32,
+    pub best: usize,
+    pub hit: usize,
+    pub passed: usize,
+    pub next_z: f32,
+    pub vel: Vec2,
+    pub offset: Vec2,
+    pub boost: f32,
+    pub course_time: f32,
+    pub feedback: f32,
+    pub clean: bool,
+    pub hidden: bool,
+    pub was_demo: bool,
+    pub flash: f32,
+}
+impl Flight {
+    pub fn launch(&mut self) {
+        *self = Flight {
+            page: Page::Flying,
+            next_z: START,
+            best: self.best,
+            seconds: self.seconds,
+            ..default()
+        };
+    }
+    pub fn step(&mut self, dt: f32, axis: Vec2, boost: bool) {
+        if self.page != Page::Flying {
+            return;
+        }
+        self.course_time += dt;
+        self.feedback = (self.feedback - dt).max(0.);
+        self.boost += (if boost { 1. } else { 0. } - self.boost) * (1. - (-4. * dt).exp());
+        let speed = 6.3 + 4.8 * self.boost;
+        let old_z = self.next_z;
+        let old_offset = self.offset;
+        self.vel += (axis * 5.9 - self.vel) * (1. - (-7.7 * dt).exp());
+        self.offset =
+            (self.offset + self.vel * dt).clamp(Vec2::new(-5.45, -2.6), Vec2::new(5.45, 4.1));
+        self.next_z = (self.next_z - speed * dt).max(END);
+        while self.passed < COUNT && self.next_z <= gate(self.passed).z {
+            let target = gate(self.passed);
+            let frac = ((old_z - target.z) / (old_z - self.next_z).max(0.0001)).clamp(0., 1.);
+            let pos = route(target.z) + old_offset.lerp(self.offset, frac).extend(0.);
+            self.clean = pos.distance(target) < RADIUS;
+            self.hit += usize::from(self.clean);
+            self.passed += 1;
+            self.feedback = 0.88;
+        }
+        if self.next_z <= END {
+            self.best = self.hit.max(self.best);
+            self.page = Page::Results;
+        }
+    }
+}
+
+#[derive(Resource, Default)]
+pub struct Presentation {
+    pub plane: Transform,
+    pub camera: Transform,
+    pub plane_visible: bool,
+    pub demo: bool,
+    pub object_time: f32,
+    pub shot: f32,
+}
+#[derive(Component)]
+pub struct Plane;
+#[derive(Component)]
+pub struct Propeller;
+#[derive(Component)]
+pub struct Gate(usize);
+#[derive(Component)]
+pub struct GateBead(usize);
+pub const OFFSETS: [(f32, f32); COUNT] = [
+    (0., 0.),
+    (-2.55, 0.6),
+    (1.1, 1.35),
+    (2.9, -0.7),
+    (0., -1.1),
+    (-3., 0.9),
+    (-0.8, 2.7),
+    (2.7, 1.3),
+    (0., 0.),
+];
+pub fn route(z: f32) -> Vec3 {
+    Vec3::new(
+        river(z),
+        7. + 0.93 * (0.118 * z).cos() + 0.46 * (0.076 * z).sin(),
+        z,
+    )
+}
+pub fn gate(i: usize) -> Vec3 {
+    let z = 55. - i as f32 * 13.8;
+    route(z) + Vec3::new(OFFSETS[i].0, OFFSETS[i].1, 0.)
+}
+pub fn hangar(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    commands
+        .spawn((
+            Name::new("Berry Express"),
+            model(&server, "glider"),
+            Transform::default(),
+            Plane,
+        ))
+        .with_children(|builder| {
+            builder.spawn((
+                model(&server, "propeller"),
+                Transform::from_xyz(0., 0., -1.25),
+                Propeller,
+            ));
+            for sign in [-1., 1.] {
+                builder.spawn((
+                    model(&server, "pod"),
+                    Transform::from_xyz(sign * 0.94, -0.29, -0.17),
+                ));
+            }
+        });
+    let mut ring = Batch::default();
+    // A twisted candy rope has physical depth. The white ribbon spirals along it.
+    ring.patch(224, 14, |u, v| {
+        let a = u * TAU;
+        let b = v * TAU;
+        let dir = Vec3::new(a.cos(), a.sin(), 0.);
+        let n = dir * b.cos() + Vec3::Z * b.sin();
+        let col = if (u * 18. + v).fract() > 0.48 {
+            0xed3055
+        } else {
+            0xfff3c8
+        };
+        (dir * 2.46 + n * 0.151, n, pigment(col))
+    });
+    for i in 0..12 {
+        let a = i as f32 * TAU / 12.;
+        let p = Vec3::new(a.cos(), a.sin(), 0.) * 2.73;
+        ring.sweet(
+            p,
+            Vec3::new(0.18, 0.095, 0.092),
+            Quat::from_rotation_z(a),
+            pigment(0xffbe35),
+            8,
+        );
+    }
+    let mesh = meshes.add(ring.mesh());
+    let mat = mats.add(StandardMaterial {
+        perceptual_roughness: 0.36,
+        emissive: LinearRgba::rgb(0.12, 0.042, 0.018),
+        cull_mode: None,
+        ..default()
+    });
+    let center = meshes.add(Sphere::new(0.22).mesh().uv(12, 8));
+    let gold = mats.add(StandardMaterial {
+        base_color: rgb(0xffcf45),
+        emissive: LinearRgba::rgb(1.8, 0.54, 0.018),
+        ..default()
+    });
+    for i in 0..COUNT {
+        commands.spawn((
+            Gate(i),
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(mat.clone()),
+            Transform::from_translation(gate(i)),
+            Visibility::Hidden,
+        ));
+        commands.spawn((
+            GateBead(i),
+            Mesh3d(center.clone()),
+            MeshMaterial3d(gold.clone()),
+            Transform::from_translation(gate(i)),
+            Visibility::Hidden,
+        ));
+    }
+}
+
+pub fn drive(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut mode: ResMut<GameMode>,
+    moment: Res<DemoMoment>,
+    clock: Res<DemoClock>,
+    dialogue: Option<Res<DialogueActive>>,
+    mut flight: ResMut<Flight>,
+    mut view: ResMut<Presentation>,
+) {
+    let f = &mut *flight;
+    let dt = time.delta_secs().min(0.08);
+    let demo = *mode == GameMode::Demo;
+    let on = |key| keys.just_pressed(key);
+    if on(KeyCode::F1) {
+        f.hidden = !f.hidden;
+    }
+    if f.was_demo && !demo {
+        f.launch();
+    } else if !demo {
+        match f.page {
+            Page::Title | Page::Results => {
+                if on(KeyCode::Enter) || on(KeyCode::Space) || on(KeyCode::KeyR) {
+                    f.launch();
+                }
+                if on(KeyCode::KeyD) {
+                    *mode = GameMode::Demo;
+                }
+                if on(KeyCode::Escape) {
+                    f.page = Page::Title;
+                }
+            }
+            Page::Paused => {
+                if on(KeyCode::Escape) {
+                    f.page = Page::Title;
+                } else if on(KeyCode::Enter) || on(KeyCode::KeyP) {
+                    f.page = Page::Flying;
+                } else if on(KeyCode::KeyR) {
+                    f.launch();
+                }
+            }
+            Page::Flying => {
+                if on(KeyCode::Escape) || on(KeyCode::KeyP) {
+                    f.page = Page::Paused;
+                } else if on(KeyCode::KeyR) {
+                    f.launch();
+                }
+            }
+        }
+    }
+    f.was_demo = demo;
+    if demo || f.page != Page::Paused {
+        f.seconds += dt;
+    }
+    f.flash = (f.flash - dt).max(0.);
+    if !demo && f.page == Page::Flying && !dialogue.is_some_and(|d| d.0) {
+        let down = |a, b| {
+            if keys.pressed(a) || keys.pressed(b) {
+                1.
+            } else {
+                0.
+            }
+        };
+        let axes = Vec2::new(
+            down(KeyCode::KeyD, KeyCode::ArrowRight) - down(KeyCode::KeyA, KeyCode::ArrowLeft),
+            down(KeyCode::KeyW, KeyCode::ArrowUp) - down(KeyCode::KeyS, KeyCode::ArrowDown),
+        );
+        f.step(dt, axes, keys.pressed(KeyCode::Space));
+        if keys.pressed(KeyCode::KeyF) && f.flash <= 0. {
+            f.flash = 0.35;
+        }
+    }
+    let t = if demo { clock.in_moment } else { f.seconds };
+    view.demo = demo;
+    view.shot = t;
+    view.object_time = if demo {
+        DemoMoment::ALL
+            .iter()
+            .take_while(|m| **m != *moment)
+            .map(|m| m.duration_secs())
+            .sum::<f32>()
+            + t
+    } else {
+        f.seconds
+    };
+    view.plane_visible = true;
+    let look =
+        |eye: Vec3, target: Vec3| Transform::from_translation(eye).looking_at(target, Vec3::Y);
+    let intro = (!demo && matches!(f.page, Page::Title | Page::Results))
+        || (demo && matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard));
+    if intro {
+        let eye = Vec3::new(
+            -1.4 + 1.85 * (t * 0.13).sin(),
+            8.45 + 0.34 * (t * 0.32).sin(),
+            20.5 + 0.8 * (t * 0.18).cos(),
+        );
+        let cam = look(eye, Vec3::new(-0.9, 5.45, 0.));
+        view.camera = cam;
+        let offset = Vec3::new(1.65, -0.12 + 0.11 * (t * 1.44).sin(), -5.43);
+        let yaw = 2.12 + 0.09 * (t * 0.6).sin();
+        view.plane = Transform::from_translation(eye + cam.rotation * offset).with_rotation(
+            cam.rotation
+                * Quat::from_euler(EulerRot::YXZ, yaw, -0.25, -0.28 + 0.085 * (t * 1.25).sin()),
+        );
+    } else if !demo || *moment == DemoMoment::FlightReveal {
+        let z = if demo {
+            START - (START - END) * (t / 20.).clamp(0., 1.)
+        } else {
+            f.next_z
+        };
+        let pos = route(z)
+            + if demo {
+                Vec3::new(1.2 * (0.94 * t).sin(), 1.4 + 1.6 * (t * 0.74).cos(), 0.)
+            } else {
+                f.offset.extend(0.)
+            };
+        let tangent = (route(z - 0.2) - route(z + 0.2)).normalize();
+        let bank = if demo {
+            0.38 * (t * 1.13).sin()
+        } else {
+            -0.091 * f.vel.x
+        };
+        let pitch = if demo { 0. } else { 0.039 * f.vel.y };
+        view.plane = look(pos, pos + tangent).with_rotation(
+            look(pos, pos + tangent).rotation
+                * Quat::from_rotation_x(pitch)
+                * Quat::from_rotation_z(bank),
+        );
+        let mut eye = pos - 6.2 * tangent + Vec3::Y * 2.12;
+        if demo {
+            eye += Vec3::new(
+                (t * 0.57).sin() * 3.6,
+                3.1 * (1. - t / 4.).max(0.),
+                1.6 * (t * 0.7).cos(),
+            );
+        } else {
+            eye += Vec3::new(-f.vel.x * 0.047, -0.082 * f.vel.y, f.boost * 0.84);
+        }
+        view.camera = look(eye, pos + Vec3::Y * 0.62 + tangent * 3.8);
+    } else {
+        view.plane_visible = false;
+        view.camera = match *moment {
+            DemoMoment::GingerbreadCollapse => {
+                let a = 1.2 - t * 0.082;
+                let pulse = (-3.8 * (t - 3.25).max(0.)).exp() * if t > 3.25 { 1. } else { 0. };
+                let r = 11.25 + 2.1 * (t * 0.37).cos();
+                look(
+                    HOUSE + Vec3::new(a.sin() * r, 4.85 + 2.1 * (t * 0.24).sin(), a.cos() * r),
+                    HOUSE
+                        + Vec3::Y
+                            * (3.35 - 1.8 * ((t - 3.3) / 2.).clamp(0., 1.)
+                                + pulse * 0.28 * (t * 45.).sin()),
+                )
+            }
+            DemoMoment::RhythmEncounter => {
+                let pos = Vec3::new(1.9 * (t * 0.79).sin(), 6.55 + 0.48 * (t * 1.27).cos(), 15.);
+                view.plane_visible = true;
+                view.plane = Transform::from_translation(pos)
+                    .with_rotation(Quat::from_rotation_z(0.2 * (t * 1.1).sin()));
+                look(
+                    Vec3::new(1.1 * (t * 0.58).sin(), 8.5, 21.6),
+                    Vec3::new(0., 7.65, 2.),
+                )
+            }
+            DemoMoment::SourPatchBeat => {
+                let a = t * 0.072 - 0.57;
+                look(
+                    MILL + Vec3::new(18.5 * a.sin(), 4.3 + 1.2 * (t * 0.23).sin(), 18.5 * a.cos()),
+                    MILL + Vec3::new(-0.9, 6.95, 1.),
+                )
+            }
+            DemoMoment::MarketCrash => {
+                let a = -0.88 + t * 0.103;
+                look(
+                    Vec3::new(21. * a.sin(), 16. + 0.6 * t, 3. + 21. * a.cos()),
+                    Vec3::new(1., 0.4, 2.),
+                )
+            }
+            _ => view.camera,
+        }
+    }
+}
+
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub struct Moving<'w> {
+    transform: &'w mut Transform,
+    visibility: &'w mut Visibility,
+    plane: Option<&'w Plane>,
+    prop: Option<&'w Propeller>,
+    rotor: Option<&'w Rotor>,
+    balloon: Option<&'w Balloon>,
+    gate: Option<&'w Gate>,
+    bead: Option<&'w GateBead>,
+    sky: Option<&'w Sky>,
+    ripples: Option<&'w Ripples>,
+    camera: Option<&'w ValleyCamera>,
+}
+use bevy::ecs::query::QueryData;
+pub fn animate(
+    view: Res<Presentation>,
+    f: Res<Flight>,
+    mut actors: Query<
+        Moving,
+        Or<(
+            With<Plane>,
+            With<Propeller>,
+            With<Rotor>,
+            With<Balloon>,
+            With<Gate>,
+            With<GateBead>,
+            With<Sky>,
+            With<Ripples>,
+            With<ValleyCamera>,
+        )>,
+    >,
+) {
+    let t = view.object_time;
+    let rings = !view.demo && matches!(f.page, Page::Flying | Page::Paused);
+    for mut actor in &mut actors {
+        let tr = &mut actor.transform;
+        if actor.camera.is_some() {
+            **tr = view.camera;
+        }
+        if actor.sky.is_some() {
+            tr.translation = view.camera.translation;
+        }
+        if actor.plane.is_some() {
+            **tr = view.plane;
+            *actor.visibility = if view.plane_visible {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+        }
+        if actor.prop.is_some() {
+            tr.rotation = Quat::from_rotation_z(t * 28.);
+        }
+        if let Some(rotor) = actor.rotor {
+            tr.rotation = rotor.0 * Quat::from_rotation_z(-0.61 * t);
+        }
+        if let Some(b) = actor.balloon {
+            tr.translation = b.base
+                + Vec3::new(
+                    1.5 * (b.phase + t * 0.14).sin(),
+                    1.1 * (t * 0.65 + b.phase).sin(),
+                    0.,
+                );
+        }
+        if actor.ripples.is_some() {
+            tr.translation.z = 0.28 * (t * 0.81).sin();
+        }
+        if let Some(i) = actor.gate.map(|g| g.0).or_else(|| actor.bead.map(|b| b.0)) {
+            *actor.visibility = if rings && i >= f.passed {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+            tr.rotation = Quat::from_rotation_z(t * 0.39 + PI * i as f32 / 5.);
+            if actor.bead.is_some() {
+                tr.scale = Vec3::splat(1.02 + 0.22 * (TAU * t * 1.25).sin());
+            }
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_ring_scores_once_and_restart_clears_the_run() {
+        let mut f = Flight::default();
+        f.launch();
+        for i in 0..COUNT {
+            f.next_z = gate(i).z + 0.1;
+            f.offset = Vec2::new(OFFSETS[i].0, OFFSETS[i].1);
+            f.step(1. / 30., Vec2::ZERO, false);
+            assert_eq!(f.hit, i + 1);
+        }
+        f.next_z = END + 0.1;
+        f.step(0.1, Vec2::ZERO, false);
+        assert_eq!(f.page, Page::Results);
+        f.launch();
+        assert_eq!((f.hit, f.best), (0, COUNT));
+    }
+    #[test]
+    fn pause_halts_movement() {
+        let mut f = Flight::default();
+        f.launch();
+        f.page = Page::Paused;
+        f.step(0.1, Vec2::ONE, true);
+        assert_eq!(f.next_z, START);
+        for i in 0..COUNT {
+            assert!(gate(i).y - RADIUS > 2.);
+        }
+    }
+}

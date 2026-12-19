@@ -1,0 +1,477 @@
+//! Piped lettering and ticket-shaped controls. All dimensions scale with the viewport.
+use crate::{flight::*, geometry::rgb};
+use bevy::{
+    picking::hover::Hovered,
+    prelude::*,
+    text::{FontSize, FontWeight},
+    ui::Pressed,
+    ui_widgets::{Activate, Button},
+};
+use shared_core::{config::PROJECT_NAME, DemoClock, DemoMoment, DialogueActive, GameMode};
+use std::f32::consts::TAU;
+
+const CHOC: u32 = 0x502439;
+const JAM: u32 = 0xbf2546;
+const CREAM: u32 = 0xfff3d2;
+const MINT: u32 = 0x11635e;
+
+#[derive(Component, PartialEq, Clone, Copy)]
+pub enum Panel {
+    Brand,
+    Menu,
+    Stage,
+    Score,
+    Instructions,
+    Feedback,
+    Pause,
+    Finish,
+    DemoInfo,
+}
+#[derive(Component, PartialEq, Clone, Copy)]
+pub enum Label {
+    Count,
+    Time,
+    Phase,
+    Feedback,
+    Medal,
+    Best,
+    Playback,
+}
+#[derive(Component)]
+pub struct Flavor(bool);
+
+struct Faces {
+    display: Handle<Font>,
+    copy: Handle<Font>,
+}
+impl Faces {
+    fn label(&self, s: impl Into<String>, size: f32, hex: u32, display: bool) -> impl Bundle {
+        let font = if display {
+            self.display.clone()
+        } else {
+            self.copy.clone()
+        };
+        (
+            Text::new(s.into()),
+            TextFont::from_font_size(FontSize::VMin(size))
+                .with_font(font)
+                .with_font_weight(FontWeight(if display { 400 } else { 840 })),
+            TextLayout::no_wrap(),
+            TextColor(rgb(hex)),
+            Pickable::IGNORE,
+        )
+    }
+}
+
+fn at(x: f32, y: f32) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: vw(x),
+        top: vh(y),
+        ..default()
+    }
+}
+fn lozenge(color: u32, node: Node) -> impl Bundle {
+    (
+        Node {
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border_radius: BorderRadius::MAX,
+            padding: UiRect::axes(vmin(2.6), vmin(0.93)),
+            ..node
+        },
+        BackgroundColor(rgb(color)),
+        BoxShadow::new(
+            rgb(0x4a2330).with_alpha(0.29),
+            px(0.),
+            vmin(0.42),
+            px(0.),
+            vmin(0.18),
+        ),
+    )
+}
+fn logo_line(
+    p: &mut ChildSpawnerCommands,
+    faces: &Faces,
+    value: &str,
+    y: f32,
+    size: f32,
+    color: u32,
+) {
+    // Each ring is an outline layer, like icing piped on the edge of a biscuit.
+    for (radius, drop, hex, count) in [
+        (1.51, 0.65, 0x4a2132, 16),
+        (1.16, 0.16, 0xfff0cd, 16),
+        (0.68, 0.14, 0x7e273b, 12),
+        (0., 0., color, 1),
+    ] {
+        for j in 0..count {
+            let a = j as f32 * TAU / count as f32;
+            p.spawn((
+                faces.label(value, size, hex, true),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: vmin(y + drop + radius * a.sin()),
+                    left: vmin(radius * a.cos()),
+                    width: percent(100.),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+            ))
+            .insert(TextLayout::no_wrap().with_justify(Justify::Center));
+        }
+    }
+}
+fn sweet_button(
+    p: &mut ChildSpawnerCommands,
+    faces: &Faces,
+    label: &str,
+    key: &str,
+    primary: bool,
+) -> Entity {
+    let dark = if primary { JAM } else { MINT };
+    let mut button = p.spawn((
+        Button,
+        Flavor(primary),
+        Hovered::default(),
+        BackgroundColor(rgb(dark)),
+        BorderColor::all(rgb(CREAM)),
+        Node {
+            width: vmin(35.2),
+            height: vmin(7.6),
+            border_radius: BorderRadius::MAX,
+            border: UiRect::all(vmin(0.43)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            padding: UiRect::left(vmin(3.2)).with_right(vmin(1.23)),
+            ..default()
+        },
+        BoxShadow::new(rgb(CHOC), px(0.), vmin(0.65), vmin(0.18), px(0.)),
+    ));
+    button.with_children(|b| {
+        b.spawn(faces.label(label, 3.65, CREAM, true));
+        b.spawn((
+            Node {
+                min_width: vmin(4.4),
+                height: vmin(4.35),
+                padding: UiRect::horizontal(vmin(1.18)),
+                border_radius: BorderRadius::all(vmin(1.42)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(rgb(CREAM)),
+            Pickable::IGNORE,
+        ))
+        .with_child(faces.label(key, 1.83, dark, false));
+    });
+    button.id()
+}
+
+pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
+    let faces = Faces {
+        display: server.load("fonts/LilitaOne.ttf"),
+        copy: server.load("fonts/Nunito.ttf"),
+    };
+    let (line1, line2) = PROJECT_NAME
+        .split_once(" and ")
+        .map(|(a, b)| (a, format!("& {b}")))
+        .unwrap_or((PROJECT_NAME, String::new()));
+    commands
+        .spawn((
+            Panel::Brand,
+            Node {
+                left: vw(23.),
+                top: vh(30.),
+                width: vmin(62.),
+                height: vmin(37.),
+                margin: UiRect::left(vmin(-31.)).with_top(vmin(-17.5)),
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+            UiTransform::from_rotation(Rot2::degrees(-5.)),
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            logo_line(p, &faces, line1, -0.5, 17.2, 0xfb5162);
+            if !line2.is_empty() {
+                logo_line(p, &faces, &line2, 14.75, 15.25, 0xffc451);
+            }
+            // The scattered sugar strands are actual UI shapes, not baked into the title.
+            for (x, y, angle, color) in [
+                (1., 2., -32., 0xf75672),
+                (4.3, 0., 6., 0xffc64d),
+                (57., 2., 30., 0x17c4ac),
+                (60., 5., 59., 0xf76269),
+                (0., 30., 32., 0x16a8ac),
+                (59., 32., -42., 0xf96076),
+            ] {
+                p.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: vmin(x),
+                        top: vmin(y),
+                        width: vmin(1.55),
+                        height: vmin(3.6),
+                        border_radius: BorderRadius::MAX,
+                        border: UiRect::all(vmin(0.29)),
+                        ..default()
+                    },
+                    BorderColor::all(rgb(CREAM)),
+                    UiTransform::from_rotation(Rot2::degrees(angle)),
+                    BackgroundColor(rgb(color)),
+                    Pickable::IGNORE,
+                ));
+            }
+        });
+    let mut play = None;
+    let mut demo = None;
+    commands
+        .spawn((
+            Panel::Menu,
+            Node {
+                left: vw(23.),
+                top: vh(54.7),
+                margin: UiRect::left(vmin(-17.6)),
+                position_type: PositionType::Absolute,
+                flex_direction: FlexDirection::Column,
+                row_gap: vmin(2.2),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ))
+        .with_children(|p| {
+            play = Some(sweet_button(p, &faces, "Take flight", "ENTER", true));
+            demo = Some(sweet_button(p, &faces, "Watch demo", "D", false));
+        });
+    commands
+        .entity(play.unwrap())
+        .observe(|_: On<Activate>, mut f: ResMut<Flight>| f.launch());
+    commands.entity(demo.unwrap()).observe(
+        |_: On<Activate>,
+         mut mode: ResMut<GameMode>,
+         mut moment: ResMut<DemoMoment>,
+         mut clock: ResMut<DemoClock>| {
+            *mode = GameMode::Demo;
+            *moment = DemoMoment::TitleCard;
+            *clock = DemoClock::default();
+        },
+    );
+    commands
+        .spawn((Panel::Stage, lozenge(CHOC, at(2.5, 4.))))
+        .with_child((Label::Phase, faces.label("", 2.22, CREAM, false)));
+    commands
+        .spawn((
+            Panel::Score,
+            Node {
+                position_type: PositionType::Absolute,
+                left: vw(2.6),
+                right: vw(2.6),
+                top: vh(4.),
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            },
+        ))
+        .with_children(|p| {
+            p.spawn(lozenge(CHOC, Node::default()))
+                .with_child((Label::Count, faces.label("", 2.6, CREAM, true)));
+            p.spawn(lozenge(MINT, Node::default()))
+                .with_child((Label::Time, faces.label("", 2.6, CREAM, true)));
+        });
+    commands.spawn((Panel::Instructions,Node{position_type:PositionType::Absolute,bottom:vh(3.4),width:percent(100.),justify_content:JustifyContent::Center,..default()}))
+        .with_child((lozenge(CHOC,Node::default()),children![faces.label("WASD   Steer      /      SPACE   Boost      /      F   Fire      /      P   Pause      /      R   Retry",2.04,CREAM,false)]));
+    commands
+        .spawn((
+            Panel::Feedback,
+            Node {
+                position_type: PositionType::Absolute,
+                top: vh(14.4),
+                width: percent(100.),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        ))
+        .with_child((
+            Label::Feedback,
+            faces.label("", 4.45, 0xfff5d8, true),
+            TextShadow {
+                offset: Vec2::new(1., 3.),
+                color: rgb(CHOC),
+            },
+        ));
+    commands
+        .spawn((
+            Panel::DemoInfo,
+            lozenge(
+                CHOC,
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: vw(2.5),
+                    top: vh(4.),
+                    ..default()
+                },
+            ),
+        ))
+        .with_child((Label::Playback, faces.label("", 1.94, CREAM, false)));
+    commands
+        .spawn((
+            Panel::Pause,
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100.),
+                height: percent(100.),
+                flex_direction: FlexDirection::Column,
+                row_gap: vmin(2.2),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(rgb(0x36192d).with_alpha(0.67)),
+        ))
+        .with_children(|p| {
+            p.spawn(faces.label("Flight paused", 9., CREAM, true));
+            p.spawn(faces.label(
+                "P   Resume        R   Restart        ESC   Main menu",
+                2.75,
+                CREAM,
+                false,
+            ));
+        });
+    commands
+        .spawn((
+            Panel::Finish,
+            Node {
+                position_type: PositionType::Absolute,
+                top: vh(29.),
+                left: vw(5.),
+                padding: UiRect::all(vmin(3.6)),
+                border_radius: BorderRadius::all(vmin(3.2)),
+                border: UiRect::all(vmin(0.55)),
+                flex_direction: FlexDirection::Column,
+                row_gap: vmin(1.4),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(rgb(CHOC)),
+            BorderColor::all(rgb(CREAM)),
+        ))
+        .with_children(|p| {
+            p.spawn(faces.label("Delivery complete!", 5.8, 0xffc451, true));
+            p.spawn((Label::Medal, faces.label("", 4.6, CREAM, true)));
+            p.spawn((Label::Best, faces.label("", 2.55, CREAM, false)));
+            p.spawn(faces.label(
+                "ENTER   Fly again      /      ESC   Menu",
+                2.18,
+                0xa2e4d3,
+                false,
+            ));
+        });
+}
+
+pub fn buttons(
+    mut q: Query<(
+        &Flavor,
+        &Hovered,
+        Has<Pressed>,
+        &mut BackgroundColor,
+        &mut UiTransform,
+    )>,
+) {
+    for (kind, hot, down, mut color, mut transform) in &mut q {
+        let tint = match (kind.0, hot.0) {
+            (true, true) => 0xe54459,
+            (true, false) => JAM,
+            (false, true) => 0x00867e,
+            (false, false) => MINT,
+        };
+        color.0 = rgb(tint);
+        transform.scale = Vec2::splat(if down {
+            0.96
+        } else if hot.0 {
+            1.045
+        } else {
+            1.
+        });
+    }
+}
+pub fn refresh(
+    f: Res<Flight>,
+    mode: Res<GameMode>,
+    moment: Res<DemoMoment>,
+    clock: Res<DemoClock>,
+    dialogue: Res<DialogueActive>,
+    mut panels: Query<(&Panel, &mut Node)>,
+    mut fields: Query<(&Label, &mut Text)>,
+) {
+    let demo = *mode == GameMode::Demo;
+    for (panel, mut node) in &mut panels {
+        let on = if demo {
+            match panel {
+                Panel::Brand => {
+                    matches!(*moment, DemoMoment::TitleCard | DemoMoment::EndCard) && !dialogue.0
+                }
+                Panel::DemoInfo | Panel::Stage => true,
+                _ => false,
+            }
+        } else {
+            match panel {
+                Panel::Brand | Panel::Menu => f.page == Page::Title,
+                Panel::Score | Panel::Instructions => f.page == Page::Flying && !dialogue.0,
+                Panel::Feedback => f.page == Page::Flying && f.feedback > 0.,
+                Panel::Pause => f.page == Page::Paused,
+                Panel::Finish => f.page == Page::Results,
+                _ => false,
+            }
+        };
+        let display = if on && !f.hidden {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    for (field, mut text) in &mut fields {
+        let s = match field {
+            Label::Count if !demo => format!("Sugar rings   {:02} / {COUNT:02}", f.hit),
+            Label::Time if !demo => format!(
+                "{:.1} s     ·     {:.0} m/s",
+                f.course_time,
+                6.3 + 4.8 * f.boost
+            ),
+            Label::Feedback if f.feedback > 0. => {
+                if f.clean {
+                    "Sweet!  +1".into()
+                } else {
+                    "Missed!".into()
+                }
+            }
+            Label::Medal if f.page == Page::Results => format!("{} of {COUNT} sugar rings", f.hit),
+            Label::Best if f.page == Page::Results => format!(
+                "Time   {:.1} s     ·     Best   {} / {COUNT}",
+                f.course_time, f.best
+            ),
+            Label::Phase if demo => {
+                let (idx, name) = match *moment {
+                    DemoMoment::TitleCard => (1, "Caramel Valley"),
+                    DemoMoment::FlightReveal => (2, "The frosting line"),
+                    DemoMoment::GingerbreadCollapse => (3, "Crumbs in the air"),
+                    DemoMoment::RhythmEncounter => (4, "Glaze attack"),
+                    DemoMoment::SourPatchBeat => (5, "Night shift"),
+                    DemoMoment::MarketCrash => (6, "Sugar crash"),
+                    DemoMoment::EndCard => (7, "Beyond the valley"),
+                };
+                format!("0{idx}   /   07      {name}")
+            }
+            Label::Playback if demo => format!(
+                "{:02}s      N   Next     R   Replay     Esc   Fly",
+                (moment.duration_secs() - clock.in_moment).max(0.).ceil() as u32
+            ),
+            _ => continue,
+        };
+        if text.0 != s {
+            text.0 = s;
+        }
+    }
+}
