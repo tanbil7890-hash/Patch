@@ -8,7 +8,7 @@ it and writes the result back into this file.
 ## How to ask for a build (do this EVERY time you need something compiled)
 
 1. `git pull --rebase --autostash origin main`
-2. Push your code changes first (the bot builds whatever is on `main`).
+2. Push your code changes first (Shloak compiles whatever is on `main`, or the branch you name).
 3. Add one line per command under **Requests**, exactly like this:
    ```
    - [ ] cargo test -p gameplay_economy
