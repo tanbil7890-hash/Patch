@@ -154,10 +154,10 @@ pub fn step_blood_sugar(
         return cues;
     }
 
-    // Apply explicit reliefs (Bitter Tea / Insulin / rhythm cardio bonus) even if elevated.
+    // Apply explicit reliefs (Bitter Tea / Insulin / rhythm cardio bonus) down to healthy fasting baseline.
     for &relief in reliefs {
         if relief > 0.0 {
-            *level = (*level - relief).max(0.0);
+            *level = (*level - relief).max(STARTING_SUGAR_LEVEL.min(*level));
         }
     }
 
