@@ -4,7 +4,9 @@ A candy valley is being bombed by aliens made of radioactive frosting. They only
 
 We made it in one day for the Roslyn Code Club hackathon. The theme was Sweets and Treats. Downloads for Mac and Linux are on the [releases page](https://github.com/tanbil7890-hash/Patch/releases).
 
-![Galactose Galore title screen](docs/images/title.png)
+**[Watch the trailer · 2 min 52 sec](https://tanbil7890-hash.github.io/Patch/)**
+
+[![Galactose Galore title screen](docs/images/title.png)](https://tanbil7890-hash.github.io/Patch/)
 
 <p align="center">
   <img src="docs/images/flight.png" alt="Dawn over Licorice Ridge" width="49%">
