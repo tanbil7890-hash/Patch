@@ -179,6 +179,20 @@ fn saucer(i: usize, t: f32) -> Vec3 {
         -2.6 + 2.7 * (0.94 * t + 2.9 * k).sin(),
     )
 }
+
+fn saucer_blocks_plane(plane: Vec3, eye: Vec3, pos: Vec3) -> bool {
+    let boom = eye - plane;
+    let offset = pos - plane;
+    let t = offset.dot(boom) / boom.length_squared().max(1e-6);
+    if t < 0. {
+        return false;
+    }
+    // Protect the full wingspan at the plane, tapering to the saucer radius at the eye.
+    let t = t.min(1.);
+    let clearance = 1.7 + 1.8 * (1. - t);
+    (offset - boom * t).length_squared() < clearance * clearance
+}
+
 pub fn animate(
     view: Res<Presentation>,
     f: Res<Flight>,
@@ -232,8 +246,9 @@ pub fn animate(
             Fx::Saucer(i) => {
                 let pos = if flying {
                     let pos = sprinkles::saucer(i, f.course_time);
-                    let ahead = f.air.pos.distance(pos);
-                    show = !f.volley.popped[i] && (0.0..55.).contains(&ahead);
+                    show = !f.volley.popped[i]
+                        && f.air.pos.distance_squared(pos) < 55. * 55.
+                        && !saucer_blocks_plane(f.air.pos, view.camera.translation, pos);
                     pos
                 } else if battle && i < 3 {
                     saucer(i, t)
@@ -384,6 +399,32 @@ pub fn animate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_missed_saucer_crosses_the_banked_replay_sightline() {
+        // Courier Flight at 5.30 s, including 1.60 s on the title screen.
+        let plane = Vec3::new(-2.88, 7.52, 43.53);
+        let eye = Vec3::new(-3.56, 9.79, 53.43);
+        let pos = sprinkles::saucer(0, 3.70);
+        assert!(saucer_blocks_plane(plane, eye, pos));
+    }
+
+    #[test]
+    fn saucer_clearance_tapers_and_follows_the_camera() {
+        let plane = Vec3::ZERO;
+        let eye = Vec3::Z * 10.;
+        let blocked = |pos| saucer_blocks_plane(plane, eye, pos);
+        assert!(!blocked(Vec3::NEG_Z * 2.));
+        assert!(!blocked(Vec3::new(4., 0., 5.)));
+        assert!(blocked(Vec3::new(2.5, 0., 2.)));
+        assert!(!blocked(Vec3::new(2.5, 0., 9.)));
+        assert!(blocked(eye));
+        assert!(!blocked(eye + Vec3::Z * 3.));
+        let side = Vec3::X * 5.;
+        assert!(!blocked(side));
+        assert!(saucer_blocks_plane(plane, Vec3::X * 10., side));
+    }
+
     #[test]
     fn five_shards_reset_without_drift() {
         for i in 0..5 {
