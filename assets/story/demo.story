@@ -1,0 +1,156 @@
+# Sweets and Treats -- the two-minute live demo.
+# Every scene here is played by the demo director on a fixed clock, so keep them short.
+# Format: crates/audio_narrative/STORY_FORMAT.md
+
+== demo_title
+@card
+@music title
+@auto 2.2
+* {PROJECT_NAME}
+* Two minutes out of World 1. The rest of the game is a good deal bigger.
+* Somewhere past the frosting line, the refinery whistle is still blowing.
+
+== flight_reveal
+@music flight
+@auto 1.8
+Ralsei [soft]: Oh... look. The sun's coming up over Licorice Ridge.
+Ralsei [happy]: The gumdrop fields glow a little at dawn. I never knew that. You can't tell from the ground.
+(pause 0.8)
+Ralsei [worried]: Those pink clouds to the east aren't clouds, are they. Sorry. Let's keep flying.
+
+== gingerbread_collapse
+@auto 1.6
+Ralsei [scared]: Oh! The whole roof just -- folded. Was anybody home?
+(pause 0.6)
+Ralsei [worried]: Nobody in the rubble, I think. Just the welcome mat. It still says welcome. Which is... a lot, right now.
+
+== rhythm_intro
+@music battle
+@auto 1.4
+Ralsei [scared]: Glazers, coming in low! They hum when they fly. On the beat. Did you know that? I didn't.
+Ralsei [determined]: So hit them on the beat. Um. Please. I'll count with you -- one, two...
+
+== rhythm_won
+@auto 1.6
+Ralsei [laughing]: You did it! They just went splat. In time, even!
+Ralsei [soft]: Sorry, I'm still shaking a little. Good shaking.
+
+== rhythm_lost
+@auto 1.6
+Ralsei [worried]: Oh... they got past us. We're still here, though. Mostly.
+Ralsei [determined]: Listen for the big drum next time. I'll tap my foot louder.
+
+== sour_patch_break
+@music lullaby
+@auto 2.6
+* Behind the refinery. Night shift break. The air tastes like burnt sugar.
+Pip [happy]: Guess how many sprinkles I counted last night before I fell asleep. Guess. Ralsei, guess.
+Ralsei [soft]: Oh -- um. Forty?
+Pip: Three hundred and six. Then one rolled under the bunk, so three hundred and five.
+(pause 1.0)
+Pip [quiet]: Old Tart... were you ever really sour? Like, the sourest?
+Old Tart [tired]: Could pucker a foreman at forty feet.
+(pause 1.6)
+Fizz [quiet]: First they're sour, then they're sweet. They print it on the box. Like it's a nice thing.
+Old Tart [soft]: Line wears the sour off you. Then you're sweet. Then they don't need you so much.
+(pause 1.4)
+Fizz [angry]: Pip. Drink your water.
+* Ralsei pours the last of his thermos into Pip's dented cup. Then, without asking, into Old Tart's.
+Old Tart [soft]: ...Still warm. Huh.
+
+== market_crash
+@music crash
+@auto 1.6
+* The board over the gate clicks over. Gingerbread Futures, down thirty-eight. The houses we flattened.
+Fizz [tired]: Wages get cut Monday. Sour line first. It's always the sour line first.
+Ralsei [worried]: Oh... I'm so sorry. And -- your sugar's spiking. Maybe put the taffy down? Just for a bit?
+
+== sugar_warning
+@auto 1.6
+Ralsei [worried]: Your hands are a little shaky. Maybe a glass of water before the next gumdrop?
+
+== sugar_critical
+@auto 1.6
+Ralsei [scared]: Oh -- your sugar's way too high. No more candy. I'm not joking. I'm very bad at joking.
+(pause 0.5)
+Ralsei [worried]: Water. Sit. I'll keep watch.
+
+== diabetes_game_over
+@music none
+@auto 2.0
+* Too much sugar. Your body called a time-out.
+Ralsei [soft]: Let's rest. Nobody wins a candy war by eating the whole war.
+Ralsei [happy]: I'll find you a plain cracker. A very boring one. Then we try again.
+
+== demo_end
+@card
+@music end
+@auto 2.4
+* That was a sliver.
+* More worlds past the Sugar Moon. A market that never closes. A refinery line about to put its scoops down.
+* Old Tart has a story, too. It takes a while to tell.
+* Thank you for playing {PROJECT_NAME}.
+
+# ---------------------------------------------------------------------------
+# Bark pools: one-liners, played in order and cycling. Keep them under 70 chars.
+# ---------------------------------------------------------------------------
+
+~~ bark_flight
+Ralsei [happy]: The wind's warm up here. Smells like caramel.
+Ralsei [worried]: Mind the licorice cables!
+Ralsei: Is that a cotton candy cloud or a Glaze one? Oh. Never mind.
+Pip [happy]: You're FLYING. Can I -- no? Okay.
+Ralsei [soft]: I've never been this high. Don't tell anyone I'm scared.
+Ralsei [laughing]: That bird looked at us like we owed it money.
+Ralsei: Lean left. Er -- your left.
+
+~~ bark_gingerbread
+Ralsei [worried]: Sorry, house!
+Ralsei [sad]: There were little curtains in that window...
+Ralsei: Oh, the icing just -- unzipped.
+Fizz [angry]: Somebody's paying for that roof. Bet it's not the foreman.
+Pip: Whoa. Do it again. Wait, no. Don't.
+Ralsei [worried]: Crumbs everywhere. Is that a doorknob?
+Ralsei [quiet]: I hope they took the cat.
+
+~~ bark_hit_perfect
+Ralsei [laughing]: Right on the beat!
+Ralsei [happy]: Oh! I felt that one in my ears.
+Ralsei: Splat. Exactly on two.
+Pip [happy]: SLIMED. Fizz, did you see?
+Fizz: Okay. That was pretty good.
+Ralsei [determined]: Yes! Keep that tempo!
+Ralsei [soft]: You and the drum are friends now.
+
+~~ bark_hit
+Ralsei: Got one!
+Ralsei [happy]: A little early, but it counts!
+Pip: Ew. It went everywhere.
+Ralsei [worried]: Close! Listen for the kick drum.
+Ralsei: That'll do. That'll definitely do.
+Ralsei [determined]: Another one, coming in on the off-beat.
+
+~~ bark_miss
+Ralsei [worried]: Oh -- missed. Next one!
+Ralsei [scared]: That one's still coming!
+Fizz [tired]: Swing and a miss.
+Ralsei: Wait for the drum... wait...
+Ralsei [soft]: Breathe. The beat comes back around.
+Ralsei [worried]: Sorry, I counted wrong. That was my fault. Probably.
+
+~~ bark_market
+Ralsei [worried]: Is it bad that the number going up makes me nervous?
+Ralsei: Licorice Bonds are flat. Like licorice.
+Ralsei [scared]: Oh! It went red. Is red bad? Red is bad.
+Pip: Is there a candy called Pip? I'd buy it.
+Fizz [tired]: Somebody's getting rich off this. Guess who it isn't.
+Ralsei [quiet]: Every one of those numbers is somebody's shift.
+Ralsei [happy]: Up three! I think. I might be holding it upside down.
+
+~~ bark_sugar
+Ralsei [worried]: Maybe slow down on the gumdrops?
+Ralsei: Water break. I insist. Politely.
+Old Tart [tired]: Eat a pretzel, kid. Trust me.
+Ralsei [soft]: How are you feeling? Honestly?
+Ralsei [worried]: You're looking a bit fizzy around the edges.
+Ralsei [happy]: I packed carrot sticks! ...From where? Don't ask.
