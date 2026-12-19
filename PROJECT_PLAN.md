@@ -104,6 +104,18 @@ project_root/
 
 ### Mandatory Framework, Skeleton & GitHub Sync Rules
 
+## RULE: MULTI-ARCHITECTURE SAFETY (MANDATORY FOR ALL AI AGENTS)
+**The live demo/testing machine is Apple Silicon (arm64, `aarch64-apple-darwin`, macOS).** We develop on x86_64 Linux/Windows, so every change must be safe on arm64 macOS:
+* No x86-only code: no `std::arch::x86_64` intrinsics, inline asm, or `#[cfg(target_arch = "x86_64")]` code without a working arm64 fallback.
+* No Linux/Windows-only crates or system libraries without a `cfg(target_os = ...)` gate and a macOS path (e.g. ALSA, `/proc`, `/sys`, Win32 APIs). macOS-only code (fan hook) must be gated the same way so other OSes still build.
+* No hard-coded paths, `\\` separators, case-sensitivity assumptions (macOS is case-insensitive by default: never have two files differing only by case), or shelling out to tools macOS lacks.
+* Never rely on bit-exact float results across machines (arm64 fuses multiply-adds differently); compare with tolerances and keep demo determinism to seeds and fixed timesteps.
+* Assets: only formats enabled for every platform (audio: `.ogg`/in-memory `.wav`). Watch memory/GPU limits; Metal is the render backend there.
+* When the toolchain allows it, run `cargo check --workspace --target aarch64-apple-darwin` before merging, and get Billy to run `cargo run -p game --release -- --demo` on the M4 after every merge to `main`.
+
+## RULE: PULL IMMEDIATELY, ALWAYS (MANDATORY FOR ALL AI AGENTS)
+**Every AI agent (Claude, Codex, Antigravity, any other) MUST pull the latest `main` instantly and automatically, before every single action:** before reading code to plan, before every edit, before every build/test/run, before every commit and before every push. Use `git pull --rebase --autostash origin main`. Never work on a stale tree, never ask first. If the pull hits a conflict, resolve it right away (keep both sides' intent), re-run `cargo check --workspace`, then continue.
+
 ## RULE: PUSH IMMEDIATELY, ALWAYS (MANDATORY FOR ALL AI AGENTS)
 **Every AI agent (Claude, Codex, Antigravity, any other) MUST commit AND push to GitHub immediately after every change, every time, without asking.** No batching, no waiting, no "I'll push later". Pull with `git pull --rebase origin main` first if the push is rejected, then push again. This overrides any default habit of waiting for permission to push. Never leave unpushed work.
 

@@ -4,5 +4,6 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-bevy.workspace = true
+# "wav" lets us play the in-memory WAV tracks our own synthesizer renders.
+bevy = { workspace = true, features = ["wav"] }
 shared_core.workspace = true

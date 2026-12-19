@@ -1,14 +1,100 @@
 //! Shared config, events and components. Add new cross-crate types here FIRST,
 //! push to `main`, then announce in team chat (Skeleton-First Rule).
+//!
+//! Bevy 0.20 note: buffered events are called *messages*. Derive `Message`,
+//! read them with `MessageReader<T>`, send them with `MessageWriter<T>`.
+//! `SharedCorePlugin` registers every message below, so add it once (the
+//! `game` binary does) and never call `add_message` for these types yourself.
 pub mod config;
+pub mod demo;
 
 use bevy::prelude::*;
 
-/// Emitted on every rhythm-grid beat.
-#[derive(Event, Debug, Clone, Copy)]
+pub use demo::{DemoClock, DemoDirectorPlugin, DemoMoment};
+
+/// Registers every shared message and resource. Safe to add more than once.
+pub struct SharedCorePlugin;
+
+impl Plugin for SharedCorePlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<BeatEvent>()
+            .add_message::<GingerbreadDestroyedEvent>()
+            .add_message::<NarrativeCue>()
+            .add_message::<CompanionLine>()
+            .init_resource::<GameMode>()
+            .init_resource::<SongPosition>()
+            .init_resource::<FlightVelocity>()
+            .init_resource::<BloodSugarLevel>()
+            .init_resource::<DialogueActive>()
+            .init_resource::<ActiveBeatmap>();
+    }
+
+    fn is_unique(&self) -> bool {
+        false
+    }
+}
+
+/// Emitted on every rhythm-grid beat (by `audio_narrative`'s beat clock).
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BeatEvent {
     pub index: u64,
 }
+
+/// Where the music is right now. Written every frame by `audio_narrative`;
+/// the rhythm judge reads this to score hits (compare `seconds` to note times).
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct SongPosition {
+    /// Seconds since the current track's first beat (negative during count-in).
+    pub seconds: f64,
+    /// Fractional beat index (`seconds * bpm / 60`).
+    pub beat: f64,
+    pub bpm: f64,
+    /// True while a track is actually playing.
+    pub playing: bool,
+}
+
+impl Default for SongPosition {
+    fn default() -> Self {
+        Self {
+            seconds: 0.0,
+            beat: 0.0,
+            bpm: 120.0,
+            playing: false,
+        }
+    }
+}
+
+/// One note in a rhythm chart. `lane` 0..=3 maps to the four combat inputs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BeatNote {
+    /// Beat index (fractional allowed, e.g. 4.5 = an eighth note).
+    pub beat: f64,
+    pub lane: u8,
+}
+
+/// A rhythm chart, written by `audio_narrative`, judged by `gameplay_economy`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Beatmap {
+    pub name: String,
+    pub bpm: f64,
+    /// Seconds from the start of the audio file to beat 0.
+    pub offset_secs: f64,
+    pub notes: Vec<BeatNote>,
+}
+
+impl Beatmap {
+    pub fn secs_per_beat(&self) -> f64 {
+        60.0 / self.bpm
+    }
+    /// Song time (same clock as `SongPosition::seconds`) when `note` should be hit.
+    pub fn note_time(&self, note: &BeatNote) -> f64 {
+        note.beat * self.secs_per_beat()
+    }
+}
+
+/// The chart for the encounter that is playing now (None outside encounters).
+#[derive(Resource, Debug, Clone, Default)]
+pub struct ActiveBeatmap(pub Option<Beatmap>);
 
 /// Player flight speed (drives macOS fan modulation).
 #[derive(Resource, Debug, Default, Clone, Copy)]
@@ -18,9 +104,43 @@ pub struct FlightVelocity(pub f32);
 #[derive(Resource, Debug, Default, Clone, Copy)]
 pub struct BloodSugarLevel(pub f32);
 
-#[derive(Event, Debug, Clone, Copy)]
+#[derive(Message, Debug, Clone, Copy)]
 pub struct GingerbreadDestroyedEvent {
     pub position: Vec3,
+}
+
+/// True while a dialogue box is on screen. Gameplay crates should ignore
+/// player input (and may pause hazards) while this is true.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct DialogueActive(pub bool);
+
+/// "Something story-worthy just happened." Any crate may send one; the
+/// narrative crate answers with companion barks, music changes or scenes.
+#[derive(Message, Debug, Clone, PartialEq)]
+pub enum NarrativeCue {
+    FlightStarted,
+    GingerbreadCollapsed,
+    RhythmEncounterStarted,
+    RhythmHit { perfect: bool },
+    RhythmMiss,
+    RhythmEncounterWon,
+    RhythmEncounterLost,
+    MarketCrash { commodity: String, percent_drop: f32 },
+    /// Blood sugar crossed into the warning band (gameplay decides where).
+    SugarWarning,
+    SugarCritical,
+    /// Lose condition hit.
+    DiabetesGameOver,
+    /// Start a named scene from the story script (see `assets/story/`).
+    PlayScene(String),
+}
+
+/// A line of dialogue that just started showing. Other crates can use it for
+/// lip flaps, camera framing, or ducking SFX.
+#[derive(Message, Debug, Clone, PartialEq)]
+pub struct CompanionLine {
+    pub speaker: String,
+    pub text: String,
 }
 
 /// Full game vs. quick guided demo (see PROJECT_PLAN.md section 8).
@@ -33,7 +153,11 @@ pub enum GameMode {
 
 impl GameMode {
     pub fn from_args() -> Self {
-        if std::env::args().any(|a| a == "--demo") {
+        Self::from_arg_list(std::env::args())
+    }
+
+    pub fn from_arg_list<I: IntoIterator<Item = S>, S: AsRef<str>>(args: I) -> Self {
+        if args.into_iter().any(|a| a.as_ref() == "--demo") {
             GameMode::Demo
         } else {
             GameMode::Full
@@ -48,5 +172,21 @@ mod tests {
     #[test]
     fn default_mode_is_full() {
         assert_eq!(GameMode::default(), GameMode::Full);
+    }
+
+    #[test]
+    fn demo_flag_parsed() {
+        assert_eq!(GameMode::from_arg_list(["game", "--demo"]), GameMode::Demo);
+        assert_eq!(GameMode::from_arg_list(["game"]), GameMode::Full);
+    }
+
+    #[test]
+    fn plugin_registers_messages() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins).add_plugins(SharedCorePlugin);
+        app.world_mut().write_message(BeatEvent { index: 3 });
+        app.update();
+        assert!(app.world().contains_resource::<SongPosition>());
+        assert!(app.world().contains_resource::<DialogueActive>());
     }
 }

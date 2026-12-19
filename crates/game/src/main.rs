@@ -12,6 +12,10 @@ fn main() {
             ..default()
         }))
         .add_plugins((
+            shared_core::SharedCorePlugin,
+            shared_core::DemoDirectorPlugin,
+        ))
+        .add_plugins((
             world_3d_art::World3dArtPlugin,
             audio_narrative::AudioNarrativePlugin,
             gameplay_economy::GameplayEconomyPlugin,
