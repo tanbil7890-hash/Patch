@@ -12,11 +12,11 @@ use bevy::{
     text::{FontSize, FontWeight},
 };
 
-const INK: u32 = 0x421e33;
-const CREAM: u32 = 0xfff4d7;
-const GOLD: u32 = 0xffca4b;
-const MINT: u32 = 0x70ffdd;
-const RED: u32 = 0xff5368;
+const INK: u32 = 0x201d36;
+const CREAM: u32 = 0xffe9c9;
+const GOLD: u32 = 0xf1c77f;
+const MINT: u32 = 0xa9e1d6;
+const RED: u32 = 0xf6838b;
 const MAP: f32 = 19.;
 const PILOTS: usize = 8;
 
@@ -142,7 +142,7 @@ fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                         padding: UiRect::axes(vmin(0.85), vmin(0.18)),
                         ..absolute()
                     },
-                    BackgroundColor(rgb(0xb22346).with_alpha(0.93)),
+                    BackgroundColor(rgb(0x843955).with_alpha(0.93)),
                     TextShadow {
                         offset: Vec2::Y,
                         color: rgb(INK),
@@ -682,7 +682,7 @@ fn refresh(
             }
             Tag(i) => {
                 if let Some(mut bg) = bg {
-                    bg.0 = rgb(if atlas.is_some() { 0x027a75 } else { 0xb22346 }).with_alpha(0.93);
+                    bg.0 = rgb(if atlas.is_some() { 0x335b6a } else { 0x843955 }).with_alpha(0.93);
                 }
                 display(&mut node, tags[i].is_some());
                 if let Some((p, dist)) = tags[i] {

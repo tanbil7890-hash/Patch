@@ -18,10 +18,10 @@ use crate::rhythm::{
 use crate::{CampaignActivity, DemoOnlyEconomy};
 
 // Editorial apothecary / broadsheet palette.
-const BG_INK: Color = Color::srgba(0.11, 0.09, 0.08, 0.92);
+const BG_INK: Color = Color::srgba(0.09, 0.08, 0.16, 0.95);
 const BG_CARD: Color = Color::srgba(0.16, 0.13, 0.11, 0.95);
 const BG_ROW_SELECTED: Color = Color::srgba(0.26, 0.21, 0.16, 0.96);
-const BORDER_BRASS: Color = Color::srgb(0.49, 0.40, 0.29);
+const BORDER_BRASS: Color = Color::srgb(0.72, 0.58, 0.43);
 const BORDER_ALERT: Color = Color::srgb(0.86, 0.29, 0.21);
 const TEXT_CREAM: Color = Color::srgb(0.95, 0.91, 0.83);
 const TEXT_MUTED: Color = Color::srgb(0.71, 0.64, 0.53);
@@ -29,16 +29,16 @@ const COLOR_GAIN: Color = Color::srgb(0.36, 0.72, 0.35);
 const COLOR_LOSS: Color = Color::srgb(0.86, 0.30, 0.22);
 const COLOR_AMBER: Color = Color::srgb(0.89, 0.65, 0.24);
 const COLOR_SLIME: Color = Color::srgb(0.68, 0.88, 0.26);
-const COCOA: Color = Color::srgba(0.24, 0.105, 0.17, 0.95);
-const ICING: Color = Color::srgb(1., 0.94, 0.78);
-const MINT: Color = Color::srgb(0.54, 0.91, 0.76);
-const CHERRY: Color = Color::srgb(1., 0.53, 0.55);
+const COCOA: Color = Color::srgba(0.095, 0.087, 0.174, 0.95);
+const ICING: Color = Color::srgb(1., 0.948, 0.863);
+const MINT: Color = Color::srgb(0.675, 0.804, 0.75);
+const CHERRY: Color = Color::srgb(0.916, 0.618, 0.686);
 const SPARK_BARS: usize = 10;
 const COLOR_LANE_ACCENT: [Color; 4] = [
-    Color::srgb(0.86, 0.36, 0.28), // D: Cherry Red
-    Color::srgb(0.89, 0.67, 0.24), // F: Lemon Yellow
-    Color::srgb(0.45, 0.78, 0.36), // J: Sour Green
-    Color::srgb(0.36, 0.66, 0.82), // K: Blue Raspberry
+    Color::srgb(0.80, 0.39, 0.46), // D: Cherry Red
+    Color::srgb(0.90, 0.717, 0.432), // F: Lemon Yellow
+    Color::srgb(0.48, 0.72, 0.53), // J: Sour Green
+    Color::srgb(0.48, 0.61, 0.81), // K: Blue Raspberry
 ];
 
 const MAX_RENDERED_NOTES: usize = 24;

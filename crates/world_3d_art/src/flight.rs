@@ -219,7 +219,7 @@ fn rope(color: u32) -> Mesh {
         let col = if (u * 18. + v).fract() > 0.48 {
             color
         } else {
-            0xfff3c8
+            0xe6d5be
         };
         (dir * 2.46 + n * 0.151, n, pigment(col))
     });
@@ -230,7 +230,7 @@ fn rope(color: u32) -> Mesh {
             p,
             Vec3::new(0.18, 0.095, 0.092),
             Quat::from_rotation_z(a),
-            pigment(0xffbe35),
+            pigment(0xefba78),
             8,
         );
     }
@@ -263,7 +263,7 @@ pub fn hangar(
                 ));
             }
         });
-    let styles = [0xed3055, 0x09a894, 0xf18a19].map(|color| meshes.add(rope(color)));
+    let styles = [0xc7617a, 0x539892, 0xd08a51].map(|color| meshes.add(rope(color)));
     let mesh = styles[0].clone();
     commands.insert_resource(GateMeshes(styles));
     let mat = mats.add(StandardMaterial {
@@ -274,7 +274,7 @@ pub fn hangar(
     });
     let center = meshes.add(Sphere::new(0.22).mesh().uv(12, 8));
     let gold = mats.add(StandardMaterial {
-        base_color: rgb(0xffcf45),
+        base_color: rgb(0xf7cf88),
         emissive: LinearRgba::rgb(1.8, 0.54, 0.018),
         ..default()
     });

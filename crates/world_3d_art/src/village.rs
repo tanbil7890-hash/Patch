@@ -153,7 +153,7 @@ pub fn village(
                     p,
                     dice.range(0.72, 1.23),
                     side,
-                    dice.pick(&[0xe33c57, 0x23ae9f, 0xf39324]),
+                    dice.pick(&[0xae5368, 0x629e9d, 0xd39174]),
                 );
             } else {
                 commands.spawn((
@@ -183,7 +183,7 @@ pub fn village(
             continue;
         }
         let scale = dice.range(0.45, 1.28);
-        let base = dice.pick(&[0x268e76, 0x33ad7c, 0x4eb684, 0x8dcb70]);
+        let base = dice.pick(&[0x446777, 0x508187, 0x5e9290, 0x8fa68f]);
         for j in -1..=1 {
             let h = scale * dice.range(0.22, 0.59);
             trim.sweet(
@@ -264,14 +264,14 @@ fn bridge(cake: &mut Batch, sweets: &mut Batch, z: f32) {
             p,
             Vec3::new(0.45, 0.29, 2.62),
             q,
-            if i % 2 == 0 { 0xc46d38 } else { 0xdf9653 },
+            if i % 2 == 0 { 0x925868 } else { 0xbc816b },
         );
         for side in [-1., 1.] {
             let j = p + Vec3::Z * (1.23 * side);
-            cake.box_at(j - Vec3::Y * 0.23, Vec3::new(0.49, 0.32, 0.25), q, 0x773927);
+            cake.box_at(j - Vec3::Y * 0.23, Vec3::new(0.49, 0.32, 0.25), q, 0x604052);
             if i % 3 == 0 {
                 sweets.rod(j, j + Vec3::Y * 0.89, 0.097, 0xf9e2b2);
-                sweets.candy(j + Vec3::Y * 0.92, Vec3::splat(0.17), 0xe83751);
+                sweets.candy(j + Vec3::Y * 0.92, Vec3::splat(0.17), 0xbb6c70);
             }
             if i < 13 {
                 let end = point(u + 0.47) + Vec3::Z * (1.23 * side);

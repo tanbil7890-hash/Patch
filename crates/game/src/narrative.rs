@@ -59,8 +59,8 @@ fn dress_dialogue(
     use bevy::text::{FontSize, FontWeight};
     let copy = assets.load("fonts/Nunito.ttf");
     let display = assets.load("fonts/LilitaOne.ttf");
-    let cream = Color::srgb_u8(255, 239, 202);
-    let chocolate = Color::srgba_u8(61, 25, 43, 239);
+    let cream = Color::srgb_u8(241, 215, 170);
+    let chocolate = Color::srgba_u8(27, 24, 47, 239);
     for (entity, tag, node, font) in &mut parts {
         if let Some(mut font) = font {
             let (size, headline) = match tag {
@@ -137,7 +137,7 @@ fn dress_cards(
                     node.display = Display::None;
                 }
                 if let Some(mut bg) = bg {
-                    bg.0 = Color::srgba_u8(65, 27, 45, 238);
+                    bg.0 = Color::srgba_u8(27, 24, 47, 238);
                 }
             }
             UiPart::CardRule | UiPart::CardTitle if title => node.display = Display::None,

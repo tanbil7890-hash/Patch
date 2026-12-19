@@ -16,6 +16,7 @@ mod campaign;
 mod chase;
 mod confection;
 mod effects;
+mod evening;
 mod flight;
 mod geometry;
 mod hud;
@@ -54,6 +55,7 @@ impl Plugin for World3dArtPlugin {
         battlefield::install(app);
         air_fx::install(app);
         air_hud::install(app);
+        evening::install(app);
         app.init_resource::<Flight>()
             .init_resource::<CampaignView>()
             .init_resource::<HouseTargets>()
@@ -61,11 +63,11 @@ impl Plugin for World3dArtPlugin {
             .init_resource::<GameMode>()
             .init_resource::<DemoMoment>()
             .insert_resource(GlobalAmbientLight {
-                color: rgb(0xfff2f4),
-                brightness: 468.,
+                color: rgb(0xb3b9ef),
+                brightness: 515.,
                 ..default()
             })
-            .insert_resource(ClearColor(rgb(0xffdaaf)))
+            .insert_resource(ClearColor(rgb(landscape::VEIL)))
             .add_systems(
                 Startup,
                 (
@@ -108,15 +110,15 @@ struct ValleyCamera;
 
 fn lighting(mut commands: Commands) {
     commands.spawn((
-        Name::new("Honey sunlight"),
+        Name::new("Last light over the valley"),
         confection::KeyLight(true),
         DirectionalLight {
-            color: rgb(0xffedd7),
-            illuminance: 11_800.,
+            color: rgb(0xffbc83),
+            illuminance: 6950.,
             shadow_maps_enabled: true,
             ..default()
         },
-        Transform::from_xyz(-26., 38., 22.).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(-26., 13.2, -32.).looking_at(Vec3::ZERO, Vec3::Y),
         CascadeShadowConfigBuilder {
             num_cascades: 3,
             first_cascade_far_bound: 11.,
@@ -126,14 +128,14 @@ fn lighting(mut commands: Commands) {
         .build(),
     ));
     commands.spawn((
-        Name::new("Blueberry rim light"),
+        Name::new("Blue hour skylight"),
         confection::KeyLight(false),
         DirectionalLight {
-            color: rgb(0xb7dfff),
-            illuminance: 3600.,
+            color: rgb(0xa9c2ff),
+            illuminance: 4370.,
             ..default()
         },
-        Transform::from_xyz(15., 13., -30.).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(16., 31., 27.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.spawn((
         Name::new("Valley camera"),
@@ -147,14 +149,14 @@ fn lighting(mut commands: Commands) {
         }),
         ColorGrading {
             global: ColorGradingGlobal {
-                post_saturation: 1.17,
-                exposure: 0.035,
+                post_saturation: 0.89,
+                exposure: 0.015,
                 ..default()
             },
             ..default()
         },
         DistanceFog {
-            color: rgb(0xc4dcf6),
+            color: rgb(landscape::VEIL),
             falloff: FogFalloff::Linear {
                 start: 24.,
                 end: 142.,
@@ -162,7 +164,7 @@ fn lighting(mut commands: Commands) {
             ..default()
         },
         Bloom {
-            intensity: 0.045,
+            intensity: 0.075,
             ..Bloom::NATURAL
         },
         Transform::from_xyz(0., 8., 21.).looking_at(Vec3::new(0., 6., 0.), Vec3::Y),

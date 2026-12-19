@@ -66,14 +66,14 @@ const CROSSING: f32 = 198.;
 // Twelve candy orchards in the gaps between fields. Their distinct fruit
 // colors give the pilot recognizable landmarks on either side of the valley.
 const GROVES: [(f32, f32, u32); 12] = [
-    (-110., -52., 0xe74563),
-    (-126., 33., 0xf59148),
-    (-154., 119., 0xffbb4c),
+    (-110., -52., 0xb56882),
+    (-126., 33., 0xd48967),
+    (-154., 119., 0xd9ad8b),
     (-106., 244., 0xf9909b),
     (-255., 222., 0xac72b3),
-    (-202., -242., 0xe95a78),
+    (-202., -242., 0xb95e79),
     (122., 50., 0xff9453),
-    (134., -62., 0xa777ba),
+    (134., -62., 0x836aa1),
     (148., -123., 0x36af99),
     (97., -261., 0xf79894),
     (218., -241., 0xec5571),
@@ -225,7 +225,7 @@ fn meadow(x: f32, z: f32) -> (Vec3, Vec3, Vec3) {
         _ => 0x91d9b2,
     };
     color = color.lerp(pigment(crop_color) * furrow, field_mask * 0.89);
-    let bank = pigment(0xf5b779).lerp(pigment(0xffefbd), ease(d / 1.3));
+    let bank = pigment(0xc68e78).lerp(pigment(0xf3c5a8), ease(d / 1.3));
     color = bank.lerp(color, ease((d - 1.5) / 1.8));
     let track = (d - 5.4).abs().min((z.abs() - road(x)).abs());
     let shoulder = ease((3.4 - track) / 1.85) * ease(d / 2.5);
@@ -238,12 +238,12 @@ fn meadow(x: f32, z: f32) -> (Vec3, Vec3, Vec3) {
     let outer = ease(margin(x, z) / 19.);
     if outer < 1. {
         let patch = 0.44 + 0.23 * (x * 0.55 + z * 0.22).sin() + 0.12 * (x * 1.65 - z * 0.54).cos();
-        let meadow = pigment(0x57bc96).lerp(pigment(0xbbde85), patch) * normal.y.powf(0.65);
-        let grass = meadow.lerp(pigment(0x32958d), ease((d - 11.) / 20.) * 0.72);
+        let meadow = pigment(0x528d91).lerp(pigment(0xa6bab0), patch) * normal.y.powf(0.65);
+        let grass = meadow.lerp(pigment(0x485b7f), ease((d - 11.) / 20.) * 0.72);
         let road = ease((1.68 - (x - path(z, (x - spine).signum())).abs()) / 0.6);
         let edge = bank
             .lerp(grass, ease((d - 1.05) * 2.2))
-            .lerp(pigment(0xf5cc8c), road);
+            .lerp(pigment(0xd7ad99), road);
         color = edge.lerp(color, outer);
     }
     (Vec3::new(x, y, z), normal, color)
@@ -266,7 +266,7 @@ fn canals(batch: &mut Batch, side: f32) {
         let x = spine + (2. * u - 1.) * (radius + 0.5);
         let ripple = (u * TAU * 3. + z * 0.21).sin();
         let light = 0.5 + ripple * 0.16 + 0.24 * (u * TAU * 0.5).sin();
-        let syrup = pigment(0x99421f).lerp(pigment(0xfc9f39), light);
+        let syrup = pigment(0x664760).lerp(pigment(0xe49a73), light);
         let teal = pigment(0x117c99).lerp(pigment(0x4de1d1), light);
         let color = syrup.lerp(teal, ease((z.abs() - EDGE_Z) / 24.));
         (Vec3::new(x, 0.045 + 0.013 * ripple, z), Vec3::Y, color)

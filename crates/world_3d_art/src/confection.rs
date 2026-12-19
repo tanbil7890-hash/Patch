@@ -1,18 +1,18 @@
 //! Lighting follows the demo clock rather than wall time, including on restart and skip.
-use super::{flight::Presentation, geometry::*, landscape::Sky, village::MILL, ValleyCamera};
-use bevy::{
-    light::{NotShadowCaster, NotShadowReceiver},
-    prelude::*,
+use super::{
+    flight::Presentation,
+    geometry::*,
+    landscape::{Sky, VEIL},
+    village::MILL,
+    ValleyCamera,
 };
+use bevy::{light::NotShadowCaster, prelude::*};
 use shared_core::{config::DEMO_SEED, DemoMoment};
-use std::f32::consts::TAU;
 
 #[derive(Component)]
 pub struct KeyLight(pub bool);
 #[derive(Component)]
 pub struct NightLight;
-#[derive(Component)]
-pub struct AfterDark;
 #[derive(Component)]
 pub struct Lantern;
 #[derive(Component)]
@@ -22,6 +22,7 @@ pub struct Palette {
     twilight: f32,
     dawn: f32,
     alarm: f32,
+    aerial: bool,
 }
 
 fn ramp(t: f32) -> f32 {
@@ -44,6 +45,7 @@ fn grade(view: &Presentation, moment: DemoMoment) -> Palette {
         _ => 0.,
     };
     Palette {
+        aerial: false,
         twilight,
         dawn: if moment == DemoMoment::TitleCard {
             0.23 + 0.7 * (1. - ramp(t / 5.))
@@ -65,39 +67,11 @@ pub fn decorations(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let mut rng = Dice(DEMO_SEED ^ 0x51a);
-    let mut sprinkles = Batch::default();
-    for _ in 0..970 {
-        let a = rng.unit() * TAU;
-        let y = rng.range(0.074, 0.94);
-        let r = (1. - y * y).sqrt();
-        let center = Vec3::new(a.cos() * r, y, a.sin() * r) * 195.;
-        let size = rng.range(0.062, 0.40);
-        let color = pigment(rng.pick(&[0xffc864, 0xe2feff, 0xffcded])) * 3.4;
-        sprinkles.sweet(center, Vec3::splat(size), Quat::IDENTITY, color, 6);
-        if size > 0.35 {
-            sprinkles.sweet(
-                center,
-                Vec3::new(0.092, 1.18, 0.092),
-                Quat::IDENTITY,
-                color,
-                6,
-            );
-        }
-    }
     let luminous = materials.add(StandardMaterial {
         unlit: true,
         fog_enabled: false,
         ..default()
     });
-    commands.spawn((
-        Name::new("Sugar stars"),
-        Mesh3d(meshes.add(sprinkles.mesh())),
-        MeshMaterial3d(luminous.clone()),
-        AfterDark,
-        Visibility::Hidden,
-        NotShadowCaster,
-        NotShadowReceiver,
-    ));
     // Fairy lights strung between the wafer columns on the mill promenade.
     let mut wires = Batch::default();
     let mut lights = Batch::default();
@@ -121,13 +95,13 @@ pub fn decorations(
             let p = pos(j as f32 / 13.);
             wires.rod(p, pos((j + 1) as f32 / 13.), 0.017, 0x523229);
             if j % 2 == 1 {
-                let hue = [0xffba51, 0x51ffee, 0xff5d6f, 0xffedb0][(j / 2 + i) % 4];
+                let hue = [0xffba74, 0xffe2ae, 0xff9f72, 0xfcd4a6][(j / 2 + i) % 4];
                 glass.candy(p - Vec3::Y * 0.12, Vec3::new(0.095, 0.145, 0.095), hue);
                 lights.sweet(
                     p - Vec3::Y * 0.12,
                     Vec3::new(0.101, 0.153, 0.101),
                     Quat::IDENTITY,
-                    pigment(hue) * 6.,
+                    pigment(hue) * 3.4,
                     8,
                 );
             }
@@ -146,8 +120,6 @@ pub fn decorations(
     commands.spawn((
         Mesh3d(meshes.add(lights.mesh())),
         MeshMaterial3d(luminous),
-        AfterDark,
-        Visibility::Hidden,
         NotShadowCaster,
     ));
     for (offset, color) in [
@@ -169,19 +141,17 @@ pub fn decorations(
         ));
     }
     // Warm pools of spun sugar hovering just above the path.
-    let mote = meshes.add(Sphere::new(0.04).mesh().uv(7, 5));
+    let mote = meshes.add(Sphere::new(0.026).mesh().uv(7, 5));
     let glow = materials.add(StandardMaterial {
-        emissive: LinearRgba::rgb(6., 2., 0.21),
+        emissive: LinearRgba::rgb(4., 1.8, 0.54),
         ..default()
     });
-    for _ in 0..52 {
+    for _ in 0..24 {
         commands.spawn((
             Lantern,
             Mesh3d(mote.clone()),
             MeshMaterial3d(glow.clone()),
-            AfterDark,
             NotShadowCaster,
-            Visibility::Hidden,
             Transform::from_translation(
                 MILL + Vec3::new(
                     rng.range(-9., 5.),
@@ -200,7 +170,7 @@ pub fn light_cues(
     mut global: ResMut<GlobalAmbientLight>,
     mut lights: Query<(&KeyLight, &mut DirectionalLight)>,
     mut lamps: Query<&mut PointLight, With<NightLight>>,
-    mut star: Query<&mut Visibility, With<AfterDark>>,
+    air: Res<crate::AirBattle>,
     mut camera: Query<
         (&mut DistanceFog, &mut bevy::post_process::bloom::Bloom),
         With<ValleyCamera>,
@@ -210,69 +180,63 @@ pub fn light_cues(
     mut motion: Query<(&mut Transform, Has<Lantern>), Or<(With<CloudBank>, With<Lantern>)>>,
 ) {
     let t = view.object_time;
-    let palette = grade(&view, *moment);
+    let mut palette = grade(&view, *moment);
+    palette.aerial = air.visible;
     let Palette {
         twilight: night,
         dawn,
         alarm,
+        aerial,
     } = palette;
     for (mut tr, mote) in &mut motion {
         if mote {
-            if night > 0.15 {
-                let phase = t * 1.47 + tr.translation.x * 6.14 + tr.translation.z;
-                tr.translation.y = 3.12 + phase.sin() * 1.76;
-                tr.scale = Vec3::splat(0.66 + 0.43 * (phase * 1.8).cos());
-            }
+            let phase = t * 0.74 + tr.translation.x * 6.14 + tr.translation.z;
+            tr.translation.y = 3.24 + phase.sin() * 1.15;
+            tr.scale = Vec3::splat((0.57 + 0.38 * (phase * 1.8).cos()) * (0.76 + 0.46 * night));
         } else {
-            tr.rotation = Quat::from_rotation_y(0.006 * t);
+            tr.translation = view.camera.translation;
+            tr.rotation = Quat::from_rotation_y(0.0026 * t);
         }
     }
     if *previous == Some(palette) {
         return;
     }
     *previous = Some(palette);
+
+    // Aerial views get a little extra diffuse light on moving silhouettes.
+    // The cool light faces the tail. Only the low amber key casts shadows.
     for (key, mut light) in &mut lights {
         if key.0 {
-            light.color = if dawn > 0. {
-                tint(0xffedd7, 0xffb364, dawn)
-            } else {
-                tint(0xffedd7, 0x94aeff, night)
-            };
-            light.illuminance = 11_800. - night * 10_580. - dawn * 2_400.;
+            light.color = tint(0xffbc83, 0xabbafa, night);
+            light.illuminance = 6950. + 850. * dawn - 4610. * night;
         } else {
-            light.color = tint(0xb7dfff, 0x7772fc, night);
-            light.illuminance = 3600. - night * 2170.;
+            light.color = tint(0xa9c2ff, 0x928fe6, night);
+            light.illuminance = 4370. - 1830. * night + if aerial { 580. } else { 0. };
         }
     }
-    global.brightness = 468. - night * 231.;
-    global.color = tint(0xfff2f4, 0x8291ff, night);
+    global.brightness = 515. - 185. * night + if aerial { 58. } else { 0. };
+    global.color = tint(0xb3b9ef, 0x858fda, night);
     for mut point in &mut lamps {
-        point.intensity = night * 34500.;
+        point.intensity = 6700. + 18300. * night;
     }
-    for mut v in &mut star {
-        *v = if night > 0.26 {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-    }
+
+    // The fog is the same colour as the dome at zero elevation. Keep the
+    // long-range falloff selected by battlefield::show for the outer map.
+    let shift = Vec3::ONE.lerp(Vec3::new(0.22, 0.24, 0.56), night)
+        * Vec3::ONE.lerp(Vec3::new(1.16, 1.03, 0.99), dawn)
+        * Vec3::ONE.lerp(Vec3::new(1.18, 0.82, 0.93), alarm);
     for (mut fog, mut bloom) in &mut camera {
-        let day = pigment(0xc4dcf6).lerp(pigment(0xffbc84), dawn);
-        let c = day
-            .lerp(pigment(0x4d488b), night)
-            .lerp(pigment(0xe98d97), alarm * 0.6);
+        let c = pigment(VEIL) * shift;
         fog.color = Color::linear_rgb(c.x, c.y, c.z);
-        bloom.intensity = 0.045 + 0.14 * night + 0.035 * dawn;
+        bloom.intensity = 0.075 + 0.035 * night + 0.008 * dawn;
     }
     for handle in &sky {
         if let Some(mut mat) = materials.get_mut(&handle.0) {
-            let c = Vec3::ONE.lerp(Vec3::new(0.069, 0.045, 0.23), night)
-                * Vec3::ONE.lerp(Vec3::new(2.1, 0.85, 0.62), dawn)
-                * Vec3::ONE.lerp(Vec3::new(1.38, 0.51, 0.74), alarm);
-            mat.base_color = Color::linear_rgb(c.x, c.y, c.z);
+            mat.base_color = Color::linear_rgb(shift.x, shift.y, shift.z);
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -13,9 +13,9 @@ use std::f32::consts::{PI, TAU};
 const PILOTS: usize = 8;
 const LINKS: usize = 5;
 const FLAKES: usize = 19;
-const BERRY: u32 = 0xff145d;
-const MINT: u32 = 0x19ffe4;
-const GOLD: u32 = 0xffb327;
+const BERRY: u32 = 0xf86489;
+const MINT: u32 = 0x77e6dc;
+const GOLD: u32 = 0xf9c979;
 const ICING: u32 = 0xfff2d6;
 const ALLY_SCALE: f32 = 1.45;
 

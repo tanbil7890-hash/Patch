@@ -25,16 +25,16 @@ pub fn shot(view: &mut Presentation, moment: DemoMoment) {
     view.camera = Transform::from_translation(eye).looking_at(Vec3::new(-5.2, 5.75, 0.), Vec3::Y);
     let offset = Vec3::new(
         1.42 + 5.6 * arrival - 5.15 * exit,
-        0.14 + 0.12 * (1.26 * t).sin() + 2.68 * arrival - 0.4 * exit,
+        0.14 + 0.085 * (0.68 * t).sin() + 2.68 * arrival - 0.4 * exit,
         -5.37 - 9.1 * arrival + 3.1 * exit,
     );
     view.plane = Transform::from_translation(view.camera.transform_point(offset)).with_rotation(
         view.camera.rotation
             * Quat::from_euler(
                 EulerRot::YXZ,
-                2.16 + 0.11 * (0.67 * t).sin() - 0.42 * arrival - 0.28 * exit,
+                2.16 + 0.07 * (0.48 * t).sin() - 0.42 * arrival - 0.28 * exit,
                 -0.04 - 0.16 * arrival + 0.07 * exit,
-                -0.15 + 0.09 * (1.45 * t).sin() + 0.65 * arrival - 0.64 * exit,
+                -0.15 + 0.062 * (0.51 * t).sin() + 0.65 * arrival - 0.64 * exit,
             ),
     );
 }
@@ -64,12 +64,12 @@ pub fn setup(
     let mesh = meshes.add(sugar.mesh());
     let glaze = materials.add(StandardMaterial {
         unlit: true,
-        base_color: Color::linear_rgb(5., 3.65, 1.6),
+        base_color: Color::linear_rgb(2.55, 1.91, 1.55),
         fog_enabled: false,
         ..default()
     });
     let mut rng = Dice(0x77661);
-    for _ in 0..32 {
+    for _ in 0..16 {
         let at = Vec3::new(rng.range(-3.5, 3.6), rng.range(-2., 2.05), -4.7);
         commands.spawn((
             Mesh3d(mesh.clone()),
@@ -80,7 +80,7 @@ pub fn setup(
             Glint {
                 at,
                 phase: rng.range(0., 6.28),
-                size: rng.range(0.038, 0.107),
+                size: rng.range(0.019, 0.049),
             },
         ));
     }
@@ -102,31 +102,30 @@ pub fn animate(
     if show {
         let delay = if view.demo { 0.48 } else { 0.05 };
         let u = ((t - delay) / 0.78).clamp(0., 1.);
-        let pop = 1. + 2.08 * (u - 1.).powi(3) + 1.08 * (u - 1.).powi(2);
+        let settle = ease(u);
         for (panel, mut transform) in &mut panels {
             match panel {
                 Panel::Brand => {
-                    transform.scale = Vec2::splat((0.64 + 0.36 * pop).max(0.01));
-                    transform.rotation =
-                        Rot2::degrees(-5. + (1. - pop) * 8. + (t * 1.1).sin() * 0.68);
+                    transform.scale = Vec2::splat(0.96 + 0.04 * settle);
+                    transform.rotation = Rot2::degrees(-0.65 + (t * 0.45).sin() * 0.19);
                     transform.translation = Val2::new(
                         vmin(0.),
-                        vmin(-55. * (1. - ease(u)) + (1.24 * t).sin() * 0.53),
+                        vmin(-3.5 * (1. - settle) + (0.51 * t).sin() * 0.19),
                     );
                 }
                 Panel::Menu => {
                     transform.translation =
-                        Val2::new(vmin(0.), vmin(58. * (1. - ease((t - 0.31) / 0.52))));
+                        Val2::new(vmin(0.), vmin(4.5 * (1. - ease((t - 0.14) / 0.75))));
                 }
                 _ => {}
             }
         }
     }
     for (g, mut tr, mut vis) in &mut stars {
-        let cycle = (0.91 * t + g.phase).sin().max(0.).powi(22);
+        let cycle = (0.41 * t + g.phase).sin().max(0.).powi(22);
         if show && cycle > 0.07 {
             *vis = Visibility::Inherited;
-            let p = g.at + Vec3::Y * (t * 1.25 + g.phase).sin() * 0.16;
+            let p = g.at + Vec3::Y * (t * 0.42 + g.phase).sin() * 0.16;
             *tr = Transform::from_translation(view.camera.transform_point(p))
                 .with_rotation(
                     view.camera.rotation * Quat::from_rotation_z(0.25 * (t + g.phase).sin()),
