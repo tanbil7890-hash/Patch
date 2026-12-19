@@ -7,17 +7,36 @@ We made it in one day for the Roslyn Code Club hackathon. The theme was Sweets a
 ![Galactose Galore title screen](docs/images/title.png)
 
 <p align="center">
-  <img src="docs/images/flight.png" alt="Flying over the valley at dawn" width="49%">
+  <img src="docs/images/flight.png" alt="Dawn over Licorice Ridge" width="49%">
   <img src="docs/images/glaze-attack.png" alt="A Glaze attack, fought on the beat" width="49%">
+  <br>
+  <sub>Left: dawn over Licorice Ridge. Ralsei is fairly sure those pink clouds aren't clouds. Right: the Glazers hum on the beat, so you fire on the beat.</sub>
 </p>
 <p align="center">
   <img src="docs/images/gingerbread.png" alt="A gingerbread house coming apart" width="49%">
   <img src="docs/images/night-shift.png" alt="The Sour Patch Kids on their night shift break" width="49%">
+  <br>
+  <sub>Left: the Glaze aim for the roof. Everyone got out, and the mat still says welcome. Right: night shift break behind the refinery, with a Glaze leaflet stuck to the syrup drum.</sub>
 </p>
 
 ![The candy stock market crashing while blood sugar goes critical](docs/images/sugar-crash.png)
+<p align="center"><sub>Before dawn the Glaze come back, and the candy market goes down with the valley. Sour line wages get cut first.</sub></p>
 
 All of these are straight out of the game's demo mode.
+
+## The story
+
+*The first Glaze fell at four in the morning, like warm pink snow.*
+
+You wake up buried in it. Ralsei digs you out with his grandmother's bent soup ladle, says sorry for not introducing himself sooner, and then notices you can fly. Above the rooftops, something round and pale sits where the morning should be. The grown-ups call it the Sugar Moon. It wasn't there last week.
+
+The Glaze are aliens made of radioactive frosting, and they have one big idea: candy should be sorted by color. Pink is "approved." Blue raspberry and lime are "impure." Their Herald reads this out over loudspeakers like a weather report, and their Sorters squint at every candy in the valley and write the answer down. It's petty and it's ridiculous, and it's still hurting everyone it touches.
+
+The ones it hurts most work the night shift at Big Sugar Refinery No. 2, sorting crystals by hand while a bell rings every four minutes and nobody remembers why. Fizz is lime, always tired, and the first to pull the gumball cannon off the wall. Pip is blue raspberry, names the caramel vats, and is extremely correct. Old Tart has worked station eleven for thirty years and sleeps through the bell on purpose. And Taffy, a pink kid from line six, climbs down from her dry bunk in the middle of a raid and stands in front of Pip's with her arms out. She still can't say why.
+
+Over five chapters you fly raids on the beat with a licorice laser, help patch up the kids in an infirmary made of wrapper bales, and knock down the Glaze sorting towers on the ridge. Inside, you find a ledger with every kid in town ruled into color columns. Mr. Brittle, the foreman, finds his own name in the pink one: "Cooperative. No instruction needed." Then the refinery goes quiet for the first time anyone can remember, and the kids have to decide if they're going to strike.
+
+Meanwhile the Sugar Moon keeps getting closer. Close enough to see the seams. Close enough to hear that somewhere inside it, a bell rings every four minutes.
 
 ## What's in it
 
