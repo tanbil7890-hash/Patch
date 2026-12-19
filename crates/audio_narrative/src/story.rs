@@ -572,8 +572,9 @@ pub fn voice_for_speaker(name: &str) -> VoiceId {
         return VoiceId::Companion;
     }
     match n {
-        "Pip" | "Fizz" | "Lemmy" | "Kid" => VoiceId::SourKid,
+        "Pip" | "Fizz" | "Lemmy" | "Kid" | "Taffy" => VoiceId::SourKid,
         "Old Tart" => VoiceId::SourElder,
+        "Mr. Brittle" => VoiceId::Generic,
         _ if n.starts_with("Alien") || n.starts_with("Glaze") => VoiceId::Alien,
         _ => VoiceId::Generic,
     }
@@ -610,17 +611,22 @@ pub fn expand_placeholders(s: &str) -> String {
     out
 }
 
-const STORY_FILES: &[(&str, &str)] = &[
-    ("demo.story", include_str!("../../../assets/story/demo.story")),
+pub(crate) const DEMO_STORY: &str = include_str!("../../../assets/story/demo.story");
+
+/// Every compiled-in story file, in merge order (name, source).
+pub const STORY_FILES: &[(&str, &str)] = &[
+    ("demo.story", DEMO_STORY),
     ("world1.story", include_str!("../../../assets/story/world1.story")),
     ("world1_ch2.story", include_str!("../../../assets/story/world1_ch2.story")),
     ("world1_ch3.story", include_str!("../../../assets/story/world1_ch3.story")),
     ("world1_ch4.story", include_str!("../../../assets/story/world1_ch4.story")),
     ("world1_ch5.story", include_str!("../../../assets/story/world1_ch5.story")),
+    // Chapter gate hints (crates/audio_narrative/src/chapters.rs).
+    ("hints.story", include_str!("../../../assets/story/hints.story")),
 ];
 
-/// The demo and all five chapters. Parse errors are logged and whatever
-/// parsed is returned (tests catch real errors).
+/// The demo, all five chapters and the gate hints. Parse errors are logged and
+/// whatever parsed is returned (tests catch real errors).
 pub fn builtin_story() -> StoryBook {
     let mut book = StoryBook::default();
     for &(name, src) in STORY_FILES {
@@ -650,6 +656,60 @@ mod tests {
         let book = builtin_story();
         let problems = book.validate();
         assert!(problems.is_empty(), "story problems:\n{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn no_scene_or_pool_defined_in_two_files() {
+        // `merge` lets the later file win silently, so a writer reusing an id
+        // from another file would quietly delete a scene.
+        let mut seen: HashMap<String, &str> = HashMap::new();
+        for (name, src) in STORY_FILES {
+            let (book, _) = StoryBook::parse_lenient(src);
+            let ids = book
+                .scenes
+                .keys()
+                .map(|k| format!("scene {k}"))
+                .chain(book.barks.keys().map(|k| format!("bark pool {k}")));
+            for id in ids {
+                if let Some(other) = seen.insert(id.clone(), name) {
+                    panic!("{id} is defined in both {other} and {name}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn demo_story_stands_alone() {
+        // The demo must never wander into the full game's scenes.
+        let demo = StoryBook::parse(DEMO_STORY).unwrap();
+        for scene in demo.scenes.values() {
+            for st in &scene.statements {
+                let targets: Vec<&str> = match st {
+                    Statement::Goto(t) => vec![t.as_str()],
+                    Statement::Choices(cs) => cs.iter().map(|c| c.target.as_str()).collect(),
+                    _ => vec![],
+                };
+                for t in targets {
+                    assert!(demo.scene(t).is_some(), "demo scene `{}` jumps to `{t}` outside demo.story", scene.id);
+                }
+            }
+        }
+        for id in [
+            "demo_title",
+            "flight_reveal",
+            "gingerbread_collapse",
+            "rhythm_intro",
+            "rhythm_won",
+            "rhythm_lost",
+            "sour_patch_break",
+            "market_crash",
+            "sugar_warning",
+            "sugar_critical",
+            "diabetes_game_over",
+            "demo_end",
+        ] {
+            assert!(demo.scene(id).is_some(), "demo.story lacks `{id}`");
+        }
     }
 
     #[test]
@@ -844,6 +904,9 @@ Ralsei: That one was close...
         for k in ["Pip", "Fizz", "Lemmy", "Kid"] {
             assert_eq!(voice_for_speaker(k), VoiceId::SourKid);
         }
+        assert_eq!(voice_for_speaker("Taffy"), VoiceId::SourKid);
+        assert_eq!(voice_for_speaker("Mr. Brittle"), VoiceId::Generic);
+        assert_eq!(voice_for_speaker("Glaze Sorter"), VoiceId::Alien);
         assert_eq!(voice_for_speaker("Old Tart"), VoiceId::SourElder);
         assert_eq!(voice_for_speaker("Alien Captain"), VoiceId::Alien);
         assert_eq!(voice_for_speaker("Glazeling"), VoiceId::Alien);
