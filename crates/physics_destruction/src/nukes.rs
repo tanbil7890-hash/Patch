@@ -20,8 +20,6 @@ pub const DROP_HEIGHT: f32 = 70.0;
 pub const CLOUD_SECS: f32 = 7.0;
 pub const BLAST_RADIUS: f32 = 10.0;
 pub const BLAST_FORCE: f32 = 22.0;
-/// Demo strike: seconds into the market-crash moment.
-pub const DEMO_STRIKE_AT: f32 = 1.2;
 /// Where the demo strike lands (the market-crash shot looks at (1, 0.4, 2)).
 pub const DEMO_TARGET_XZ: Vec2 = Vec2::new(1.5, 2.5);
 /// At most this many nukes alive at once (keeps the demo smooth).
@@ -31,12 +29,36 @@ pub const MAX_LIVE: usize = 3;
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub struct NukeStrike {
     pub target: Vec3,
+    /// Size of the blast and cloud (1.0 = normal). Distant demo strikes are
+    /// bigger so they still read from across the valley.
+    pub scale: f32,
 }
+
+impl NukeStrike {
+    pub fn at(target: Vec3) -> Self {
+        Self { target, scale: 1.0 }
+    }
+}
+
+/// The demo's strike schedule: (moment, seconds into it, x/z, scale). Tuned
+/// so the clouds land where the demo camera is looking, like a trailer.
+pub const DEMO_STRIKES: [(DemoMoment, f32, Vec2, f32); 6] = [
+    // "Those pink clouds to the east aren't clouds, are they."
+    (DemoMoment::FlightReveal, 9.0, Vec2::new(-34.0, -74.0), 2.6),
+    (DemoMoment::FlightReveal, 14.0, Vec2::new(38.0, -58.0), 2.2),
+    // Right after the house folds, one lands behind it.
+    (DemoMoment::GingerbreadCollapse, 6.0, Vec2::new(-13.4, -23.0), 1.3),
+    // The market crash, three staggered strikes across the valley.
+    (DemoMoment::MarketCrash, 1.2, Vec2::new(1.5, 2.5), 1.0),
+    (DemoMoment::MarketCrash, 4.5, Vec2::new(15.0, -16.0), 1.2),
+    (DemoMoment::MarketCrash, 8.0, Vec2::new(-17.0, 13.0), 1.3),
+];
 
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Bomb {
     pub target: Vec3,
     pub t: f32,
+    pub scale: f32,
 }
 
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +74,7 @@ pub struct Cloud {
     pub part: CloudPart,
     pub age: f32,
     pub origin: Vec3,
+    pub scale: f32,
     pub material: Option<Handle<StandardMaterial>>,
 }
 
@@ -66,7 +89,7 @@ struct NukeAssets {
 #[derive(Resource, Default)]
 struct NukeState {
     last_moment: Option<DemoMoment>,
-    demo_fired: bool,
+    demo_fired: usize,
     waves: u32,
 }
 
@@ -174,7 +197,7 @@ fn launch_strikes(
             .unwrap_or(s.target.y);
         let target = Vec3::new(s.target.x, g, s.target.z);
         let mut e = commands.spawn((
-            Bomb { target, t: 0.0 },
+            Bomb { target, t: 0.0, scale: s.scale.clamp(0.3, 4.0) },
             Transform::from_translation(target + Vec3::Y * DROP_HEIGHT)
                 .with_scale(Vec3::splat(1.4)),
             Visibility::default(),
@@ -203,7 +226,7 @@ fn fall_bombs(
             commands.entity(e).despawn();
             hits.write(DestroyAt {
                 position: bomb.target + Vec3::Y * 0.8,
-                radius: BLAST_RADIUS,
+                radius: BLAST_RADIUS * bomb.scale,
                 force: BLAST_FORCE,
             });
             for part in [
@@ -223,6 +246,7 @@ fn fall_bombs(
                         part,
                         age: 0.0,
                         origin: bomb.target,
+                        scale: bomb.scale,
                         material: material.clone(),
                     },
                     Transform::from_translation(bomb.target).with_scale(Vec3::splat(0.01)),
@@ -276,8 +300,9 @@ fn grow_clouds(
                 alpha * (1.0 - c.age / CLOUD_SECS),
             ),
         };
-        tf.translation = pos;
-        tf.scale = scale;
+        // Scale the whole plume about its ground point.
+        tf.translation = o + (pos - o) * c.scale;
+        tf.scale = scale * c.scale;
         if let (Some(h), Some(m)) = (c.material.as_ref(), materials.as_mut()) {
             if let Some(mut mat) = m.get_mut(h) {
                 mat.base_color.set_alpha(a);
@@ -305,15 +330,19 @@ fn trigger_strikes(
         };
         if state.last_moment != Some(moment) {
             state.last_moment = Some(moment);
-            state.demo_fired = false;
+            state.demo_fired = 0;
         }
-        if moment == DemoMoment::MarketCrash
-            && !state.demo_fired
-            && clock.in_moment >= DEMO_STRIKE_AT
-        {
-            state.demo_fired = true;
+        // Fire every scheduled strike for this moment whose time has come.
+        let due: Vec<_> = DEMO_STRIKES
+            .iter()
+            .filter(|(m, _, _, _)| *m == moment)
+            .collect();
+        while state.demo_fired < due.len() && clock.in_moment >= due[state.demo_fired].1 {
+            let (_, _, xz, scale) = *due[state.demo_fired];
+            state.demo_fired += 1;
             strikes.write(NukeStrike {
-                target: Vec3::new(DEMO_TARGET_XZ.x, 0.0, DEMO_TARGET_XZ.y),
+                target: Vec3::new(xz.x, 0.0, xz.y),
+                scale,
             });
         }
         cues.clear();
@@ -337,7 +366,7 @@ fn trigger_strikes(
             )
             .map(|p| p + Vec3::new(3.0, 0.0, 2.0))
             .unwrap_or(Vec3::new(DEMO_TARGET_XZ.x, 0.0, DEMO_TARGET_XZ.y));
-            strikes.write(NukeStrike { target });
+            strikes.write(NukeStrike::at(target));
         }
     }
 }
@@ -397,7 +426,7 @@ mod tests {
         let mut app = app(GameMode::Full);
         for _ in 0..180 {
             app.world_mut()
-                .write_message(NukeStrike { target: Vec3::ZERO });
+                .write_message(NukeStrike::at(Vec3::ZERO));
             app.update();
             let falling = app.world_mut().query::<&Bomb>().iter(app.world()).count();
             let plumes = app
@@ -413,9 +442,8 @@ mod tests {
     #[test]
     fn strike_lands_blasts_once_and_cleans_up() {
         let mut app = app(GameMode::Full);
-        app.world_mut().write_message(NukeStrike {
-            target: Vec3::new(0.0, 50.0, 0.0),
-        });
+        app.world_mut()
+            .write_message(NukeStrike::at(Vec3::new(0.0, 50.0, 0.0)));
         let mut blasts = 0;
         let mut saw_cloud = false;
         for _ in 0..(60 * 10) {
@@ -439,22 +467,57 @@ mod tests {
         );
     }
 
-    #[test]
-    fn demo_drops_one_nuke_in_market_crash() {
+    fn bombs_dropped_during(moment: DemoMoment, secs: f32) -> usize {
         let mut app = app(GameMode::Demo);
-        app.world_mut().insert_resource(DemoMoment::MarketCrash);
+        app.world_mut().insert_resource(moment);
         app.world_mut().insert_resource(DemoClock {
             in_moment: 0.0,
             hold: true,
             loops: 0,
         });
-        let mut bombs_seen = 0;
-        for i in 0..240 {
+        let mut seen = std::collections::HashSet::new();
+        for i in 0..(secs * 60.0) as usize {
             app.world_mut().resource_mut::<DemoClock>().in_moment = i as f32 / 60.0;
             app.update();
-            bombs_seen = bombs_seen.max(app.world_mut().query::<&Bomb>().iter(app.world()).count());
+            for (e, _) in app.world_mut().query::<(Entity, &Bomb)>().iter(app.world()) {
+                seen.insert(e);
+            }
         }
-        assert_eq!(bombs_seen, 1);
+        seen.len()
+    }
+
+    #[test]
+    fn demo_schedule_fires_every_strike_once() {
+        for moment in [
+            DemoMoment::FlightReveal,
+            DemoMoment::GingerbreadCollapse,
+            DemoMoment::MarketCrash,
+        ] {
+            let want = DEMO_STRIKES.iter().filter(|(m, ..)| *m == moment).count();
+            let secs = moment.duration_secs();
+            assert_eq!(bombs_dropped_during(moment, secs), want, "{moment:?}");
+        }
+        assert_eq!(bombs_dropped_during(DemoMoment::SourPatchBeat, 10.0), 0);
+    }
+
+    #[test]
+    fn scaled_strike_grows_a_bigger_cloud() {
+        let mut app = app(GameMode::Full);
+        app.world_mut().write_message(NukeStrike {
+            target: Vec3::ZERO,
+            scale: 2.0,
+        });
+        for _ in 0..(60 * 4) {
+            app.update();
+        }
+        let cap = app
+            .world_mut()
+            .query::<(&Cloud, &Transform)>()
+            .iter(app.world())
+            .find(|(c, _)| c.part == CloudPart::Cap)
+            .map(|(_, t)| t.translation.y)
+            .unwrap();
+        assert!(cap > 20.0, "cap only at {cap}");
     }
 
     #[test]
