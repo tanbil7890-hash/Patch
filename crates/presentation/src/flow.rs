@@ -219,15 +219,16 @@ pub fn tour_finished(moment: DemoMoment, clock: &DemoClock, loops_at_start: u32)
 }
 
 /// Title-shot time while slides are up: runs normally while the glider
-/// arrives, then sways gently in a band that never reaches the shot's exit
-/// (6.65 s in `world_3d_art::opening`). Smooth at the join (slope 1 both sides).
+/// arrives (2.75 s), then eases to a stop short of the shot's exit (6.65 s in
+/// `world_3d_art::opening`). Never runs backwards, since clouds and lanterns
+/// read the same clock. Slope 1 at the join, so there is no jolt.
 pub fn hover_time(s: f32) -> f32 {
-    const KNEE: f32 = 4.7;
-    const SWAY: f32 = 1.6;
+    const KNEE: f32 = 3.6;
+    const SPAN: f32 = 2.6;
     if s < KNEE {
         s.max(0.0)
     } else {
-        KNEE + SWAY * ((s - KNEE) / SWAY).sin()
+        KNEE + SPAN * (1.0 - (-(s - KNEE) / SPAN).exp())
     }
 }
 
@@ -557,7 +558,7 @@ mod tests {
             let s = i as f32 * 0.01;
             let h = hover_time(s);
             assert!(h < 6.5, "{s} -> {h}");
-            assert!((h - last).abs() < 0.011, "jump at {s}");
+            assert!(h >= last && h - last < 0.011, "jump at {s}");
             last = h;
         }
         assert!(hover_time(100.0) > 2.75, "the glider has arrived");

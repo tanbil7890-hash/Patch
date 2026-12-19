@@ -274,7 +274,6 @@ fn setup(mut commands: Commands, assets: Option<Res<AssetServer>>) {
 }
 
 /// Keys, the show's state machine, and the demo resources it steers.
-#[allow(clippy::too_many_arguments)]
 fn drive_show(
     time: Res<Time>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
@@ -318,7 +317,8 @@ fn drive_show(
                     show.loops_at_start = c.loops;
                 }
             }
-            Phase::FlyOut => show.hover = 0.5,
+            // Start the title shot settled (not mid-arrival) so the cut from the end card is soft.
+            Phase::FlyOut => show.hover = 3.0,
             _ => {}
         }
     }
@@ -502,7 +502,7 @@ fn sync_layers(
     for slide in [Some(s.slide), s.from_slide].into_iter().flatten() {
         if !present.contains(&slide) && layer_look(s, slide, win).is_some() {
             if let Some(content) = show.deck.slides.get(slide) {
-                spawn_layer(&mut commands, &fonts, content, slide, show.deck.len(), win);
+                spawn_layer(&mut commands, &fonts, content, slide);
             }
         }
     }
@@ -576,7 +576,7 @@ fn column(left_vw: f32, top_vh: Option<f32>, bottom_vh: Option<f32>, width_vw: f
     }
 }
 
-fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usize, total: usize, _win: Vec2) {
+fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usize) {
     let b = Builder { fonts, slide: index };
     let soft = CREAM.with_alpha(0.88);
     let quiet = CREAM.with_alpha(0.6);
@@ -698,7 +698,6 @@ fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usi
                 })
                 .with_child(b.text(&slide.speaker, false, 1.9, quiet));
             }
-            let _ = total;
             p.spawn(Node {
                 position_type: PositionType::Absolute,
                 right: vw(5.0),

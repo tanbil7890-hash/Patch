@@ -125,7 +125,7 @@ fn demo_keys(
 ) {
     let Some(keys) = keys else { return };
     // Slide keys (arrows, Space) must not also skip demo moments.
-    if presenting.is_some_and(|p| p.slides_on_screen) {
+    if presenting.as_deref().is_some_and(|p| p.slides_on_screen) {
         return;
     }
     if keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyN) {
@@ -138,7 +138,8 @@ fn demo_keys(
         clock.in_moment = 0.0;
         clock.hold = false;
     }
-    if keys.just_pressed(KeyCode::Escape) {
+    // In a live pitch, Esc must never drop out of the show mid-demo.
+    if keys.just_pressed(KeyCode::Escape) && !presenting.as_deref().is_some_and(|p| p.active) {
         *mode = GameMode::Full;
         exit.write(ExitDemoRequested);
     }
