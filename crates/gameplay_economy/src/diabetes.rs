@@ -228,7 +228,10 @@ impl Plugin for DiabetesPlugin {
             .add_message::<SugarReliefEvent>()
             .add_message::<RestartRunRequested>()
             .init_resource::<DiabetesState>()
-            .add_systems(Startup, init_starting_blood_sugar.run_if(crate::economy_enabled))
+            .add_systems(
+                Startup,
+                init_starting_blood_sugar.run_if(crate::economy_enabled),
+            )
             .add_systems(
                 Update,
                 (
@@ -237,6 +240,8 @@ impl Plugin for DiabetesPlugin {
                     game_over_restart_input_system,
                 )
                     .chain()
+                    .in_set(crate::Stage::Sugar)
+                    .in_set(crate::EconomyUpdate)
                     .run_if(crate::economy_enabled),
             );
     }
@@ -262,6 +267,7 @@ fn gingerbread_sugar_dust_system(
 }
 
 fn update_blood_sugar_system(
+    host: Option<Res<crate::DemoOnlyEconomy>>,
     time: Res<Time>,
     mode: Res<GameMode>,
     dialogue: Res<DialogueActive>,
@@ -283,7 +289,10 @@ fn update_blood_sugar_system(
         &mut sugar.0,
         &mut state,
         time.delta_secs(),
-        flight.0,
+        match crate::activity(host.as_deref(), *mode) {
+            None | Some(crate::CampaignActivity::Flight) => flight.0,
+            _ => 0.,
+        },
         dialogue.0,
         *mode == GameMode::Demo,
         &spike_refs,
@@ -296,13 +305,14 @@ fn update_blood_sugar_system(
 }
 
 fn game_over_restart_input_system(
+    host: Option<Res<crate::DemoOnlyEconomy>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mode: Res<GameMode>,
     mut state: ResMut<DiabetesState>,
     mut sugar: ResMut<BloodSugarLevel>,
     mut restart_writer: MessageWriter<RestartRunRequested>,
 ) {
-    if *mode != GameMode::Full || !state.is_game_over() {
+    if host.is_some() || *mode != GameMode::Full || !state.is_game_over() {
         return;
     }
     let Some(keys) = keys else { return };

@@ -11,20 +11,83 @@ pub mod rhythm;
 pub mod rng;
 pub mod ui;
 
-/// Opt in when the host owns all Full-mode input, simulation and HUD.
+/// The host selects one activity before EconomyUpdate. Demo and standalone
+/// games continue to use their own controls and the demo director.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CampaignActivity {
+    #[default]
+    Off,
+    Flight,
+    Market,
+    Battle,
+}
+
 #[derive(Resource, Default)]
 pub struct DemoOnlyEconomy {
     pub hidden: bool,
+    pub campaign: CampaignActivity,
+}
+
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct EconomyUpdate;
+
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Stage {
+    Board,
+    Combat,
+    Sugar,
+}
+
+fn activity(
+    host: Option<&DemoOnlyEconomy>,
+    mode: shared_core::GameMode,
+) -> Option<CampaignActivity> {
+    host.filter(|_| mode == shared_core::GameMode::Full)
+        .map(|h| h.campaign)
 }
 
 fn economy_enabled(hosted: Option<Res<DemoOnlyEconomy>>, mode: Res<shared_core::GameMode>) -> bool {
-    hosted.is_none() || *mode == shared_core::GameMode::Demo
+    activity(hosted.as_deref(), *mode) != Some(CampaignActivity::Off)
+}
+
+fn market_enabled(hosted: Option<Res<DemoOnlyEconomy>>, mode: Res<shared_core::GameMode>) -> bool {
+    matches!(
+        activity(hosted.as_deref(), *mode),
+        None | Some(CampaignActivity::Market)
+    )
+}
+
+fn combat_enabled(hosted: Option<Res<DemoOnlyEconomy>>, mode: Res<shared_core::GameMode>) -> bool {
+    matches!(
+        activity(hosted.as_deref(), *mode),
+        None | Some(CampaignActivity::Battle)
+    )
+}
+
+fn campaign_terminal(
+    host: Option<Res<DemoOnlyEconomy>>,
+    mode: Res<shared_core::GameMode>,
+    mut market: ResMut<market::CandyMarket>,
+) {
+    if let Some(activity) = activity(host.as_deref(), *mode) {
+        let show = activity == CampaignActivity::Market;
+        if market.terminal_open != show {
+            market.terminal_open = show;
+        }
+    }
 }
 
 pub struct GameplayEconomyPlugin;
 
 impl Plugin for GameplayEconomyPlugin {
     fn build(&self, app: &mut App) {
+        // Resolve orders and combat before applying their sugar effects so
+        // changing pages after the set never drops a last-frame hit.
+        app.configure_sets(Update, (Stage::Board, Stage::Combat, Stage::Sugar).chain())
+            .add_systems(
+                Update,
+                campaign_terminal.in_set(EconomyUpdate).before(Stage::Board),
+            );
         app.add_plugins(shared_core::SharedCorePlugin).add_plugins((
             diabetes::DiabetesPlugin,
             market::MarketPlugin,
@@ -131,6 +194,232 @@ mod tests {
         check_panels(&mut app, Display::None);
         app.update(); // Allow the independent demo exit reader to consume the message.
         assert!(!app.world().resource::<market::CandyMarket>().terminal_open);
+    }
+
+    fn campaign_app(page: CampaignActivity) -> App {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(DemoOnlyEconomy {
+                campaign: page,
+                ..default()
+            })
+            .insert_resource(GameMode::Full)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(200),
+            ))
+            .add_plugins((DemoDirectorPlugin, GameplayEconomyPlugin));
+        app.update();
+        app
+    }
+
+    fn tap(app: &mut App, keys: &[KeyCode]) {
+        let mut input = ButtonInput::default();
+        for &key in keys {
+            input.press(key);
+        }
+        app.insert_resource(input);
+        app.update();
+        app.insert_resource(ButtonInput::<KeyCode>::default());
+    }
+
+    fn visible_panels(app: &mut App) -> usize {
+        let world = app.world_mut();
+        let mut panels = world.query_filtered::<&Node, With<ui::EconomyPanel>>();
+        panels
+            .iter(world)
+            .filter(|p| p.display == Display::Flex)
+            .count()
+    }
+
+    #[test]
+    fn campaign_routes_only_the_current_pages_controls_and_panels() {
+        use KeyCode::*;
+        let mut app = campaign_app(CampaignActivity::Flight);
+        let ticks = app.world().resource::<market::CandyMarket>().tick_count;
+        tap(
+            &mut app,
+            &[KeyM, KeyE, KeyC, KeyI, KeyQ, KeyU, KeyB, KeyH, BracketLeft],
+        );
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(visible_panels(&mut app), 0);
+        let board = app.world().resource::<market::CandyMarket>();
+        assert!(board.tick_count > ticks && !board.terminal_open && !board.packed_snack);
+        assert_eq!(board.cash, market::STARTING_CASH);
+        let combat = app.world().resource::<rhythm::RhythmCombatState>();
+        assert!(combat.active.is_none());
+        assert_eq!(combat.judge_offset_secs, 0.);
+        assert_eq!(combat.equipped_weapon, rhythm::CandyWeapon::default());
+
+        app.world_mut().resource_mut::<DemoOnlyEconomy>().campaign = CampaignActivity::Market;
+        tap(&mut app, &[KeyM, KeyE, KeyC, KeyB, Digit2]);
+        assert_eq!(visible_panels(&mut app), 2);
+        let board = app.world().resource::<market::CandyMarket>();
+        assert!(board.terminal_open && board.packed_snack);
+        assert_eq!(board.holdings[1], 1);
+        let remaining = board.cash;
+        tap(&mut app, &[KeyC, KeyI]);
+        assert_eq!(
+            app.world().resource::<market::CandyMarket>().cash,
+            remaining
+        );
+        assert_eq!(
+            app.world()
+                .resource::<diabetes::DiabetesState>()
+                .bitter_tea_doses,
+            1
+        );
+        assert!(app
+            .world()
+            .resource::<rhythm::RhythmCombatState>()
+            .active
+            .is_none());
+
+        app.world_mut().resource_mut::<DemoOnlyEconomy>().campaign = CampaignActivity::Battle;
+        app.world_mut()
+            .write_message(rhythm::StartEncounterRequest {
+                alien_index: 0,
+                demo_auto_play: false,
+            });
+        tap(&mut app, &[KeyM, KeyC, KeyU, KeyQ, KeyB, KeyI]);
+        assert_eq!(visible_panels(&mut app), 2);
+        let combat = app.world().resource::<rhythm::RhythmCombatState>();
+        assert_eq!(combat.active.as_ref().unwrap().player_shield, 125.);
+        assert_eq!(combat.equipped_weapon, rhythm::CandyWeapon::default());
+        let board = app.world().resource::<market::CandyMarket>();
+        assert_eq!(board.cash, remaining);
+        assert!(!board.terminal_open && !board.packed_snack);
+        app.world_mut().resource_mut::<DemoOnlyEconomy>().hidden = true;
+        app.update();
+        assert_eq!(visible_panels(&mut app), 0);
+    }
+
+    #[test]
+    fn campaign_cannot_restart_the_host_on_r() {
+        let mut app = campaign_app(CampaignActivity::Market);
+        app.world_mut().write_message(diabetes::SugarSpikeEvent {
+            amount: 1.1,
+            cause: "test".into(),
+        });
+        app.update();
+        tap(&mut app, &[KeyCode::KeyR]);
+        assert!(app
+            .world()
+            .resource::<diabetes::DiabetesState>()
+            .is_game_over());
+        assert_eq!(visible_panels(&mut app), 2);
+    }
+
+    fn enter_battle(app: &mut App, alien_index: usize) {
+        use shared_core::{ActiveBeatmap, BeatNote, Beatmap, SongPosition};
+        let req = rhythm::StartEncounterRequest {
+            alien_index,
+            demo_auto_play: false,
+        };
+        app.world_mut().write_message(req);
+        app.world_mut().write_message(req);
+        app.insert_resource(SongPosition {
+            playing: true,
+            bpm: 100.,
+            seconds: 35.,
+            ..default()
+        });
+        app.insert_resource(ActiveBeatmap(Some(Beatmap {
+            name: "battle_w1".into(),
+            bpm: 128.,
+            offset_secs: 0.,
+            notes: (8..88)
+                .map(|i| BeatNote {
+                    lane: (i % 4) as u8,
+                    beat: i as f64,
+                })
+                .collect(),
+        })));
+        app.update();
+        let combat = app.world().resource::<rhythm::RhythmCombatState>();
+        let enc = combat.active.as_ref().unwrap();
+        assert!(enc.using_fallback_chart && !enc.auto_play);
+        assert_eq!(enc.misses, 0);
+        app.insert_resource(SongPosition {
+            playing: true,
+            bpm: 128.,
+            ..default()
+        });
+        app.update();
+    }
+
+    #[test]
+    fn campaign_assist_is_optional_and_credits_three_unique_wins() {
+        let mut app = campaign_app(CampaignActivity::Battle);
+        app.init_resource::<SeenCues>()
+            .add_systems(Update, collect_cues.after(EconomyUpdate));
+        for alien in 0..3 {
+            enter_battle(&mut app, alien);
+            let enc = app
+                .world()
+                .resource::<rhythm::RhythmCombatState>()
+                .active
+                .as_ref()
+                .unwrap();
+            assert!(!enc.using_fallback_chart && !enc.auto_play);
+            let key = rhythm::LANE_KEYS[enc.beatmap.notes[0].lane as usize];
+            app.world_mut()
+                .resource_mut::<shared_core::SongPosition>()
+                .seconds = 3.75;
+            tap(&mut app, &[key]);
+            assert_eq!(
+                app.world()
+                    .resource::<rhythm::RhythmCombatState>()
+                    .active
+                    .as_ref()
+                    .unwrap()
+                    .perfects,
+                1
+            );
+            tap(&mut app, &[KeyCode::KeyH]);
+            for i in 1..=125 {
+                app.world_mut()
+                    .resource_mut::<shared_core::SongPosition>()
+                    .seconds = 3.75 + i as f64 * 0.2;
+                app.update();
+            }
+            let combat = app.world().resource::<rhythm::RhythmCombatState>();
+            assert!(combat.active.is_none());
+            assert_eq!(
+                (combat.encounters_won, combat.encounters_lost),
+                (alien as u32 + 1, 0)
+            );
+        }
+        let cues = &app.world().resource::<SeenCues>().0;
+        assert_eq!(
+            cues.iter()
+                .filter(|c| **c == NarrativeCue::RhythmEncounterStarted)
+                .count(),
+            3
+        );
+        assert_eq!(
+            cues.iter()
+                .filter(|c| **c == NarrativeCue::RhythmEncounterWon)
+                .count(),
+            3
+        );
+    }
+
+    #[test]
+    fn campaign_idle_player_loses_exactly_once() {
+        let mut app = campaign_app(CampaignActivity::Battle);
+        enter_battle(&mut app, 0);
+        for i in 1..=140 {
+            app.world_mut()
+                .resource_mut::<shared_core::SongPosition>()
+                .seconds = i as f64 * 0.2;
+            app.update();
+        }
+        let combat = app.world().resource::<rhythm::RhythmCombatState>();
+        assert!(combat.active.is_none());
+        assert_eq!((combat.encounters_won, combat.encounters_lost), (0, 1));
     }
 
     #[test]

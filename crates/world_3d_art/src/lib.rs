@@ -5,6 +5,7 @@ use bevy::{light::CascadeShadowConfigBuilder, post_process::bloom::Bloom, prelud
 use shared_core::{DemoMoment, GameMode};
 
 mod airframe;
+mod campaign;
 mod chase;
 mod confection;
 mod effects;
@@ -20,12 +21,22 @@ mod village;
 /// `physics_destruction` uses these so debris lands on the real ground.
 pub use landscape::{ground, river};
 
+pub use campaign::{CampaignView, HouseTargets};
 use flight::Presentation;
-pub use flight::{Flight, Page};
+pub use flight::{Finish, Flight, Page};
+pub use hud::CampaignMenu;
+
+/// Set campaign state before this set and read flight outcomes afterwards.
+#[derive(SystemSet, Debug, Hash, PartialEq, Eq, Clone, Copy)]
+pub struct WorldUpdate;
 
 /// A courier run has its own short loop. Let players choose when to start the prologue.
-pub fn narrative_enabled(mode: Res<GameMode>, flight: Res<Flight>) -> bool {
-    *mode == GameMode::Demo || flight.page == flight::Page::Story
+pub fn narrative_enabled(
+    mode: Res<GameMode>,
+    flight: Res<Flight>,
+    view: Res<CampaignView>,
+) -> bool {
+    *mode == GameMode::Demo || (flight.page == flight::Page::Story && !view.active)
 }
 use geometry::rgb;
 
@@ -33,6 +44,8 @@ pub struct World3dArtPlugin;
 impl Plugin for World3dArtPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Flight>()
+            .init_resource::<CampaignView>()
+            .init_resource::<HouseTargets>()
             .init_resource::<Presentation>()
             .init_resource::<GameMode>()
             .init_resource::<DemoMoment>()
@@ -73,7 +86,8 @@ impl Plugin for World3dArtPlugin {
                     hud::refresh,
                     opening::animate,
                 )
-                    .chain(),
+                    .chain()
+                    .in_set(WorldUpdate),
             );
     }
 }

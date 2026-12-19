@@ -1,6 +1,6 @@
 //! Optional visual regression run. Set PATCH_CAPTURE_DIR to an output directory.
 //! With --demo, capture seven fixed camera cues. Otherwise, capture the menu and
-//! press Enter for one frame to test the normal launch path and chase camera.
+//! press F for one frame to test the normal launch path and chase camera.
 //! PATCH_CAPTURE_PASSES=N repeats the seven cues for a quick transition check.
 //! With PATCH_CAPTURE_DIR and no --demo, PATCH_PLAYTEST=1 exercises the flight
 //! controls and story, using the live input path on a 60 Hz virtual clock.
@@ -148,8 +148,8 @@ fn capture(
     } else {
         if !run.pending {
             match run.frame {
-                0 => keys.press(KeyCode::Enter),
-                1 => keys.release(KeyCode::Enter),
+                0 => keys.press(KeyCode::KeyF),
+                1 => keys.release(KeyCode::KeyF),
                 _ => {}
             }
         }
@@ -247,7 +247,7 @@ const PLAY: [Shot; 15] = {
     use Page::*;
     [
         ("full", 60, None, &[], Title),
-        ("flying", 10, Some(Enter), &[], Flying),
+        ("flying", 10, Some(KeyF), &[], Flying),
         ("bank", 35, None, &[ShiftLeft, KeyW, KeyD], Flying),
         ("brake", 45, None, &[ControlLeft, KeyQ], Flying),
         ("fire", 4, None, &[KeyF], Flying),
@@ -542,7 +542,10 @@ mod tests {
             last_time: battle.duration_secs() - 0.2,
             ..Soak::new(2)
         };
-        let cut = DemoClock { loops: 1, ..default() };
+        let cut = DemoClock {
+            loops: 1,
+            ..default()
+        };
         let story = DemoMoment::SourPatchBeat;
         for wins in [0, 1, 3] {
             assert!(make_run().check(story, &cut, 30., wins).is_err());
@@ -551,7 +554,10 @@ mod tests {
         assert!(run.check(story, &cut, 30., 2).is_ok());
         assert!(run.check(story, &cut, 30.2, 3).is_err());
         let mut run = make_run();
-        let clock = DemoClock { in_moment: 29.9, ..cut };
+        let clock = DemoClock {
+            in_moment: 29.9,
+            ..cut
+        };
         assert!(run.check(battle, &clock, 29.9, 2).is_ok());
         assert!(run.check(story, &cut, 30., 3).is_err());
     }

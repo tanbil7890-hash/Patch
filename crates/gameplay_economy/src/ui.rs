@@ -15,7 +15,7 @@ use crate::market::{CandyMarket, CommodityId};
 use crate::rhythm::{
     EncounterOutcome, HitGrade, NoteState, RhythmCombatState, HIGHWAY_LOOKAHEAD_SECS, LANE_LABELS,
 };
-use crate::DemoOnlyEconomy;
+use crate::{CampaignActivity, DemoOnlyEconomy};
 
 // Editorial apothecary / broadsheet palette.
 const BG_INK: Color = Color::srgba(0.11, 0.09, 0.08, 0.92);
@@ -93,6 +93,8 @@ struct RhythmJudgeBannerText;
 struct RhythmNoteNode(usize);
 #[derive(Component)]
 struct RhythmReceptorNode(usize);
+#[derive(Component)]
+struct LaneGlow(usize);
 
 #[derive(Component)]
 struct GameOverOverlayRoot;
@@ -141,8 +143,15 @@ impl Plugin for GameplayUiPlugin {
                 update_market_ui,
                 update_rhythm_ui,
                 update_game_over_ui,
+                glow_lanes,
             )
-                .run_if(crate::economy_enabled),
+                .after(crate::EconomyUpdate)
+                .run_if(|host: Option<Res<DemoOnlyEconomy>>, mode: Res<GameMode>| {
+                    matches!(
+                        crate::activity(host.as_deref(), *mode),
+                        None | Some(CampaignActivity::Market | CampaignActivity::Battle)
+                    )
+                }),
         );
         app.add_systems(
             PostUpdate,
@@ -160,7 +169,15 @@ fn sync_hosted_panels(
     moment: Res<DemoMoment>,
     host: Res<DemoOnlyEconomy>,
     market: Res<CandyMarket>,
-    mut panels: Query<(&mut Node, Has<GlucometerPanel>, Has<RhythmPanelRoot>), With<EconomyPanel>>,
+    mut panels: Query<
+        (
+            &mut Node,
+            Has<GlucometerPanel>,
+            Has<RhythmPanelRoot>,
+            Has<MarketPanelRoot>,
+        ),
+        With<EconomyPanel>,
+    >,
 ) {
     let show = *mode == GameMode::Demo
         && !host.hidden
@@ -169,8 +186,15 @@ fn sync_hosted_panels(
         *moment,
         DemoMoment::RhythmEncounter | DemoMoment::MarketCrash
     );
-    for (mut panel, meter, rhythm) in &mut panels {
-        let display = if show && (!meter || show_meter) {
+    for (mut panel, meter, rhythm, ledger) in &mut panels {
+        let campaign_panel = *mode == GameMode::Full
+            && !host.hidden
+            && match host.campaign {
+                CampaignActivity::Market => meter || ledger,
+                CampaignActivity::Battle => meter || rhythm,
+                _ => false,
+            };
+        let display = if campaign_panel || (show && (!meter || show_meter)) {
             Display::Flex
         } else {
             Display::None
@@ -180,7 +204,7 @@ fn sync_hosted_panels(
         }
         // M can bring up the board mid-encounter. Give it the right column.
         if rhythm {
-            let (left, right, margin) = if market.terminal_open {
+            let (left, right, margin) = if *mode == GameMode::Demo && market.terminal_open {
                 (Val::Percent(50.), Val::Auto, UiRect::left(Val::Px(-180.)))
             } else {
                 (Val::Auto, Val::Vw(2.5), UiRect::ZERO)
@@ -526,6 +550,7 @@ fn spawn_gameplay_hud(
                     for lane in 0..4 {
                         if hosted {
                             highway.spawn((
+                                LaneGlow(lane),
                                 Node {
                                     position_type: PositionType::Absolute,
                                     left: Val::Px(lane as f32 * LANE_WIDTH_PX + 6.),
@@ -648,6 +673,7 @@ fn update_glucometer_ui(
     mut bar_q: Query<(&mut Node, &mut BackgroundColor), With<GlucometerFillBar>>,
     mut panel_q: Query<&mut BorderColor, With<GlucometerPanel>>,
 ) {
+    let activity = crate::activity(host.as_deref(), *mode);
     let mg = level_to_mg_dl(sugar.0);
     let band_color = match diabetes.band {
         GlycemicBand::Stable => {
@@ -669,7 +695,15 @@ fn update_glucometer_ui(
     };
 
     if let Ok((mut text, mut color)) = readout_q.single_mut() {
-        let next = format!("{mg} mg/dL  [{}]", diabetes.band.label());
+        let next = if activity.is_some() {
+            format!(
+                "{:.0}%    {}",
+                (sugar.0 * 100.).floor(),
+                diabetes.band.label()
+            )
+        } else {
+            format!("{mg} mg/dL  [{}]", diabetes.band.label())
+        };
         if text.0 != next {
             text.0 = next;
         }
@@ -696,7 +730,20 @@ fn update_glucometer_ui(
     }
 
     if let Ok(mut meta) = meta_q.single_mut() {
-        let next = if host.is_some() {
+        let next = if activity == Some(CampaignActivity::Market) {
+            format!(
+                "I  Tea ({})    C  {}    Cash ${:.0}",
+                diabetes.bitter_tea_doses,
+                if market.packed_snack {
+                    "Snack ready"
+                } else {
+                    "Snack $12"
+                },
+                market.cash
+            )
+        } else if activity == Some(CampaignActivity::Battle) {
+            "Misses raise sugar. At 100% the run ends.".into()
+        } else if host.is_some() {
             format!(
                 "Tea [I] {}   Cash ${:.0}   Board [M]",
                 diabetes.bitter_tea_doses, market.cash
@@ -720,6 +767,8 @@ fn update_glucometer_ui(
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_market_ui(
+    mode: Res<GameMode>,
+    combat: Res<RhythmCombatState>,
     host: Option<Res<DemoOnlyEconomy>>,
     mut bars: Query<&mut Node, With<SparkBar>>,
     market: Res<CandyMarket>,
@@ -847,7 +896,23 @@ fn update_market_ui(
         }
     }
     if let Ok(mut s) = status_q.single_mut() {
-        if s.0 != market.status_note {
+        if crate::activity(host.as_deref(), *mode).is_some() {
+            let upgrade = if combat.weapon_tier >= crate::rhythm::MAX_WEAPON_TIER {
+                "Fully upgraded".into()
+            } else {
+                format!(
+                    "U  Upgrade ${:.0}",
+                    crate::rhythm::weapon_upgrade_cost(combat.weapon_tier)
+                )
+            };
+            let next = format!(
+                "1-6  Select     B  Buy one     X  Buy five     V  Sell one\nQ  {} Mk.{}     {}\n{}",
+                combat.equipped_weapon.name(), combat.weapon_tier, upgrade, market.status_note
+            );
+            if s.0 != next {
+                s.0 = next;
+            }
+        } else if s.0 != market.status_note {
             s.0 = market.status_note.clone();
         }
     }
@@ -965,14 +1030,27 @@ fn update_rhythm_ui(
         } else {
             "LIVE"
         };
-        let next = format!(
-            "[Q] {} Mk.{} | COMBO {}x | ACC {:.0}% | {}",
-            combat.equipped_weapon.name(),
-            combat.weapon_tier,
-            enc.combo,
-            enc.accuracy_pct(),
-            mode_hint
-        );
+        let next = if enc.campaign {
+            let assist = if enc.auto_play {
+                "Assist on"
+            } else {
+                "Assist off"
+            };
+            format!(
+                "Shield {:.0}    Combo {}x    {:.0}%    {:06} pts\nD F J K  Tap at pads    H  {}    [ ]  {:+.0} ms",
+                enc.player_shield, enc.combo, enc.accuracy_pct(), enc.score, assist,
+                combat.judge_offset_secs * 1000.
+            )
+        } else {
+            format!(
+                "[Q] {} Mk.{} | COMBO {}x | ACC {:.0}% | {}",
+                combat.equipped_weapon.name(),
+                combat.weapon_tier,
+                enc.combo,
+                enc.accuracy_pct(),
+                mode_hint
+            )
+        };
         if stats.0 != next {
             stats.0 = next;
         }
@@ -1007,6 +1085,23 @@ fn update_rhythm_ui(
             )
         } else if enc.outcome == EncounterOutcome::Lost {
             (enc.last_action_callout.clone(), COLOR_LOSS)
+        } else if enc.campaign && enc.using_fallback_chart {
+            ("Waiting for the band".into(), ICING)
+        } else if enc.campaign && enc.last_judgment.is_none() && enc.score == 0 && enc.misses == 0 {
+            let first = enc
+                .beatmap
+                .notes
+                .first()
+                .map(|n| enc.beatmap.note_time(n))
+                .unwrap_or(0.);
+            let count = ((first - enc.song_time_secs) / enc.beatmap.secs_per_beat())
+                .ceil()
+                .max(0.);
+            if count > 0. {
+                (format!("Count in   {count:.0}"), MINT)
+            } else {
+                ("Tap!".into(), ICING)
+            }
         } else if enc.slime_banner_timer > 0.0 {
             (enc.last_action_callout.clone(), COLOR_SLIME)
         } else if let Some((grade, _)) = enc.last_judgment {
@@ -1018,6 +1113,15 @@ fn update_rhythm_ui(
                     HitGrade::Bad => Color::srgb(0.90, 0.50, 0.22),
                     HitGrade::Miss => COLOR_LOSS,
                 },
+            )
+        } else if enc.campaign {
+            (
+                format!(
+                    "Best streak {}x     Bonus [{}]",
+                    enc.max_combo,
+                    enc.targeted_color.key_label()
+                ),
+                ICING,
             )
         } else if host.is_some() {
             ("Q  Switch   U  Upgrade   D F J K  Play".to_string(), ICING)
@@ -1034,24 +1138,30 @@ fn update_rhythm_ui(
     }
 
     // Collect currently visible pending notes on the highway.
-    let mut visible_notes: Vec<(u8, f32)> = Vec::with_capacity(MAX_RENDERED_NOTES);
+    let mut visible_notes = [(0u8, 0f32); MAX_RENDERED_NOTES];
+    let mut count = 0;
     for (idx, note) in enc.beatmap.notes.iter().enumerate() {
         if enc.note_states[idx] != NoteState::Pending {
             continue;
         }
         let time_until = enc.beatmap.note_time(note) - enc.song_time_secs;
-        if time_until >= -0.18 && time_until <= HIGHWAY_LOOKAHEAD_SECS {
+        if time_until > HIGHWAY_LOOKAHEAD_SECS {
+            break;
+        }
+        if time_until >= -0.2 {
             let progress = 1.0 - (time_until / HIGHWAY_LOOKAHEAD_SECS) as f32;
-            let y_px = progress * RECEPTOR_Y_PX;
-            visible_notes.push((note.lane.min(3), y_px));
-            if visible_notes.len() >= MAX_RENDERED_NOTES {
+            // Center the 16 px candy in its 30 px receptor on the beat.
+            let y_px = progress * (RECEPTOR_Y_PX + if enc.campaign { 7. } else { 0. });
+            visible_notes[count] = (note.lane.min(3), y_px);
+            count += 1;
+            if count >= MAX_RENDERED_NOTES {
                 break;
             }
         }
     }
 
     for (slot, mut node, mut bg, mut vis) in &mut note_q {
-        if let Some(&(lane, y_px)) = visible_notes.get(slot.0) {
+        if let Some(&(lane, y_px)) = visible_notes[..count].get(slot.0) {
             node.left = Val::Px(lane as f32 * LANE_WIDTH_PX + 8.0);
             node.top = Val::Px(y_px);
             bg.0 = COLOR_LANE_ACCENT[lane as usize];
@@ -1089,6 +1199,28 @@ fn update_game_over_ui(
         );
         if body.0 != next {
             body.0 = next;
+        }
+    }
+}
+
+// The four existing lane backgrounds pulse on the beat. No per-hit entities.
+fn glow_lanes(combat: Res<RhythmCombatState>, mut lanes: Query<(&LaneGlow, &mut BackgroundColor)>) {
+    let Some(enc) = combat.active.as_ref() else {
+        return;
+    };
+    let phase = (enc.song_time_secs / enc.beatmap.secs_per_beat()).rem_euclid(1.) as f32;
+    for (lane, mut color) in &mut lanes {
+        let accent = COLOR_LANE_ACCENT[lane.0];
+        let alpha = if enc.campaign {
+            let beat = (1. - 4. * phase).max(0.);
+            let burst = (enc.lane_flash[lane.0] / 0.16).clamp(0., 1.);
+            0.10 + 0.07 * beat + 0.42 * burst * burst
+        } else {
+            0.12
+        };
+        let next = accent.with_alpha(alpha);
+        if color.0 != next {
+            color.0 = next;
         }
     }
 }

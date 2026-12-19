@@ -1,3 +1,4 @@
+mod campaign;
 mod capture;
 mod courier_audio;
 mod narrative;
@@ -9,12 +10,6 @@ fn main() -> AppExit {
     App::new()
         .insert_resource(shared_core::GameMode::from_args())
         .init_resource::<gameplay_economy::DemoOnlyEconomy>()
-        .add_systems(
-            Update,
-            |flight: Res<world_3d_art::Flight>, mut hud: ResMut<gameplay_economy::DemoOnlyEconomy>| {
-                hud.hidden = flight.hidden;
-            },
-        )
         .add_plugins(
             DefaultPlugins
                 .set(valley_assets::plugin())
@@ -39,6 +34,7 @@ fn main() -> AppExit {
             physics_destruction::PhysicsDestructionPlugin,
         ))
         .add_plugins((
+            campaign::CampaignPlugin,
             narrative::StoryMode,
             courier_audio::CourierAudio,
             capture::CapturePlugin,

@@ -181,6 +181,8 @@ pub struct CandyMarket {
     pub rng: SeededRng,
     pub headlines: VecDeque<String>,
     pub terminal_open: bool,
+    /// One snack can be packed at the exchange for the next encounter.
+    pub packed_snack: bool,
     pub status_note: String,
     pub crash_cooldown: f32,
     pub houses_destroyed: u32,
@@ -206,9 +208,7 @@ impl CandyMarket {
         headlines.push_back(
             "BELL OPEN: Sour Patch Guild shifts begin at Big Sugar Refinery No. 2.".to_string(),
         );
-        headlines.push_back(
-            "GNGR holds steady on Wafer Street frosted-gable permits.".to_string(),
-        );
+        headlines.push_back("GNGR holds steady on Wafer Street frosted-gable permits.".to_string());
 
         let mut market = Self {
             commodities,
@@ -222,6 +222,7 @@ impl CandyMarket {
             rng: SeededRng::new(seed),
             headlines,
             terminal_open: false,
+            packed_snack: false,
             status_note: "B: Buy 1 | X: Buy 5 | V: Sell 1 | I: Bitter Tea".to_string(),
             crash_cooldown: 0.0,
             houses_destroyed: 0,
@@ -352,12 +353,12 @@ impl CandyMarket {
             let cross = match c.id {
                 CommodityId::Fudg => -(gngr_mom + gumy_mom) * 0.10, // safe haven moves opposite
                 CommodityId::Sour => gngr_mom * 0.08,               // guild feels housing slump
-                CommodityId::Fizz => -gumy_mom * 0.06,              // munitions spike during warfare
+                CommodityId::Fizz => -gumy_mom * 0.06, // munitions spike during warfare
                 _ => 0.0,
             };
 
-            let step_return = (pull + c.momentum * 0.35 + cross + noise * c.volatility)
-                .clamp(-0.14, 0.14);
+            let step_return =
+                (pull + c.momentum * 0.35 + cross + noise * c.volatility).clamp(-0.14, 0.14);
             c.momentum = (c.momentum * 0.72 + step_return * 0.28).clamp(-0.25, 0.25);
             let next_price = c.price * (1.0 + step_return);
             c.record_price(next_price);
@@ -428,9 +429,7 @@ impl CandyMarket {
     /// React to a blood-sugar crisis warning (Bitter Tea & Insulin bids surge).
     pub fn apply_sugar_panic(&mut self) {
         self.commodities[CommodityId::Insl.index()].apply_shock(0.10);
-        self.push_headline(
-            "PHARMA DESK: Heavy sugar fallout pushes INSL bids up 10%.".to_string(),
-        );
+        self.push_headline("PHARMA DESK: Heavy sugar fallout pushes INSL bids up 10%.".to_string());
     }
 
     /// Deterministic showcase crash for `DemoMoment::MarketCrash` (Moment #5).
@@ -476,11 +475,13 @@ impl Plugin for MarketPlugin {
                 (
                     market_tick_system,
                     market_world_reaction_system,
-                    market_keyboard_system,
-                    process_market_orders_system,
+                    market_keyboard_system.run_if(crate::market_enabled),
+                    process_market_orders_system.run_if(crate::market_enabled),
                     market_restart_system,
                 )
                     .chain()
+                    .in_set(crate::Stage::Board)
+                    .in_set(crate::EconomyUpdate)
                     .run_if(crate::economy_enabled),
             );
     }
@@ -531,6 +532,8 @@ fn market_world_reaction_system(
 }
 
 fn market_keyboard_system(
+    host: Option<Res<crate::DemoOnlyEconomy>>,
+    mode: Res<GameMode>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     dialogue: Res<DialogueActive>,
     diabetes: Res<DiabetesState>,
@@ -542,7 +545,7 @@ fn market_keyboard_system(
     }
     let Some(keys) = keys else { return };
 
-    if keys.just_pressed(KeyCode::KeyM) {
+    if crate::activity(host.as_deref(), *mode).is_none() && keys.just_pressed(KeyCode::KeyM) {
         market.terminal_open = !market.terminal_open;
     }
 
@@ -599,6 +602,8 @@ fn market_keyboard_system(
 }
 
 fn process_market_orders_system(
+    host: Option<Res<crate::DemoOnlyEconomy>>,
+    mode: Res<GameMode>,
     mut orders: MessageReader<MarketOrderEvent>,
     mut market: ResMut<CandyMarket>,
     mut diabetes: ResMut<DiabetesState>,
@@ -620,6 +625,25 @@ fn process_market_orders_system(
                 }
             }
             MarketOrderEvent::ConsumeSurplusCandy => {
+                if crate::activity(host.as_deref(), *mode).is_some() {
+                    if market.packed_snack {
+                        market.status_note = "Snack packed. Next shield gets +25.".into();
+                        continue;
+                    }
+                    if market.cash < SURPLUS_CANDY_COST {
+                        market.status_note = "A snack costs $12.".into();
+                        continue;
+                    }
+                    market.cash -= SURPLUS_CANDY_COST;
+                    market.packed_snack = true;
+                    market.status_note =
+                        "Snack packed. +25 shield next battle, +16% sugar now.".into();
+                    spikes.write(SugarSpikeEvent {
+                        amount: SURPLUS_CANDY_SUGAR_SPIKE,
+                        cause: "Candy from the exchange".into(),
+                    });
+                    continue;
+                }
                 if market.cash >= SURPLUS_CANDY_COST {
                     market.cash -= SURPLUS_CANDY_COST;
                 }
@@ -666,8 +690,7 @@ fn process_market_orders_system(
                         amount: BITTER_TEA_RELIEF,
                         source: "Emergency INSL purchase".to_string(),
                     });
-                    market.status_note =
-                        format!("Bought emergency Bitter Tea @ ${cost:.2}.");
+                    market.status_note = format!("Bought emergency Bitter Tea @ ${cost:.2}.");
                 } else {
                     market.status_note =
                         "No Bitter Tea doses and not enough cash for INSL!".to_string();

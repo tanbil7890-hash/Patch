@@ -355,6 +355,9 @@ pub struct ActiveEncounter {
     pub muzzle_flash_timer: f32,
     pub lane_flash: [f32; 4],
     pub auto_play: bool,
+    pub campaign: bool,
+    // Preserve the exact source for clock validation after arranging its lanes.
+    source_chart: Option<Beatmap>,
     pub auto_rng: SeededRng,
     pub outcome: EncounterOutcome,
     pub outcome_timer: f32,
@@ -403,9 +406,56 @@ impl ActiveEncounter {
             muzzle_flash_timer: 0.0,
             lane_flash: [0.0; 4],
             auto_play: demo_auto_play,
+            campaign: false,
+            source_chart: None,
             auto_rng: SeededRng::new(seed),
             outcome: EncounterOutcome::Ongoing,
             outcome_timer: 0.0,
+        }
+    }
+
+    fn adopt_chart(&mut self, chart: &Beatmap, seconds: f64) {
+        self.beatmap = chart.clone();
+        if self.campaign {
+            self.source_chart = Some(chart.clone());
+            // Keep the score's beat grid. The scout teaches quarter notes,
+            // the warden mirrors the lanes and the boss adds offbeat runs.
+            let notes = &mut self.beatmap.notes;
+            match self.alien_index {
+                0 => notes.retain(|note| note.beat.fract() == 0.),
+                1 => {
+                    notes.retain(|note| note.beat.fract() == 0. || note.beat % 4. >= 2.);
+                    for note in notes.iter_mut() {
+                        note.lane = 3 - note.lane;
+                    }
+                }
+                _ => {
+                    for note in notes.iter_mut() {
+                        // Shift every second bar to make the player cross hands.
+                        if (note.beat / 4.) as u32 % 2 == 1 {
+                            note.lane = (note.lane + 2) % 4;
+                        }
+                    }
+                }
+            }
+            // A retry may reuse an already playing loop. Start on a bar so
+            // the opening notes retain at least four beats of lead time.
+            let bar = 240. / chart.bpm;
+            let downbeat = (seconds.max(0.) / bar).floor() * 4.;
+            for note in &mut self.beatmap.notes {
+                note.beat += downbeat;
+            }
+        }
+        self.note_states = vec![NoteState::Pending; self.beatmap.notes.len()];
+        self.using_fallback_chart = false;
+        self.song_time_secs = FALLBACK_COUNTIN_SECS;
+    }
+
+    fn window_scale(&self) -> f64 {
+        if self.campaign {
+            1.2
+        } else {
+            1.0
         }
     }
 
@@ -440,7 +490,7 @@ impl ActiveEncounter {
                 continue;
             }
             let delta = song_time - self.beatmap.note_time(note);
-            if let Some(grade) = judge_timing_delta(delta) {
+            if let Some(grade) = judge_timing_delta(delta / self.window_scale()) {
                 match best {
                     None => best = Some((idx, delta.abs(), grade)),
                     Some((_, best_abs, _)) if delta.abs() < best_abs => {
@@ -479,7 +529,7 @@ impl ActiveEncounter {
             }
             let note = self.beatmap.notes[idx];
             let note_time = self.beatmap.note_time(&note);
-            if song_time - note_time > MISS_AFTER_SECS {
+            if song_time - note_time > MISS_AFTER_SECS * self.window_scale() {
                 self.note_states[idx] = NoteState::Missed;
                 self.apply_grade(HitGrade::Miss, note.lane, weapon, weapon_tier, &mut effects);
                 if self.outcome != EncounterOutcome::Ongoing {
@@ -574,7 +624,9 @@ impl ActiveEncounter {
                 self.last_action_callout = weapon.fire_verb().to_string();
                 self.alien_hp = (self.alien_hp - dmg).max(0.0);
                 self.score += grade.score_points() + (self.combo as u64) * 8;
-                effects.cues.push(NarrativeCue::RhythmHit { perfect: false });
+                effects
+                    .cues
+                    .push(NarrativeCue::RhythmHit { perfect: false });
                 effects.weapon_fire = Some(WeaponFireEvent {
                     weapon,
                     lane,
@@ -595,12 +647,17 @@ impl ActiveEncounter {
             HitGrade::Miss => {
                 self.misses += 1;
                 self.combo = 0;
-                self.player_shield = (self.player_shield - 11.0).max(0.0);
+                let damage = if self.campaign {
+                    5. + self.alien_index as f32
+                } else {
+                    11.
+                };
+                self.player_shield = (self.player_shield - damage).max(0.0);
                 self.last_action_callout =
                     format!("INCOMING {}!", self.enemy_weapon.to_uppercase());
                 effects.cues.push(NarrativeCue::RhythmMiss);
                 effects.sugar_spike = Some((
-                    0.055,
+                    if self.campaign { 0.03 } else { 0.055 },
                     format!("{} {} hit", self.alien_name, self.enemy_weapon),
                 ));
             }
@@ -643,6 +700,7 @@ pub struct RhythmCombatState {
     pub active: Option<ActiveEncounter>,
     pub next_alien_index: usize,
     pub encounters_won: u32,
+    pub encounters_lost: u32,
     pub equipped_weapon: CandyWeapon,
     pub weapon_tier: u32,
     /// User-adjustable latency offset in seconds (`[` / `]` keys).
@@ -655,6 +713,7 @@ impl Default for RhythmCombatState {
             active: None,
             next_alien_index: 0,
             encounters_won: 0,
+            encounters_lost: 0,
             equipped_weapon: CandyWeapon::LicoriceLaser,
             weapon_tier: 1,
             judge_offset_secs: 0.0,
@@ -712,18 +771,21 @@ impl Plugin for RhythmCombatPlugin {
                 Update,
                 (
                     rhythm_hotkeys_system,
-                    start_encounter_system,
-                    apply_snack_buff_system,
-                    rhythm_combat_update_system,
+                    start_encounter_system.run_if(crate::combat_enabled),
+                    apply_snack_buff_system.run_if(crate::combat_enabled),
+                    rhythm_combat_update_system.run_if(crate::combat_enabled),
                     rhythm_restart_system,
                 )
                     .chain()
+                    .in_set(crate::Stage::Combat)
+                    .in_set(crate::EconomyUpdate)
                     .run_if(crate::economy_enabled),
             );
     }
 }
 
 fn rhythm_hotkeys_system(
+    host: Option<Res<crate::DemoOnlyEconomy>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mode: Res<GameMode>,
     dialogue: Res<DialogueActive>,
@@ -734,21 +796,36 @@ fn rhythm_hotkeys_system(
 ) {
     let Some(keys) = keys else { return };
 
-    // Projector/audio calibration hotkeys work anytime.
-    if keys.just_pressed(KeyCode::BracketLeft) {
-        combat.judge_offset_secs =
-            (combat.judge_offset_secs - 0.005).clamp(-MAX_OFFSET_SECS, MAX_OFFSET_SECS);
-    }
-    if keys.just_pressed(KeyCode::BracketRight) {
-        combat.judge_offset_secs =
-            (combat.judge_offset_secs + 0.005).clamp(-MAX_OFFSET_SECS, MAX_OFFSET_SECS);
+    let activity = crate::activity(host.as_deref(), *mode);
+    if let Some(activity) = activity {
+        if activity == crate::CampaignActivity::Battle {
+            if !dialogue.0 && !diabetes.is_game_over() && keys.just_pressed(KeyCode::KeyH) {
+                if let Some(enc) = combat.active.as_mut() {
+                    if enc.outcome == EncounterOutcome::Ongoing {
+                        enc.auto_play = !enc.auto_play;
+                    }
+                }
+            }
+        } else if activity != crate::CampaignActivity::Market {
+            return;
+        }
     }
 
-    if dialogue.0 || diabetes.is_game_over() {
+    if activity != Some(crate::CampaignActivity::Market) {
+        if keys.just_pressed(KeyCode::BracketLeft) {
+            combat.judge_offset_secs =
+                (combat.judge_offset_secs - 0.005).clamp(-MAX_OFFSET_SECS, MAX_OFFSET_SECS);
+        }
+        if keys.just_pressed(KeyCode::BracketRight) {
+            combat.judge_offset_secs =
+                (combat.judge_offset_secs + 0.005).clamp(-MAX_OFFSET_SECS, MAX_OFFSET_SECS);
+        }
+    }
+    if dialogue.0 || diabetes.is_game_over() || activity == Some(crate::CampaignActivity::Battle) {
         return;
     }
 
-    // Cycle candy guns & lasers anytime (`Q` or `Tab`).
+    // Cycle candy guns & lasers (`Q` or `Tab`).
     if keys.just_pressed(KeyCode::KeyQ) || keys.just_pressed(KeyCode::Tab) {
         combat.equipped_weapon = combat.equipped_weapon.next();
         market.status_note = format!(
@@ -765,7 +842,7 @@ fn rhythm_hotkeys_system(
         }
     }
 
-    if *mode == GameMode::Demo {
+    if activity.is_some() || *mode == GameMode::Demo {
         return;
     }
 
@@ -779,21 +856,43 @@ fn rhythm_hotkeys_system(
 }
 
 fn start_encounter_system(
+    host: Option<Res<crate::DemoOnlyEconomy>>,
+    mode: Res<GameMode>,
     mut starts: MessageReader<StartEncounterRequest>,
     active_beatmap: Res<ActiveBeatmap>,
     mut combat: ResMut<RhythmCombatState>,
     mut market: ResMut<CandyMarket>,
     mut cues: MessageWriter<NarrativeCue>,
 ) {
+    let campaign = crate::activity(host.as_deref(), *mode).is_some();
     for req in starts.read().copied() {
+        if campaign && (combat.active.is_some() || req.alien_index >= WORLD1_ALIENS.len()) {
+            continue;
+        }
         let seed = DEMO_SEED.wrapping_add((req.alien_index as u64 + 1) * 97);
         combat.start_encounter(
             req.alien_index,
-            active_beatmap.0.as_ref(),
-            req.demo_auto_play,
+            if campaign {
+                None
+            } else {
+                active_beatmap.0.as_ref()
+            },
+            !campaign && req.demo_auto_play,
             seed,
         );
-        if let Some(enc) = combat.active.as_ref() {
+        if campaign {
+            combat.next_alien_index = req.alien_index;
+        }
+        if let Some(enc) = combat.active.as_mut() {
+            if campaign {
+                enc.campaign = true;
+                enc.beatmap.notes.clear();
+                enc.note_states.clear();
+                if std::mem::take(&mut market.packed_snack) {
+                    enc.player_max_shield += 25.;
+                    enc.player_shield = enc.player_max_shield;
+                }
+            }
             market.apply_color_targeting(enc.targeted_color.label());
         }
         cues.write(NarrativeCue::RhythmEncounterStarted);
@@ -809,7 +908,8 @@ fn apply_snack_buff_system(
 ) {
     for buff in buffs.read() {
         if let Some(enc) = combat.active.as_mut() {
-            enc.player_shield = (enc.player_shield + buff.shield_restore).min(enc.player_max_shield);
+            enc.player_shield =
+                (enc.player_shield + buff.shield_restore).min(enc.player_max_shield);
         }
     }
 }
@@ -861,8 +961,10 @@ fn rhythm_combat_update_system(
             let won = enc.outcome == EncounterOutcome::Won;
             combat.active = None;
             if won {
-                combat.encounters_won += 1;
+                combat.encounters_won = combat.encounters_won.saturating_add(1);
                 combat.next_alien_index = (combat.next_alien_index + 1) % WORLD1_ALIENS.len();
+            } else {
+                combat.encounters_lost = combat.encounters_lost.saturating_add(1);
             }
         }
         return;
@@ -884,24 +986,40 @@ fn rhythm_combat_update_system(
             || !chart.bpm.is_finite()
             || chart.bpm <= 0.
             || (chart.bpm - song_pos.bpm).abs() > 1e-6
-            || (!enc.using_fallback_chart && chart != &enc.beatmap)
+            || (enc.campaign && (chart.name != "battle_w1" || (chart.bpm - 128.).abs() > 1e-6))
+            || (!enc.using_fallback_chart
+                && chart != enc.source_chart.as_ref().unwrap_or(&enc.beatmap))
         {
             return;
         }
         if enc.using_fallback_chart {
-            enc.beatmap = chart.clone();
-            enc.note_states = vec![NoteState::Pending; chart.notes.len()];
-            enc.using_fallback_chart = false;
-            enc.song_time_secs = FALLBACK_COUNTIN_SECS;
+            if enc.campaign
+                && chart
+                    .notes
+                    .iter()
+                    .any(|n| n.lane >= 4 || !n.beat.is_finite())
+            {
+                return;
+            }
+            if enc.campaign && song_pos.seconds > 3.0 && enc.local_clock_secs < 0. {
+                // Give a new playback request time to replace a stale battle clock.
+                enc.local_clock_secs += f64::from(dt);
+                return;
+            }
+            enc.adopt_chart(chart, song_pos.seconds);
         }
         let t = song_pos.seconds + offset;
         // Audio continues during dialogue. Ignore elapsed notes without
         // damage, rewards or sound effects. Allow the normal late window
         // when joining a chart already in progress.
         if dialogue.0 || enc.song_time_secs == FALLBACK_COUNTIN_SECS {
-            let cutoff = if dialogue.0 { t } else { t - MISS_AFTER_SECS };
-            for (state, note) in enc.note_states.iter_mut().zip(&chart.notes) {
-                if *state == NoteState::Pending && chart.note_time(note) <= cutoff {
+            let cutoff = if dialogue.0 {
+                t
+            } else {
+                t - MISS_AFTER_SECS * enc.window_scale()
+            };
+            for (state, note) in enc.note_states.iter_mut().zip(&enc.beatmap.notes) {
+                if *state == NoteState::Pending && enc.beatmap.note_time(note) <= cutoff {
                     *state = NoteState::Skipped;
                 }
             }
@@ -909,7 +1027,7 @@ fn rhythm_combat_update_system(
         t
     } else {
         // Only the standalone encounter owns a pausable local clock.
-        if dialogue.0 || !enc.using_fallback_chart {
+        if enc.campaign || dialogue.0 || !enc.using_fallback_chart {
             return;
         }
         enc.local_clock_secs += f64::from(dt);
