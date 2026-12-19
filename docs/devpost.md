@@ -19,10 +19,19 @@ rust, bevy, wgpu, blender, python, git
 ## Links
 
 - GitHub: https://github.com/tanbil7890-hash/Patch
-- Play it: https://play.puffinpixel.net
+- Download (Mac and Linux): https://github.com/tanbil7890-hash/Patch/releases
 - Video: (add the YouTube link here)
 
 ---
+
+## How it meets the judging criteria
+
+- **Creativity and originality:** a candy war told as a flight game, a rhythm shooter, a candy stock market and an hour-long story, all in one valley.
+- **Technical complexity:** written in Rust on Bevy. Gingerbread houses break into 30 to 60 simulated pieces, every 3D model comes from our own Blender scripts, and every note of music and every voice is synthesized live in code. No audio files.
+- **Functionality:** five playable chapters, a campaign, free flight, air battles, a guided demo and a built-in presentation, backed by over 300 automated tests.
+- **Impact and usefulness:** the villains sort candy by color and call some colors "impure". The story takes the side of the candies they target and shows why that kind of sorting is wrong. Blood sugar is a real mechanic: heal with too much candy and you crash.
+- **Presentation:** the video is a three-minute trailer cut straight from the game, with captions saying what you're looking at.
+- **Theme (Sweets and Treats):** everything is candy. Gingerbread towns, caramel rivers, a sugar mill, frosting aliens and a Sugar Moon.
 
 ## Inspiration
 
