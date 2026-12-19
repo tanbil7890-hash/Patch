@@ -545,6 +545,7 @@ pub fn animate(
     view: Res<Presentation>,
     f: Res<Flight>,
     gate_meshes: Res<GateMeshes>,
+    book: Res<crate::StoryShot>,
     patrol: Res<crate::AirBattle>,
     mut actors: Query<
         Moving,
@@ -575,6 +576,12 @@ pub fn animate(
         }
         if actor.sky.is_some() {
             tr.translation = view.camera.translation;
+            // The real Sugar Moon takes the crescent's place on strike night.
+            tr.rotation = if book.chapter == 5 {
+                Quat::from_rotation_y(PI)
+            } else {
+                Quat::IDENTITY
+            };
         }
         if actor.plane.is_some() {
             **tr = view.plane;

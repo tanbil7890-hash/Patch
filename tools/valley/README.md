@@ -60,6 +60,23 @@ PATCH_CAMPAIGN_TEST="$qa/takeover" cargo run --release --locked -p game -- --dem
 | Story | The B menu route through five chapters, using the first response at each choice and checking scene order. This dialogue test skips the gameplay objectives. The audio_narrative chapter tests exercise them separately. |
 | Demo takeover | The same campaign test variable with `--demo` presses A during visible dialogue. It checks dialogue cleanup, player fire, pause, return to title and entry to the first campaign briefing. |
 
+### Checking the chapter scenery
+
+Run these separately from the shorter tests. They capture 1440 × 810 images of the current camera and dialogue, including alternate replies and the bell sequence. Each directory must be empty. The test waits for the GPU to return the last card before checking the files.
+
+```sh
+for reply in 1 2 3; do
+    mkdir "$qa/story-$reply"
+    PATCH_STORY_TEST=1 PATCH_STORY_CHOICE="$reply" PATCH_STORY_SHOTS="$qa/story-$reply" cargo run --release --locked -p game || break
+done
+mkdir "$qa/story-gated"
+PATCH_STORY_TEST=gated PATCH_STORY_SHOTS="$qa/story-gated" cargo run --release --locked -p game
+```
+
+The numbered runs choose the requested reply or the last available one. Together they visit each story branch. The gated run keeps the ordinary chapter objectives active, waits through flight or the in-game fallback timers, returns through the menu and checks all six hints. Both use a virtual clock. Review the resulting images for framing and continuity.
+
+### Campaign checkpoints
+
 Both campaign runs use `test-progress.json` in their own directories. Normal play on macOS stores the checkpoint in `~/Library/Application Support/GalactoseGalore/courier-v1.json`.
 
 ### Free flight, snapshots and loop stability

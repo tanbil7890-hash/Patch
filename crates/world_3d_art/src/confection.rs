@@ -23,6 +23,7 @@ pub struct Palette {
     dawn: f32,
     alarm: f32,
     aerial: bool,
+    chapter: u8,
 }
 
 fn ramp(t: f32) -> f32 {
@@ -46,6 +47,7 @@ fn grade(view: &Presentation, moment: DemoMoment) -> Palette {
     };
     Palette {
         aerial: false,
+        chapter: 0,
         twilight,
         dawn: if moment == DemoMoment::TitleCard {
             0.23 + 0.7 * (1. - ramp(t / 5.))
@@ -167,8 +169,12 @@ pub fn light_cues(
     view: Res<Presentation>,
     moment: Res<DemoMoment>,
     mut previous: Local<Option<Palette>>,
+    book: Res<crate::StoryShot>,
     mut global: ResMut<GlobalAmbientLight>,
-    mut lights: Query<(&KeyLight, &mut DirectionalLight)>,
+    mut lights: Query<
+        (&KeyLight, &mut DirectionalLight, &mut Transform),
+        (Without<CloudBank>, Without<Lantern>),
+    >,
     mut lamps: Query<&mut PointLight, With<NightLight>>,
     air: Res<crate::AirBattle>,
     mut camera: Query<
@@ -182,11 +188,21 @@ pub fn light_cues(
     let t = view.object_time;
     let mut palette = grade(&view, *moment);
     palette.aerial = air.visible;
+    palette.chapter = book.chapter;
+    palette.twilight = match book.chapter {
+        1 => 0.15,
+        2 => 0.53,
+        3 => 0.69,
+        4 => 0.28,
+        5 => 1.,
+        _ => palette.twilight,
+    };
     let Palette {
         twilight: night,
         dawn,
         alarm,
         aerial,
+        chapter,
     } = palette;
     for (mut tr, mote) in &mut motion {
         if mote {
@@ -201,11 +217,44 @@ pub fn light_cues(
     if *previous == Some(palette) {
         return;
     }
+    let was_story = previous.is_some_and(|prev| prev.chapter != 0);
     *previous = Some(palette);
+    // Fog start/end, haze, lantern-side key and the cool fill.
+    let mood = match chapter {
+        1 => Some((25., 109., 0xbe8f9e, 0xffc999, 0x95bafa)),
+        2 => Some((18., 96., 0x746583, 0xf9b776, 0x92baff)),
+        3 => Some((18., 90., 0x756783, 0xf2ad94, 0xa7bded)),
+        4 => Some((21., 102., 0x8f819d, 0xf6cb9d, 0x98b5ff)),
+        5 => Some((21., 111., 0x34325b, 0xe1b0bb, 0x93a2ff)),
+        _ => None,
+    };
 
     // Aerial views get a little extra diffuse light on moving silhouettes.
     // The cool light faces the tail. Only the low amber key casts shadows.
-    for (key, mut light) in &mut lights {
+    for (key, mut light, mut tr) in &mut lights {
+        if let Some((_, _, _, main, fill)) = mood {
+            let origin = if key.0 {
+                Vec3::new(-15., 19., 16.)
+            } else {
+                Vec3::new(17., 14., -21.)
+            };
+            *tr = Transform::from_translation(origin).looking_at(Vec3::ZERO, Vec3::Y);
+            light.color = rgb(if key.0 { main } else { fill });
+            light.illuminance = if key.0 {
+                7300. - 3700. * night
+            } else {
+                4300. - 1800. * night
+            };
+            continue;
+        }
+        if was_story {
+            let origin = if key.0 {
+                Vec3::new(-26., 13.2, -32.)
+            } else {
+                Vec3::new(16., 31., 27.)
+            };
+            *tr = Transform::from_translation(origin).looking_at(Vec3::ZERO, Vec3::Y);
+        }
         if key.0 {
             light.color = tint(0xffbc83, 0xabbafa, night);
             light.illuminance = 6950. + 850. * dawn - 4610. * night;
@@ -230,6 +279,15 @@ pub fn light_cues(
         // The far hills extend past the fog range on both maps. Retain a
         // little of their own colour and shading beyond the last cascade.
         fog.color = Color::linear_rgba(c.x, c.y, c.z, 0.81);
+        if let Some((start, end, haze, _, _)) = mood {
+            fog.color = rgb(haze).with_alpha(0.88);
+            fog.falloff = FogFalloff::Linear { start, end };
+        } else if was_story {
+            fog.falloff = FogFalloff::Linear {
+                start: 24.,
+                end: 142.,
+            };
+        }
         bloom.intensity = 0.075 + 0.035 * night + 0.008 * dawn;
     }
     for handle in &sky {
