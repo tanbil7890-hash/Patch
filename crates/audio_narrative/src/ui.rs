@@ -64,7 +64,6 @@ pub fn speaker_color(name: &str, voice: Option<VoiceId>) -> u32 {
 /// Every UI piece we own, so one query can update them all.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiPart {
-    Root,
     BoxRoot,
     BoxShadow,
     BoxPanel,
@@ -184,6 +183,19 @@ pub fn build_model(r: &DialogueRunner, card_lines: &[CardLine], card_alpha: f32)
     m
 }
 
+/// Soft warm glow in the middle, darker corners. `a` fades the whole thing.
+fn vignette(a: f32) -> BackgroundGradient {
+    BackgroundGradient::from(RadialGradient::new(
+        UiPosition::CENTER,
+        RadialGradientShape::FarthestCorner,
+        vec![
+            ColorStop::percent(rgb(0x2a1d2e, 0.35 * a), 0.0),
+            ColorStop::percent(rgb(CARD_BLACK, 0.0), 45.0),
+            ColorStop::percent(rgb(0x000000, 0.85 * a), 100.0),
+        ],
+    ))
+}
+
 fn try_load_font(fonts: &mut Assets<Font>) -> Option<Handle<Font>> {
     for path in FONT_CANDIDATES {
         let Ok(bytes) = std::fs::read(path) else {
@@ -214,18 +226,10 @@ pub fn spawn_dialogue_ui(mut commands: Commands, fonts: Option<ResMut<Assets<Fon
     let f = |px: f32| text_font(&font, px);
     let hidden_node = |n: Node| Node { display: Display::None, ..n };
 
-    commands
-        .spawn((
-            UiPart::Root,
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            },
-            GlobalZIndex(500),
-        ))
-        .with_children(|root| {
+    // Three separate top-level nodes (no full-screen root), so nothing of
+    // ours sits over the game catching pointer picks while it is hidden.
+    {
+        let root = &mut commands;
             // ---- full-screen card ----
             root.spawn((
                 UiPart::Card,
@@ -241,16 +245,8 @@ pub fn spawn_dialogue_ui(mut commands: Commands, fonts: Option<ResMut<Assets<Fon
                     ..default()
                 }),
                 BackgroundColor(rgb(CARD_BLACK, 1.0)),
-                BackgroundGradient::from(RadialGradient::new(
-                    UiPosition::CENTER,
-                    RadialGradientShape::FarthestCorner,
-                    vec![
-                        ColorStop::percent(rgb(0x2a1d2e, 0.35), 0.0),
-                        ColorStop::percent(rgb(CARD_BLACK, 0.0), 45.0),
-                        ColorStop::percent(rgb(0x000000, 0.85), 100.0),
-                    ],
-                )),
-                ZIndex(10),
+                vignette(0.0),
+                GlobalZIndex(520),
             ))
             .with_children(|card| {
                 card.spawn((
@@ -294,6 +290,7 @@ pub fn spawn_dialogue_ui(mut commands: Commands, fonts: Option<ResMut<Assets<Fon
                     min_height: Val::Px(150.0),
                     ..default()
                 }),
+                GlobalZIndex(500),
             ))
             .with_children(|wrap| {
                 // Offset second border: a cream ghost of the box, 7 px down-right.
@@ -410,13 +407,16 @@ pub fn spawn_dialogue_ui(mut commands: Commands, fonts: Option<ResMut<Assets<Fon
                 }),
                 BackgroundColor(rgb(INK, 0.88)),
                 BorderColor::all(rgb(CREAM, 0.9)),
+                GlobalZIndex(510),
+                // The bubble shows during play: never steal clicks from the game.
+                bevy::picking::Pickable::IGNORE,
             ))
             .with_children(|bark| {
                 bark.spawn((UiPart::BarkName, Text::new(""), f(14.0), TextColor(rgb(0x7fd1a3, 1.0))));
                 bark.spawn((UiPart::BarkText, Text::new(""), f(20.0), TextColor(rgb(CREAM, 1.0))))
                     .with_child((UiPart::BarkHidden, TextSpan::new(""), f(20.0), TextColor(rgb(CREAM, 0.0))));
             });
-        });
+    }
     commands.insert_resource(font);
 }
 
@@ -464,6 +464,7 @@ type PartQuery<'w, 's> = Query<
         Option<&'static mut BorderColor>,
         Option<&'static mut TextFont>,
         Option<&'static mut UiTransform>,
+        Option<&'static mut BackgroundGradient>,
     ),
 >;
 
@@ -497,7 +498,7 @@ pub fn update_dialogue_ui(
     let blink_on = (t % 0.8) < 0.55;
     let bob = (t * 4.0).sin() * 2.0;
 
-    for (part, node, text, span, color, bg, border, font, xf) in &mut parts {
+    for (part, node, text, span, color, bg, border, font, xf, grad) in &mut parts {
         match *part {
             UiPart::BoxRoot => {
                 if let Some(mut n) = node {
@@ -628,6 +629,12 @@ pub fn update_dialogue_ui(
                 if let Some(mut bg) = bg {
                     set_bg(&mut bg, rgb(CARD_BLACK, m.card_alpha));
                 }
+                if let Some(mut g) = grad {
+                    let v = vignette(m.card_alpha);
+                    if *g != v {
+                        *g = v;
+                    }
+                }
             }
             UiPart::CardTitle => {
                 let (s, a) = m.title.clone().unwrap_or_default();
@@ -662,7 +669,7 @@ pub fn update_dialogue_ui(
                     set_color(&mut c, rgb(0xe8dcc6, *a));
                 }
             }
-            UiPart::Root | UiPart::BoxShadow | UiPart::BoxPanel => {}
+            UiPart::BoxShadow | UiPart::BoxPanel => {}
         }
     }
 }
