@@ -1,4 +1,4 @@
-//! Trailer captions for the demo: short lower-third titles that say what the
+//! Trailer captions for the demo: short titles that say what the
 //! viewer is looking at, timed to each demo moment. Demo mode only, and never
 //! while presentation slides are on screen.
 
@@ -9,20 +9,20 @@ use shared_core::{DemoClock, DemoMoment, GameMode, Presenting};
 /// `CAPTION_SECS` unless the next one starts sooner.
 pub const CAPTIONS: &[(DemoMoment, f32, &str, &str)] = &[
     (DemoMoment::TitleCard, 1.0, "Galactose Galore", "A candy war game, built in one day by a team of four"),
-    (DemoMoment::FlightReveal, 1.0, "Creativity: a candy war on the beat", "Flight, rhythm combat, a stock market and a story in one game"),
+    (DemoMoment::FlightReveal, 1.0, "A candy war on the beat", "Flight, rhythm combat, a stock market and a story in one game"),
     (DemoMoment::FlightReveal, 8.0, "Meet the Glaze", "Frosting aliens who sort candy by color"),
     (DemoMoment::FlightReveal, 14.0, "Candy nukes", "Pink mushroom clouds with a real blast radius"),
-    (DemoMoment::GingerbreadCollapse, 1.0, "Tech: real destruction physics", "Each house is 30 to 60 pieces, simulated live in Rust"),
-    (DemoMoment::GingerbreadCollapse, 10.0, "Every model is code", "All 3D art comes from our own Blender scripts. No asset store."),
-    (DemoMoment::RhythmEncounter, 1.0, "Functionality: fight on the beat", "Four lanes, judged to the millisecond. Your guns fire on the drum."),
-    (DemoMoment::RhythmEncounter, 12.0, "Impact: a story about prejudice", "The Glaze target blue and green candy. The game shows why that's wrong."),
+    (DemoMoment::GingerbreadCollapse, 1.0, "Destruction physics", "Each house is 30 to 60 pieces, simulated live in Rust"),
+    (DemoMoment::GingerbreadCollapse, 10.0, "Every model is code", "Our team built the scenery in Blender and Rust."),
+    (DemoMoment::RhythmEncounter, 1.0, "Fight on the beat", "Four lanes, judged to the millisecond. Your guns fire on the drum."),
+    (DemoMoment::RhythmEncounter, 12.0, "A story about prejudice", "The Glaze target blue and green candy. The game shows why that's wrong."),
     (DemoMoment::RhythmEncounter, 25.0, "Four candy weapons", "Licorice laser, sprinkle minigun, rock-candy rifle, gumball cannon"),
     (DemoMoment::SourPatchBeat, 1.5, "A five-chapter, hour-long story", "Choices, a strike vote, and the Sour Patch Kids night shift"),
-    (DemoMoment::SourPatchBeat, 18.0, "No audio files at all", "Every note of music and every voice is synthesized live in Rust"),
-    (DemoMoment::SourPatchBeat, 34.0, "Theme: everything is candy", "Gingerbread towns, caramel rivers, a sugar mill and a Sugar Moon"),
+    (DemoMoment::SourPatchBeat, 18.0, "Music written in Rust", "The game builds its own score and mixes it as you play."),
+    (DemoMoment::SourPatchBeat, 34.0, "Everything is candy", "Gingerbread towns, caramel rivers, a sugar mill and a Sugar Moon"),
     (DemoMoment::MarketCrash, 1.0, "Six live candy stocks", "The market reacts to every house you break and every color targeted"),
-    (DemoMoment::MarketCrash, 10.0, "Impact: watch your blood sugar", "Heal with candy and you risk a sugar crash. Health stakes, made fun."),
-    (DemoMoment::EndCard, 1.0, "Galactose Galore", "Written in Rust: 30,000+ lines, 300+ tests, runs on Mac and Linux"),
+    (DemoMoment::MarketCrash, 10.0, "Watch your blood sugar", "Heal with candy and you risk a sugar crash. Health stakes, made fun."),
+    (DemoMoment::EndCard, 1.0, "Galactose Galore", "Over 46,000 lines of Rust and 300 tests. Built for Mac and Linux."),
 ];
 
 pub const CAPTION_SECS: f32 = 6.5;
@@ -116,6 +116,18 @@ fn update(
         _ => None,
     };
     for (mut node, mut bg, mut border) in &mut root {
+        // Give the logo and the two gameplay panels their own space.
+        let (left,width,top) = match moment.as_deref() {
+            Some(DemoMoment::TitleCard | DemoMoment::EndCard) => (50.,47.,7.),
+            Some(DemoMoment::MarketCrash) => (31.5,35.,3.),
+            Some(DemoMoment::RhythmEncounter) => (29.,41.,3.),
+            _ => (25.,50.,11.),
+        };
+        if node.left != Val::Vw(left) {
+            node.left=Val::Vw(left);
+            node.width=Val::Vw(width);
+            node.top=Val::Vh(top);
+        }
         let want = if cap.is_some() { Display::Flex } else { Display::None };
         if node.display != want {
             node.display = want;

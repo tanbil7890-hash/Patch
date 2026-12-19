@@ -73,6 +73,9 @@ ditto --norsrc --noextattr --noacl "$src" "$resources/assets"
 ln -s ../Resources/assets "$contents/MacOS/assets"
 cp -X "$game" "$contents/MacOS/game"
 chmod 755 "$contents/MacOS/game"
+# Leave the development binary intact. Local symbols are unnecessary for
+# distribution and account for tens of megabytes in each Mac download.
+strip -x -S "$contents/MacOS/game"
 
 # Check the copy being shipped. Use NUL delimiters for spaces and Unicode in filenames.
 find "$resources/assets" -type f -print0 > "$stage/files"

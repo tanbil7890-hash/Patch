@@ -1,4 +1,4 @@
-# Galactose Galore -- the two-minute live demo.
+# Galactose Galore -- the three-minute live demo.
 # Every scene here is played by the demo director on a fixed clock, so keep them short.
 # Format: crates/audio_narrative/STORY_FORMAT.md
 
