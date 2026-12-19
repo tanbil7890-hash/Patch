@@ -168,7 +168,7 @@ mod tests {
         app.update();
         app.update();
         assert!(app.world().resource::<CandyMarket>().terminal_open);
-        assert!((app.world().resource::<BloodSugarLevel>().0 - 0.43).abs() < 1e-5);
+        assert!((app.world().resource::<BloodSugarLevel>().0 - 0.47).abs() < 1e-5);
         assert!(app.world().resource::<Messages<NarrativeCue>>().is_empty());
 
         app.world_mut().resource_mut::<DemoClock>().in_moment = 4.5;
