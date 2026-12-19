@@ -150,7 +150,7 @@ fn sweet_button(
         BorderColor::all(rgb(CREAM)),
         Node {
             width: vmin(if primary { 40. } else { 36.8 }),
-            height: vmin(if primary { 8.6 } else { 7.4 }),
+            height: vmin(if primary { 7.65 } else { 6.48 }),
             border_radius: BorderRadius::MAX,
             border: UiRect::all(vmin(0.43)),
             align_items: AlignItems::Center,
@@ -252,6 +252,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
                 ));
             }
         });
+    let mut explore = None;
     let mut air = None;
     let mut play = None;
     let mut campaign = None;
@@ -262,11 +263,11 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
             Panel::Menu,
             Node {
                 left: vw(23.),
-                top: vh(if host.is_some() { 51.6 } else { 54.7 }),
+                top: vh(if host.is_some() { 51.3 } else { 54.7 }),
                 margin: UiRect::left(vmin(-20.)),
                 position_type: PositionType::Absolute,
                 flex_direction: FlexDirection::Column,
-                row_gap: vmin(if host.is_some() { 1.35 } else { 2.2 }),
+                row_gap: vmin(if host.is_some() { 1.15 } else { 2.2 }),
                 align_items: AlignItems::Center,
                 ..default()
             },
@@ -275,6 +276,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
             if host.is_some() {
                 campaign = Some(sweet_button(p, &faces, "Campaign", "ENTER", true));
                 air = Some(sweet_button(p, &faces, "Air battle", "A", false));
+                explore = Some(sweet_button(p, &faces, "Open skies", "O", false));
                 play = Some(sweet_button(p, &faces, "Free flight", "F", false));
             } else {
                 play = Some(sweet_button(p, &faces, "Take flight", "ENTER", true));
@@ -282,6 +284,13 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
             story = Some(sweet_button(p, &faces, "Story mode", "B", false));
             demo = Some(sweet_button(p, &faces, "Watch demo", "D", false));
         });
+    if let Some(button) = explore {
+        commands
+            .entity(button)
+            .observe(|_: On<Activate>, mut patrol: ResMut<crate::AirBattle>| {
+                patrol.open_skies = true;
+            });
+    }
     if let Some(button) = air {
         commands
             .entity(button)

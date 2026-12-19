@@ -1,94 +1,134 @@
-# Galactose Galore
+# Galactose Galore · Caramel Valley tools
 
-## Caramel Valley courier course
+See [Controls](Controls.md) for the complete player guide.
 
-Fly the Berry Express through **nine peppermint rings** and pop up to **five Glaze saucers**. Cross the far end of Caramel Valley to finish, even if you missed a ring. Hitting the ground or leaving the valley ends the run early. Your best ring count comes from completed deliveries this session.
+Run these commands from the **Patch workspace root**. The shell examples use Bash. You need Rust with Cargo, Git LFS and the platform dependencies for Bevy 0.20. Blender and FFmpeg are only needed for asset generation and movie recording.
 
-## Start a run
-
-On a Mac with Apple Silicon, open **Galactose Galore.app** and choose **Take flight** or press **Enter**. The app includes its assets.
-
-To run from source, install Rust with Cargo and Git LFS. Use the `billy/auto` branch of Patch and run these commands at the workspace root.
+## Build and play
 
 ```sh
-git lfs install
+git lfs install --local
 git lfs pull
-cargo run --release -p game
+cargo check --workspace --locked
+cargo test --workspace --locked
+cargo build --release --locked -p game
+cargo run --release --locked -p game
 ```
 
-**B** starts Story mode. Advance with **Enter**, **Space**, **Z** or a click. Select a reply with **↑/↓** and **Enter**, or press its number. Finishing the story launches the flight. **Esc** returns to the title.
+The workspace tests include a complete Air battle win using keyboard and mouse inputs, plus all eight Open Skies stamps with mouse steering at 30, 60 and 120 Hz. To rerun just those two tests, use these filters.
 
-## Flight controls
+```sh
+cargo test --locked -p world_3d_art patrol_can_be_won_with_ordinary_mouse_and_keyboard_inputs
+cargo test --locked -p world_3d_art open_skies_collects_every_stamp_with_mouse_steering_alone
+```
 
-| Input | Action |
+The game looks for an `assets` directory beside the binary, then in the working directory, then in the source workspace. Each candidate needs `valley/glider.glb`. If a model is missing or a change seems to have no effect, check for an older sibling assets folder and verify that the GLBs are real files from Git LFS.
+
+| Title key | Mode | Manual check |
+| --- | --- | --- |
+| **Enter** | Campaign / Continue | Deliver a parcel, visit the market, leave with Esc and continue at the same stop. |
+| **A** | Air battle | Hold F for the first scout. Use the map to find the remaining Glaze. |
+| **O** | Open Skies | Fly straight to Berry Bend. Approach within 13 m of the gold marker inside a ring to stamp it. Tab selects another waypoint. |
+| **F** | Free flight | Toggle mouse steering with M, hold C to look around and check that releasing C recenters the camera. |
+| **B** | Story mode | Choose a reply along the narrative route. Esc returns to the title. |
+| **D** | Watch demo | Check the seven scenes, including the two aerial sequences. A switches to live Air battle. |
+
+For direct launches, append `-- --battle` or `-- --demo` to the Cargo run command. In the demo, **N** or **→** advances, **R** restarts and **Esc** launches Free flight. The Night shift scene can hold the clock for dialogue.
+
+## Run the keyboard and graphics checks
+
+Use a graphical session. Leave the game window open and the controls alone until each command exits. Run one check at a time with other `PATCH_*` test variables unset. Create fresh output paths for each run.
+
+```sh
+mkdir -p target
+qa=$(mktemp -d "$PWD/target/valley-qa.XXXXXX")
+mkdir "$qa/campaign" "$qa/air" "$qa/takeover"
+printf 'QA output in %s\n' "$qa"
+
+PATCH_CAMPAIGN_TEST="$qa/campaign" cargo run --release --locked -p game
+PATCH_AIR_TEST="$qa/air" cargo run --release --locked -p game
+PATCH_STORY_TEST=1 cargo run --release --locked -p game
+PATCH_CAMPAIGN_TEST="$qa/takeover" cargo run --release --locked -p game -- --demo
+```
+
+**Campaign** and **Air battle** take an existing, empty, absolute directory. They keep the window for input and capture a 1440 × 810 offscreen image with the HUD. Inspect the PNGs along with the terminal result.
+
+| Check | What a pass covers |
 | --- | --- |
-| W / S or ↑ / ↓ | Pitch up / down |
-| A / D or ← / → | Roll left / right to bank into a turn |
-| Q / E | Left / right rudder for small heading corrections |
-| Shift / Ctrl | Increase / decrease throttle. Release to keep the setting |
-| M | Toggle mouse steering. Move the cream circle toward the desired heading |
-| Hold C and move the mouse | Look around without steering. Release to recenter |
-| Hold Z or right mouse button | Zoom in |
-| Hold F, Space or left mouse button | Fire pairs of mint bolts |
-| L / F1 | Toggle the lead marker / toggle the flight HUD |
-| P or Esc | Pause. While paused, use P or Enter to resume and Esc for the title |
-| R | Restart the course, including from pause or results |
+| Campaign | All three deliveries, a market checkpoint and purchase, a weapon upgrade, a deliberate loss, retry, scored duels and victory. |
+| Air battle and Open Skies | A confirmed scout hit, steering, zoom, pause, restart, defeat and retry. The same run returns home, stamps Berry Bend, switches targets with Tab and leaves through pause. Nine PNGs are checked for size, dimensions and black frames. |
+| Story | The B menu route through five chapters, using the first response at each choice and checking scene order. |
+| Demo takeover | The same campaign test variable with `--demo` presses A during visible dialogue. It checks dialogue cleanup, player fire, pause, return to title and entry to the first campaign briefing. |
 
-**Bank early and ease off before the ring.** The wings level gradually when you release the roll keys. Trim helps hold altitude in moderate turns. Steep banks cost height, climbs cost speed and dives build speed. Keyboard pitch, roll and rudder take priority over mouse steering.
+Both campaign runs use `test-progress.json` in their own directories. Normal play on macOS stores the checkpoint in `~/Library/Application Support/GalactoseGalore/courier-v1.json`.
 
-**Aim ahead.** The mint circle shows your line of fire. The gold diamond predicts where a nearby saucer will be when the bolts arrive. Steer until the mint dot sits inside the diamond, then fire. Bolts fly straight after launch. The gold beads inside the rings mark the route.
+### Free flight, snapshots and loop stability
 
-## Watch the demo
-
-Press **D** at the title or results screen, or run `cargo run --release -p game -- --demo`. The seven scenes loop from the title through flight, cottage collapse, Glaze attack, Night shift and Sugar crash to the end card. **N** or **→** skips ahead, **R** restarts the tour and **Esc** starts a flight.
-
-The Glaze encounter plays on its own. Use **D / F / J / K** to take over the four lanes once dialogue ends. **M** toggles the candy market during the demo. **F1** hides the flight and economy panels. In courier flight, **M** returns to mouse steering and **Q / E** control the rudder.
-
-Night shift can hold the scene for dialogue even when the countdown reaches zero. The offline music preview `Valley Tour.wav` follows the fixed 123-second cue sheet.
-
-## Team checks
-
-Run the graphics checks with a display and fresh output folders. Leave the controls alone while the script runs.
+Run these in the same shell with `qa` set as above. Keep the primary window visible for the screenshot checks.
 
 ```sh
-cargo check --workspace
-cargo test --workspace
-PATCH_CAPTURE_DIR=target/play PATCH_PLAYTEST=1 cargo run --release -p game
-PATCH_CAPTURE_DIR=target/tour PATCH_CAPTURE_PASSES=2 cargo run --release -p game -- --demo
-PATCH_SOAK_LOOPS=2 cargo run --release -p game -- --demo
+PATCH_CAPTURE_DIR="$qa/play" PATCH_PLAYTEST=1 cargo run --release --locked -p game
+PATCH_CAPTURE_DIR="$qa/tour" PATCH_CAPTURE_PASSES=2 cargo run --release --locked -p game -- --demo
+PATCH_SOAK_LOOPS=2 cargo run --release --locked -p game -- --demo
 ```
 
-The playtest checks 15 stages across flight, pause, retry and story screens at 60 virtual frames per second. The tour captures seven fixed views per pass. The soak test checks scene order, timing and one completed rhythm victory per lap at 200 ms per update. Leave `PATCH_CAPTURE_DIR` unset for the soak test.
+- The playtest checks 15 stages across Free flight, pause, retry and Story mode entry and exit. Omit `PATCH_PLAYTEST` for just the title and flight shots.
+- The tour captures seven fixed views per pass. Compare corresponding frames for missing assets, blank scenes and stale overlays.
+- The soak test advances the live director by 200 ms per update and checks scene order, timing and one rhythm victory per loop. Leave `PATCH_CAPTURE_DIR` unset for this run.
 
-For a manual check, press **M**, steer toward a ring, then hold C to look sideways. Release C and check that the view recenters. Press P and check that the cursor returns and the bolts freeze.
+## Regenerate models
 
-## Rebuild assets and package
-
-The game loads models from `assets/valley`. If models are missing, run `git lfs pull` first. To regenerate the models with Blender 5.3 on macOS, run the following and review the GLBs in `target/valley` before copying them into `assets/valley`.
+Use Blender 5.3 for the five procedural model scripts. Set `BLENDER` to the executable if it is not on your path. On macOS, the standard path is `/Applications/Blender.app/Contents/MacOS/Blender`.
 
 ```sh
-blender=/Applications/Blender.app/Contents/MacOS/Blender
+mkdir -p target
+models=$(mktemp -d "$PWD/target/valley-models.XXXXXX")
 for model in glider glaze balloon cottages landmark
 do
-  "$blender" -b --factory-startup --python-exit-code 1 -P "tools/valley/$model.py" -- --out="$PWD/target/valley" || break
+  "${BLENDER:-blender}" -b --factory-startup --python-exit-code 1 \
+    -P "tools/valley/$model.py" -- --out="$models" || break
 done
+printf 'Review generated models in %s\n' "$models"
 ```
 
-Export the stereo soundtrack to a new or empty directory. The macOS packager reads the app name from `PROJECT_NAME` in `crates/shared_core/src/config.rs`. It includes the icon and assets, signs locally and refuses to overwrite an existing app.
+Review the GLBs before replacing any files in `assets/valley`. Keep the five `crumble0.glb` through `crumble4.glb` pieces aligned with the original cottage pivot. Add `--preview` after the output argument to render a preview. For editable files, use `--save-blend` with `cottages.py` and `--blend` with the other four scripts.
+
+## Export the soundtrack and tour
+
+The soundtrack example writes six stereo cues, `Peppermint Pursuit.wav` and `Valley Tour.wav`. It accepts a new or empty directory. The recording script needs Bash and FFmpeg with libx264 and AAC on macOS or Linux. Set `FFMPEG` to a custom executable if needed.
 
 ```sh
-cargo run --release -p audio_narrative --example soundtrack -- target/soundtrack
-cargo build --release -p game
-bash tools/valley/package_macos.sh target/dist
-open "target/dist/Galactose Galore.app"
+mkdir -p target
+media=$(mktemp -d "$PWD/target/valley-media.XXXXXX")
+cargo run --release --locked -p audio_narrative --example soundtrack -- "$media/score"
+cargo test --locked -p game --example record_valley
+bash tools/valley/record_tour.sh "$media/score/Valley Tour.wav" "$media/Valley Tour.mp4"
 ```
 
-## Record the backup movie
+Keep the 1440 × 810 recording window visible and at its original size. The recorder captures game frames directly and uses the exported stereo mix. The fixed 123-second cut fits all seven scenes at 30 fps. The script publishes the MP4 only after checking all 3,690 frames. Choose an unused filename on a local filesystem that supports hard links.
 
-Use Bash and FFmpeg on macOS or Linux after exporting the score. Pick a new filename on a local disk. The example renders its own frames and adds the exported stereo mix. It leaves the microphone and desktop alone.
+## Package on macOS
 
-~~~sh
-bash tools/valley/record_tour.sh "target/soundtrack/Valley Tour.wav" "target/Valley Tour.mp4"
-~~~
+Build natively for the target Mac. Both the packager and recorder honor `CARGO_TARGET_DIR`. The packager expects the release binary at `release/game` inside that directory.
 
-The recording fits the complete dialogue into 123 seconds by showing full lines in the two longest scenes. The interactive demo gives the story more time. The recorder checks that all 3,690 frames arrived before publishing the movie.
+```sh
+cargo build --release --locked -p game
+mkdir -p target
+dist=$(mktemp -d "$PWD/target/valley-dist.XXXXXX")
+bash tools/valley/package_macos.sh "$dist"
+app="$dist/Galactose Galore.app"
+codesign --verify --strict "$app"
+open "$app"
+```
+
+The script reads `PROJECT_NAME` from `crates/shared_core/src/config.rs`, selects `tools/valley/CaramelValley.icns`, checks for unresolved LFS pointers and seals the assets in `Contents/Resources`. It signs the app ad hoc for local testing and refuses to overwrite a bundle. To supply a different icon, append `--icon path/to/icon.icns` to the packaging command.
+
+For a ZIP, preserve the relative asset link and verify the extracted app.
+
+```sh
+ditto -c -k --keepParent "$app" "$dist/Galactose Galore.zip"
+check=$(mktemp -d "$dist/unpack.XXXXXX")
+ditto -x -k "$dist/Galactose Galore.zip" "$check"
+codesign --verify --strict "$check/Galactose Galore.app"
+test -f "$check/Galactose Galore.app/Contents/MacOS/assets/valley/glider.glb"
+```

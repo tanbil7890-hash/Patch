@@ -123,7 +123,7 @@ Pip [sad]: I was just showing...
 Lemmy [quiet]: you can have one. draw something.
 Ralsei [worried]: Oh! I'm not very good. I'll draw... a gumdrop. Everyone can draw a gumdrop.
 * It looks like a potato. Lemmy keeps it anyway.
--> first_trade
+-> ch2_start
 
 # ---------------------------------------------------------------------------
 # The Candy Stock Market
@@ -195,12 +195,12 @@ Ralsei [soft]: You should hold it. Not me. My hands are shaking, and you fly str
 == laser_take
 * It's warm. Heavier than it looks. It smells like the corner store.
 Ralsei [quiet]: Thank you. I'll carry the jawbreaker grenades. Those I can throw. Badly, but far.
--> glaze_night_raid
+-> ch3_start
 
 == laser_sure
 Ralsei [quiet]: No. But that poster says Pip and Fizz go first. So I'm sure enough.
 * He puts it in your hands, then wipes his palms on his scarf for a long time.
--> glaze_night_raid
+-> ch3_start
 
 # ---------------------------------------------------------------------------
 # The night raid
@@ -233,7 +233,7 @@ Glaze Sorter: Unit is... beige? Beige is not on the chart. Skipping.
 Old Tart [tired]: Beige. All that work, and I'm beige.
 * It holds. Just barely. In the morning there is pink frosting on every row, the approved ones too, and nobody is missing.
 Ralsei [tired]: We did it. I think we did it. My ears are still ringing on the one and the three.
--> old_tart_story
+-> ch3_infirmary
 
 # ---------------------------------------------------------------------------
 # Old Tart
@@ -266,7 +266,7 @@ Old Tart: Eh. Long time ago. I'm just telling you why I don't hear the bell.
 Old Tart [soft]: Fizz is going to call a vote. About walking off. You should be there. They listen to you more than you think.
 Ralsei [worried]: Me? Oh. Oh, no, I'm just -- I mostly say sorry.
 Old Tart [laughing]: That's why.
--> strike_vote
+-> ch4_start
 
 # ---------------------------------------------------------------------------
 # The strike vote
@@ -295,7 +295,7 @@ Fizz [determined]: Tonight, then.
 Pip [happy]: It's so QUIET.
 Old Tart [soft]: Thirty years. Never once heard it run empty.
 * On the gate board, SOUR LINE LABOR goes dark. Then everything else starts to wobble.
--> sugar_moon
+-> ch5_start
 
 == strike_wait
 Fizz [tired]: Wait. Sure. We're good at waiting.
@@ -303,7 +303,7 @@ Ralsei [worried]: I'm sorry. I just want there to be a roof when you walk out. S
 (pause 1.0)
 Fizz [quiet]: ...Yeah. Okay. That's annoyingly fair.
 * That night the kids patch the roof with wafer sheets. Nobody's paid for it. Everybody shows up.
--> sugar_moon
+-> ch5_start
 
 == strike_market
 Ralsei [determined]: If the market only listens to numbers... then the line has to be a number it can't ignore.
@@ -311,7 +311,7 @@ Fizz [laughing]: You're scarier than you look, scarf.
 * You put everything you have into Sour Line Labor, the ticker nobody was allowed to buy. It starts to climb.
 Pip: Are we rich? Are WE the market now?
 Old Tart [quiet]: Careful. That's how it starts.
--> sugar_moon
+-> ch5_start
 
 # ---------------------------------------------------------------------------
 # Finale setup: the Sugar Moon
@@ -334,7 +334,7 @@ Lemmy [quiet]: ...i'm gonna need more wrappers.
 Ralsei [determined]: Can you fly higher than that?
 (pause 1.2)
 Ralsei [worried]: You don't have to answer now. Sorry. Yes you do. Please answer quickly.
--> world1_end
+-> ch5_cable
 
 == world1_end
 @card

@@ -94,8 +94,8 @@ fn courier_audio(
     }
     let score = Score {
         time: flight.course_time,
-        passed: flight.passed,
-        hit: flight.hit,
+        passed: patrol.atlas.map_or(flight.passed, |a| a.count()),
+        hit: patrol.atlas.map_or(flight.hit, |a| a.count()),
         pops: if patrol.active() {
             patrol.fight.kills
         } else {

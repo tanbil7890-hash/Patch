@@ -610,14 +610,20 @@ pub fn expand_placeholders(s: &str) -> String {
     out
 }
 
-const DEMO_STORY: &str = include_str!("../../../assets/story/demo.story");
-const WORLD1_STORY: &str = include_str!("../../../assets/story/world1.story");
+const STORY_FILES: &[(&str, &str)] = &[
+    ("demo.story", include_str!("../../../assets/story/demo.story")),
+    ("world1.story", include_str!("../../../assets/story/world1.story")),
+    ("world1_ch2.story", include_str!("../../../assets/story/world1_ch2.story")),
+    ("world1_ch3.story", include_str!("../../../assets/story/world1_ch3.story")),
+    ("world1_ch4.story", include_str!("../../../assets/story/world1_ch4.story")),
+    ("world1_ch5.story", include_str!("../../../assets/story/world1_ch5.story")),
+];
 
-/// The compiled-in story: `demo.story` + `world1.story`. Never panics: parse
-/// errors are logged and whatever parsed is returned (tests catch real errors).
+/// The demo and all five chapters. Parse errors are logged and whatever
+/// parsed is returned (tests catch real errors).
 pub fn builtin_story() -> StoryBook {
     let mut book = StoryBook::default();
-    for (name, src) in [("demo.story", DEMO_STORY), ("world1.story", WORLD1_STORY)] {
+    for &(name, src) in STORY_FILES {
         let (part, errors) = StoryBook::parse_lenient(src);
         for e in &errors {
             error!("assets/story/{name}: {e}");
@@ -637,10 +643,10 @@ mod tests {
 
     #[test]
     fn builtin_story_is_valid() {
-        let (_, e1) = StoryBook::parse_lenient(DEMO_STORY);
-        let (_, e2) = StoryBook::parse_lenient(WORLD1_STORY);
-        assert!(e1.is_empty(), "demo.story parse errors: {e1:#?}");
-        assert!(e2.is_empty(), "world1.story parse errors: {e2:#?}");
+        for &(name, src) in STORY_FILES {
+            let (_, errors) = StoryBook::parse_lenient(src);
+            assert!(errors.is_empty(), "{name} parse errors: {errors:#?}");
+        }
         let book = builtin_story();
         let problems = book.validate();
         assert!(problems.is_empty(), "story problems:\n{}", problems.join("\n"));

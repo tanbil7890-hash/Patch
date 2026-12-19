@@ -1,4 +1,4 @@
-//! Opt-in, keyboard-only Air Battle walkthrough. Never writes game or combat state.
+//! Opt-in keyboard walkthrough of Air Battle and Open Skies. Never writes game or combat state.
 use crate::proof::ProofTarget;
 use bevy::{
     input::InputSystems,
@@ -34,7 +34,10 @@ pub fn install(app: &mut App) {
         });
         return;
     }
-    info!("Air Battle keyboard test at 60 Hz in {}", dir.display());
+    info!(
+        "Air Battle and Open Skies keyboard test at 60 Hz in {}",
+        dir.display()
+    );
     app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_nanos(
         16_666_667,
     )))
@@ -55,6 +58,10 @@ enum Step {
     Retry,
     Leave,
     Home,
+    Explore,
+    Collected,
+    Park,
+    Finish,
 }
 
 #[derive(Default, Resource)]
@@ -69,6 +76,7 @@ struct Run {
     start: Vec3,
     paused: Vec3,
     frozen: f32,
+    target: usize,
 }
 
 impl Run {
@@ -114,7 +122,7 @@ impl Run {
     }
 
     fn valid_pngs(&self) -> bool {
-        self.shots.len() == 7
+        self.shots.len() == 9
             && self.shots.iter().all(|path| {
                 let mut header = [0; 24];
                 let valid = fs::metadata(path).is_ok_and(|file| file.len() >= 32_000)
@@ -144,7 +152,7 @@ fn drive(
     flight: Res<Flight>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    use KeyCode::{Enter, Escape, KeyA, KeyD, KeyF, KeyP, KeyR, KeyW, KeyZ};
+    use KeyCode::{Enter, Escape, KeyA, KeyD, KeyF, KeyO, KeyP, KeyR, KeyW, KeyZ, Tab};
     use Step::*;
     run.total += 1;
     run.age += 1;
@@ -188,7 +196,7 @@ fn drive(
             }
         };
     }
-    require!(run.total < 3_600, "walkthrough timed out");
+    require!(run.total < 4_200, "walkthrough timed out");
     require!(!run.dark, "black frame");
     require!(
         !flying || (battle.visible && flight.page == Page::Flying && !flight.hidden),
@@ -354,10 +362,86 @@ fn drive(
                 battle.state == AirState::Off && flight.page == Page::Title,
                 "Escape did not return home"
             );
+            if t == 20 {
+                keys.press(KeyO);
+                run.advance(Explore);
+            }
+        }
+        Explore => {
+            require!(flying, "O did not launch Open Skies");
+            let Some(atlas) = battle.atlas.as_ref() else {
+                error!("Open Skies launched without an atlas");
+                exit.write(AppExit::error());
+                return;
+            };
+            if t == 1 {
+                require!(
+                    pos.distance(Vec3::new(0., 38., 140.)) < 1. && atlas.count() == 0,
+                    "unexpected Open Skies start"
+                );
+            }
+            require!(t <= 450, "straight flight missed the first site");
+            if t == 180 {
+                require!(atlas.count() == 0, "site awarded on approach");
+                run.capture(&mut commands, &proof, "open-skies");
+            }
+            if atlas.count() != 0 {
+                require!(
+                    atlas.count() == 1 && pos.distance(Vec3::new(0., 38., 35.)) <= 13.05,
+                    "wrong site or incorrect discovery radius"
+                );
+                info!("Open Skies first site at {pos:?} after {t} frames");
+                run.advance(Collected);
+            }
+        }
+        Collected => {
+            require!(flying, "Open Skies stopped after the first site");
+            let Some(atlas) = battle.atlas.as_ref().filter(|a| a.count() == 1) else {
+                error!("Open Skies lost or double-counted the first site");
+                exit.write(AppExit::error());
+                return;
+            };
+            if t == 14 {
+                run.capture(&mut commands, &proof, "site-discovered");
+            }
+            if t == 44 {
+                run.target = atlas.target;
+                keys.press(Tab);
+            }
+            if t == 50 {
+                require!(
+                    atlas.target != run.target,
+                    "Tab did not change the destination"
+                );
+                keys.press(KeyP);
+                run.advance(Park);
+            }
+        }
+        Park => {
+            require!(
+                battle.state == AirState::Paused
+                    && flight.page == Page::Paused
+                    && battle.atlas.as_ref().is_some_and(|a| a.count() == 1),
+                "pause did not preserve the Open Skies atlas"
+            );
+            if t == 1 {
+                run.paused = pos;
+            }
+            require!(pos == run.paused, "Open Skies moved while paused");
+            if t == 15 {
+                keys.press(Escape);
+                run.advance(Finish);
+            }
+        }
+        Finish => {
+            require!(
+                battle.state == AirState::Off && !battle.visible && flight.page == Page::Title,
+                "leaving Open Skies failed"
+            );
             require!(t < 360, "screenshot readback timed out");
             if t >= 20 && run.saved == run.shots.len() {
                 require!(run.valid_pngs(), "screenshot verification failed");
-                info!("Air Battle PASS in {} frames. Scout hit, bank, pitch, pause, resume, zoom, restart, loss, retry and home. {} PNGs", run.total, run.saved);
+                info!("Air Battle PASS in {} frames. Scout hit, steering, pause, zoom, restart, loss, retry, Open Skies discovery, Tab and home. {} PNGs", run.total, run.saved);
                 exit.write(AppExit::Success);
             }
         }
