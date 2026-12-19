@@ -332,6 +332,8 @@ mod radio_tests {
         assert_eq!(seq[0].1, 6);
         assert!((60..=121).contains(&seq[0].0));
         assert!((60..=301).contains(&(seq[1].0 - seq[0].0)));
-        assert!(seq[1..].iter().all(|&(_, id)| matches!(id, 2 | 3 | 7)));
+        // With no repelled fighter the crew warns of incoming fire (1)
+        // instead of announcing a smoking aircraft (3).
+        assert_eq!(seq.iter().map(|&(_, id)| id).collect::<Vec<_>>(), [6, 2, 1]);
     }
 }
