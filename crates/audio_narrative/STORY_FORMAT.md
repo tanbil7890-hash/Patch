@@ -40,4 +40,4 @@ Required ids (the director plays these; tests check they exist)
   `sour_patch_break`, `market_crash`, `sugar_warning`, `sugar_critical`, `diabetes_game_over`
 * Full game: `prologue` (first scene of the full game)
 * Bark pools: `bark_flight`, `bark_gingerbread`, `bark_hit_perfect`, `bark_hit`, `bark_miss`,
-  `bark_market`, `bark_sugar`
+  `bark_market`, `bark_sugar`, `bark_alien` (Glaze color-purity taunts, `Glaze...` speakers)

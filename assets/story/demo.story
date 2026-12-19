@@ -20,15 +20,17 @@ Ralsei [worried]: Those pink clouds to the east aren't clouds, are they. Sorry. 
 
 == gingerbread_collapse
 @auto 1.6
-Ralsei [scared]: Oh! The whole roof just -- folded. Was anybody home?
+Ralsei [scared]: Oh! A frosting laser cut the beam, and the whole roof just -- folded. Was anybody home?
 (pause 0.6)
 Ralsei [worried]: Nobody in the rubble, I think. Just the welcome mat. It still says welcome. Which is... a lot, right now.
 
 == rhythm_intro
 @music battle
 @auto 1.4
-Ralsei [scared]: Glazers, coming in low! They hum when they fly. On the beat. Did you know that? I didn't.
-Ralsei [determined]: So hit them on the beat. Um. Please. I'll count with you -- one, two...
+Ralsei [scared]: Glazers, coming in low! They hum on the beat. I didn't know that.
+Glaze Herald [proud]: ATTENTION, CANDY. Pink is correct. Blue and green are incorrect. We checked by squinting.
+Pip [angry]: I'm blue raspberry and I'm extremely correct.
+Ralsei [worried]: Here, the licorice laser. I don't like holding it. Fire on the beat? I'll count -- one, two...
 
 == rhythm_won
 @auto 1.6
@@ -43,9 +45,9 @@ Ralsei [determined]: Listen for the big drum next time. I'll tap my foot louder.
 == sour_patch_break
 @music lullaby
 @auto 2.6
-* Night shift break, behind the refinery. Burnt sugar in the air.
+* Night shift break, behind the refinery. A Glaze leaflet on the syrup drum.
 Pip [happy]: I counted three hundred and six sprinkles last night. Then one rolled under the bunk.
-Pip [quiet]: Old Tart... were you ever really sour?
+Pip [quiet]: Leaflet says blue's impure. And green. ...Old Tart, were you ever sour?
 Old Tart [tired]: Could pucker a foreman at forty feet.
 (pause 1.2)
 Fizz [quiet]: First they're sour, then they're sweet. They print it on the box. Like it's nice.
@@ -58,8 +60,8 @@ Old Tart [soft]: ...Still warm. Huh.
 == market_crash
 @music crash
 @auto 1.6
-* The board over the gate clicks over. Gingerbread Futures, down thirty-eight. The houses we flattened.
-Fizz [tired]: Wages get cut Monday. Sour line first. It's always the sour line first.
+* The board over the gate clicks over. Gingerbread Futures, down thirty-eight. The houses we flattened. Blue Raspberry, down too.
+Fizz [tired]: Wages get cut Monday. Sour line first. Blue and green kids before anybody.
 Ralsei [worried]: Oh... I'm so sorry. And -- your sugar's spiking. Maybe put the taffy down? Just for a bit?
 
 == sugar_warning
@@ -117,6 +119,8 @@ Pip [happy]: SLIMED. Fizz, did you see?
 Fizz: Okay. That was pretty good.
 Ralsei [determined]: Yes! Keep that tempo!
 Ralsei [soft]: You and the drum are friends now.
+Pip [happy]: Gumball cannon, right on the one!
+Ralsei [worried]: The laser hit exactly on two. I closed my eyes. Sorry.
 
 ~~ bark_hit
 Ralsei: Got one!
@@ -125,6 +129,8 @@ Pip: Ew. It went everywhere.
 Ralsei [worried]: Close! Listen for the kick drum.
 Ralsei: That'll do. That'll definitely do.
 Ralsei [determined]: Another one, coming in on the off-beat.
+Fizz: Sprinkle minigun's warm. Keep it humming.
+Ralsei [scared]: Oh! The kick on that thing! I'm fine. Got it.
 
 ~~ bark_miss
 Ralsei [worried]: Oh -- missed. Next one!
@@ -133,6 +139,8 @@ Fizz [tired]: Swing and a miss.
 Ralsei: Wait for the drum... wait...
 Ralsei [soft]: Breathe. The beat comes back around.
 Ralsei [worried]: Sorry, I counted wrong. That was my fault. Probably.
+Fizz [angry]: Frosting laser! They're aiming at the green ones again!
+Pip: Glaze bomb! Duck -- okay, too late. I'm shiny now.
 
 ~~ bark_market
 Ralsei [worried]: Is it bad that the number going up makes me nervous?
@@ -150,3 +158,14 @@ Old Tart [tired]: Eat a pretzel, kid. Trust me.
 Ralsei [soft]: How are you feeling? Honestly?
 Ralsei [worried]: You're looking a bit fizzy around the edges.
 Ralsei [happy]: I packed carrot sticks! ...From where? Don't ask.
+
+# The Glaze talk. Every taunt should sink under its own weight.
+~~ bark_alien
+Glaze Herald [proud]: Blue candy detected. Blue candy, please be less blue.
+Glaze Herald: Green has been ruled a flavor of mistake. We checked. Twice.
+Glaze Sorter: Impure! Impure! ...Is teal blue? Someone fetch the chart.
+Glaze Herald [proud]: Approved pinks may relax. Approved pinks, stop relaxing.
+Glaze Herald: Our color chart has one color on it. It is very thorough.
+Glaze Sorter: Sector four is now pure pink! Sector four was a napkin.
+Glaze Herald [angry]: Fear the frosting laser! It mostly makes things shiny.
+Glaze Sorter: Target is green. Target is... a lime. Target is throwing grenades.

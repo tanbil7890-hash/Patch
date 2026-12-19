@@ -28,6 +28,7 @@ Ralsei [worried]: Um. What should we do first?
 == prologue_sky
 Ralsei [quiet]: The grown-ups call it the Sugar Moon. It wasn't there last week.
 Ralsei [worried]: The frosting comes off it. And the things that come down with the frosting... we've been calling them Glazers.
+Ralsei [quiet]: They drifted right past the pink houses on Wafer Street. Only stopped at the blue ones. I don't understand why.
 (pause 1.0)
 Ralsei [soft]: Sorry. That's a lot to wake up to.
 -> prologue_rejoin
@@ -63,6 +64,8 @@ Ralsei [happy]: Oh, the gumdrops are still standing! I was so worried.
 Ralsei [soft]: When I was little I thought they were sleeping animals. I used to tiptoe past.
 (pause 0.6)
 Ralsei [worried]: There's a frosting line down the middle of the east field, though. Like somebody drew it with a knife.
+* Past the line, every green gumdrop has a pink X frosted on its side. The red ones are left alone.
+Ralsei [quiet]: Just the green ones. They're the same gumdrop. Same sugar. I've eaten both. Sorry. Years ago.
 * A gingerbread cottage sits alone by the road. The door's open. Socks still pinned on the clothesline.
 Ralsei [quiet]: ...They left in a hurry.
 Ralsei: Should we take the socks? To give back? It isn't stealing if we give them back. I think.
@@ -90,6 +93,8 @@ Pip: The line's fine, the line's always fine. Are you here to fix the sky?
 (pause 1.2)
 Ralsei [soft]: We're here to... um. We're trying.
 Fizz [quiet]: Everybody's trying. Foreman says the sky's good for business.
+Pip: The Glaze only hit the blue bunks last night. And Fizz's row. Fizz is lime.
+Fizz [angry]: Pip. You don't have to tell everybody what color I am. They have eyes.
 * The four-minute bell rings. Nobody looks up.
 Fizz: Break's at the whistle. You can sit with us if you don't eat our stuff.
 Ralsei [happy]: I brought my own! Mostly crackers.
@@ -144,20 +149,57 @@ Ralsei [quiet]: Okay.
 (pause 1.2)
 Ralsei [soft]: We'll use it for something good. We have to. I'm writing it down so we remember.
 Fizz: He's actually writing it down.
--> glaze_night_raid
+-> glaze_posters
 
 == trade_licorice
 * Licorice Bonds, up a quarter. Nobody cheers.
 Ralsei [happy]: Oh, that's nice. It's like planting a carrot.
 Fizz [laughing]: Licorice. Of all things. You two are the worst investors I've ever met.
 Pip: I like licorice.
--> glaze_night_raid
+-> glaze_posters
 
 == trade_none
 Ralsei [soft]: Okay. Thank you. I -- thank you.
 Pip: You can just not? I didn't know you could just not.
 Fizz [quiet]: You can't, if it's your wages up there. Guess you can if it isn't.
 * Ralsei puts the wallet away. He doesn't look relieved, exactly. Just quieter.
+-> glaze_posters
+
+# ---------------------------------------------------------------------------
+# The posters, and the licorice laser
+# ---------------------------------------------------------------------------
+
+== glaze_posters
+@music none
+* Next morning the posters are up. Every gate, every girder, pink ink still tacky.
+* A Glaze swatch chart. PINK: APPROVED. PALE PINK: VERY APPROVED. RED: UNDER REVIEW. BLUE AND GREEN: IMPURE. PLEASE SORT YOURSELVES.
+Pip [quiet]: Fizz. It's got my color on it.
+Fizz [angry]: Got mine too. They spelled lime with a y.
+Kid [quiet]: Mine's different. The pink kids' posters just say THANK YOU. With a little heart.
+Ralsei [quiet]: Someone sat down and made a chart. Of colors. And then they printed a lot of them.
+Old Tart [tired]: Sorted crystals my whole life. You sort by size.
+(pause 1.4)
+Pip: Lemmy, you're not on it. Yellow's not anywhere.
+Lemmy [quiet]: ...means they haven't decided yet.
+* Lemmy peels one off the gate, turns it over, and draws on the back. Pip and Fizz, side by side, the right blue and the right green.
+-> licorice_laser
+
+== licorice_laser
+* Ralsei comes back from the tool shed holding something long and black and glossy, at arm's length, like it might bite.
+Ralsei [worried]: The foreman keeps this behind the brooms. It's a licorice laser. I asked first. Well. I took it, and then I asked.
+Ralsei [scared]: It fires on the beat. It hums, like they do. I don't -- I don't love that it does that.
+Ralsei [soft]: You should hold it. Not me. My hands are shaking, and you fly straighter than I could ever aim.
+> Take the licorice laser. -> laser_take
+> Ask him if he's sure. -> laser_sure
+
+== laser_take
+* It's warm. Heavier than it looks. It smells like the corner store.
+Ralsei [quiet]: Thank you. I'll carry the jawbreaker grenades. Those I can throw. Badly, but far.
+-> glaze_night_raid
+
+== laser_sure
+Ralsei [quiet]: No. But that poster says Pip and Fizz go first. So I'm sure enough.
+* He puts it in your hands, then wipes his palms on his scarf for a long time.
 -> glaze_night_raid
 
 # ---------------------------------------------------------------------------
@@ -171,8 +213,15 @@ Fizz [scared]: Pip -- PIP, under the belt, now!
 Ralsei [scared]: It's coming down sideways! It's never come down sideways!
 Glazer [angry]: ...hmmmmm. hmmmmmmmm.
 Ralsei [worried]: They're humming in time. Like a song. You can hear the one and the three.
-Ralsei [determined]: So we go on the beat. Every time they hum, we hit. Ready? Oh, I'm not ready. Go anyway!
-* The frosting splits around you, warm and buzzing. Glazers drip out of it like jelly off a spoon.
+Glaze Herald [proud]: Impure colors, remain in your bunks. Approved pinks, please continue sleeping. Thank you.
+* The frosting comes down on the blue and green rows. Only those. The pink bunks stay dry.
+Ralsei [determined]: So we go on the beat. Every time they hum, you fire. Ready? Oh, I'm not ready. Go anyway!
+* The licorice laser kicks on the one and the three. The frosting splits, warm and buzzing. Glazers drip out like jelly off a spoon.
+* A pink kid from line six climbs down from her dry bunk and stands in front of Pip's, arms out.
+Glaze Sorter: ...Error. Approved pink is blocking impure blue. Please advise.
+Fizz [angry]: Advise THIS.
+* Fizz has the gumball cannon off the wall mount. It goes off on the downbeat. The Sorter goes off with it.
+Kid [determined]: Pink row's up! Pass the jawbreakers down!
 Pip [scared]: Old Tart's still on the line! She didn't hear the bell!
 Fizz [angry]: She never hears the bell, she sleeps through it on purpose --
 * You go back in. Ralsei goes with you, because of course he does.
@@ -180,7 +229,9 @@ Fizz [angry]: She never hears the bell, she sleeps through it on purpose --
 Old Tart [tired]: Oh. Company.
 Ralsei [scared]: Please come with us! Now! There's -- the roof --
 Old Tart: Roof's held thirty years. It'll hold one more night. Pass me that scoop, would you.
-* It holds. Just barely. In the morning there is pink on everything, and nobody is missing.
+Glaze Sorter: Unit is... beige? Beige is not on the chart. Skipping.
+Old Tart [tired]: Beige. All that work, and I'm beige.
+* It holds. Just barely. In the morning there is pink frosting on every row, the approved ones too, and nobody is missing.
 Ralsei [tired]: We did it. I think we did it. My ears are still ringing on the one and the three.
 -> old_tart_story
 
@@ -228,6 +279,7 @@ Fizz [determined]: Okay. Gingerbread crashed, they cut our wages. Gingerbread we
 Kid [angry]: We walk, the refinery stops, the market stops. They'd have to listen.
 Kid [scared]: We walk and the Glaze comes and there's no roof. Where do we sleep?
 Pip [quiet]: I don't want to go sweet. Not on a belt.
+Kid [quiet]: I'm pink. My poster says thank you. I'm walking anyway.
 (pause 1.6)
 * Lemmy holds up a wrapper. It's the whole line, every kid, in full color. Even Old Tart.
 Fizz [quiet]: ...Okay. Okay, Lemmy.
@@ -272,7 +324,8 @@ Ralsei [quiet]: It's not a moon. It's a bowl. Upside down. There are lights movi
 Pip [scared]: Is it looking at us?
 Fizz [quiet]: It's looking at the refinery.
 * The gate board flips on its own. Every ticker, all at once, to the same new name.
-* GLAZE HOLDINGS. UP.
+* GLAZE HOLDINGS. UP. And under it, new rows nobody asked for. PINK, UP. BLUE RASPBERRY AND LIME, DELISTED.
+Fizz [quiet]: Delisted. Can you delist a color? Is that a thing you can do?
 (pause 2.0)
 Ralsei [scared]: Oh. Oh no. It's buying.
 Old Tart [tired]: Course it is. Sky's good for business.
