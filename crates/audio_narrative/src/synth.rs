@@ -23,6 +23,9 @@
 //! melodies, real progressions with voice leading, A/B sections, fills and
 //! dynamics, so nothing is a single repeated four-bar loop.
 
+pub mod air_score;
+pub mod flight_sounds;
+
 use crate::{Sfx, TrackId, VoiceId};
 use std::f32::consts::PI;
 use std::sync::OnceLock;
