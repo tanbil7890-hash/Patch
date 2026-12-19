@@ -71,3 +71,17 @@ git push origin main
 - [x] Deterministic fixed-seed simulation using `shared_core::config::DEMO_SEED`
 - [x] Float assertions in unit tests use tolerances rather than bit-exact equality
 - [x] No asset files requiring platform-specific decoders added
+
+---
+
+## Result from Shloak (2026-12-19): compiled, fixed, merged into `main` at `ff427d4`
+
+Compiled and tested on Shloak's desktop (rebased on `main`, including Billy's latest). `cargo test --workspace`: **174 passed, 0 failed, 0 warnings**, including all 21 `gameplay_economy` tests. Three fixes were needed:
+
+1. **Startup crash (Bevy error B0002):** `market_world_reaction_system` had both a `MessageReader<NarrativeCue>` and a `MessageWriter<NarrativeCue>`. Bevy 0.20 forbids that and panics when the app starts. Fixed with `ParamSet<(MessageReader<NarrativeCue>, MessageWriter<NarrativeCue>)>`: read first, then write. **Remember this rule:** never read and write the same message type in one system without a `ParamSet`.
+2. **"Message not initialized":** `ExitDemoRequested` was only registered by `DemoDirectorPlugin`, so tests without it crashed. It's now also registered by `SharedCorePlugin` and re-exported as `shared_core::ExitDemoRequested`.
+3. **Soak test:** the demo peaked at sugar 0.778, under `CRITICAL_THRESHOLD` (0.80), so the critical cue never fired. The demo aftershock spike went from 0.34 to 0.42 (peak about 0.86; `DEMO_CRITICAL_CAP` still clamps, so there's no game over in the demo).
+
+## Next time you need something compiled
+
+Use **`BUILD_REQUESTS.md`** at the repo root: add a line like `- [ ] cargo test -p gameplay_economy`, push, and the build bot compiles it on the desktop and pushes the result back within a couple of minutes. The table there says which command to use for which change.
