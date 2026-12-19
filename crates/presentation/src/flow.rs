@@ -49,10 +49,17 @@ pub enum Action {
 pub fn action_for(key: KeyCode) -> Option<Action> {
     Some(match key {
         KeyCode::PageDown => Action::ClickerNext,
-        KeyCode::ArrowRight | KeyCode::ArrowDown | KeyCode::Space | KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::KeyN => {
-            Action::Next
-        }
-        KeyCode::ArrowLeft | KeyCode::ArrowUp | KeyCode::PageUp | KeyCode::Backspace | KeyCode::KeyP => Action::Prev,
+        KeyCode::ArrowRight
+        | KeyCode::ArrowDown
+        | KeyCode::Space
+        | KeyCode::Enter
+        | KeyCode::NumpadEnter
+        | KeyCode::KeyN => Action::Next,
+        KeyCode::ArrowLeft
+        | KeyCode::ArrowUp
+        | KeyCode::PageUp
+        | KeyCode::Backspace
+        | KeyCode::KeyP => Action::Prev,
         KeyCode::KeyH => Action::Pause,
         KeyCode::Home => Action::Restart,
         KeyCode::End => Action::EndDemo,
@@ -148,7 +155,10 @@ pub struct Outcome {
 /// Advance the show. `intro_len` slides come before the demo, `len` in all.
 pub fn step(s: State, intro_len: usize, len: usize, input: Input, dt: f32) -> Outcome {
     if input.action == Some(Action::Restart) && matches!(s.phase, Phase::Intro | Phase::Outro) {
-        return Outcome { state: State::new(), skip_moment: false };
+        return Outcome {
+            state: State::new(),
+            skip_moment: false,
+        };
     }
     let mut s = s;
     s.t += dt;
@@ -215,13 +225,17 @@ pub fn step(s: State, intro_len: usize, len: usize, input: Input, dt: f32) -> Ou
             }
         }
     };
-    Outcome { state: s, skip_moment }
+    Outcome {
+        state: s,
+        skip_moment,
+    }
 }
 
 /// Has the tour played out? `loops_at_start` is `DemoClock.loops` at fly-in.
 pub fn tour_finished(moment: DemoMoment, clock: &DemoClock, loops_at_start: u32) -> bool {
     clock.loops > loops_at_start
-        || (moment == DemoMoment::EndCard && clock.in_moment >= DemoMoment::EndCard.duration_secs() - END_MARGIN)
+        || (moment == DemoMoment::EndCard
+            && clock.in_moment >= DemoMoment::EndCard.duration_secs() - END_MARGIN)
 }
 
 /// Title-shot time while slides are up: runs normally while the glider
@@ -262,7 +276,11 @@ pub struct Hole {
 
 impl Hole {
     pub fn none_at(center: Vec2) -> Self {
-        Self { rect: Rect::from_center_size(center, Vec2::ZERO), tilt_deg: 0.0, frame_alpha: 0.0 }
+        Self {
+            rect: Rect::from_center_size(center, Vec2::ZERO),
+            tilt_deg: 0.0,
+            frame_alpha: 0.0,
+        }
     }
 
     pub fn is_closed(&self) -> bool {
@@ -278,8 +296,10 @@ pub fn full_rect(window: Vec2) -> Rect {
 pub fn window_slide_rect(window: Vec2) -> Rect {
     // The camera is fixed in vertical field of view. Follow its projected
     // centre as the presenter moves from a laptop to a 16:9 projector.
-    let w = (window.x * 0.46).max(window.y * 0.81)
-        .min(window.x * 0.57).min(window.y * 0.70 * 16.0 / 9.0);
+    let w = (window.x * 0.46)
+        .max(window.y * 0.81)
+        .min(window.x * 0.57)
+        .min(window.y * 0.70 * 16.0 / 9.0);
     let h = w * 9.0 / 16.0;
     let cx = (window.x * 0.5 + window.y * 0.30).min(window.x * 0.99 - w * 0.5);
     Rect::from_center_size(Vec2::new(cx, window.y * 0.435), Vec2::new(w, h))
@@ -292,14 +312,25 @@ pub fn closing_rect(window: Vec2) -> Rect {
 
 pub fn slide_hole(layout: Layout, window: Vec2) -> Option<Hole> {
     match layout {
-        Layout::Window => Some(Hole { rect: window_slide_rect(window), tilt_deg: TILT_DEG, frame_alpha: 1.0 }),
-        Layout::Closing => Some(Hole { rect: closing_rect(window), tilt_deg: 0.8, frame_alpha: 1.0 }),
+        Layout::Window => Some(Hole {
+            rect: window_slide_rect(window),
+            tilt_deg: TILT_DEG,
+            frame_alpha: 1.0,
+        }),
+        Layout::Closing => Some(Hole {
+            rect: closing_rect(window),
+            tilt_deg: 0.8,
+            frame_alpha: 1.0,
+        }),
         _ => None,
     }
 }
 
 pub fn lerp_rect(a: Rect, b: Rect, k: f32) -> Rect {
-    Rect { min: a.min.lerp(b.min, k), max: a.max.lerp(b.max, k) }
+    Rect {
+        min: a.min.lerp(b.min, k),
+        max: a.max.lerp(b.max, k),
+    }
 }
 
 fn lerp_hole(a: Hole, b: Hole, k: f32) -> Hole {
@@ -324,8 +355,16 @@ pub fn blend_holes(from: Option<Hole>, to: Option<Hole>, k: f32, window: Vec2) -
 /// The hole during the fly-in / demo / fly-out, `t` in seconds into the phase.
 /// `start` is the hole the fly-in opens from (the last intro slide's hole).
 pub fn flight_hole(phase: Phase, t: f32, window: Vec2, start: Hole) -> Hole {
-    let full = Hole { rect: full_rect(window), tilt_deg: 0.0, frame_alpha: 0.0 };
-    let pinned = Hole { rect: window_slide_rect(window), tilt_deg: TILT_DEG, frame_alpha: 1.0 };
+    let full = Hole {
+        rect: full_rect(window),
+        tilt_deg: 0.0,
+        frame_alpha: 0.0,
+    };
+    let pinned = Hole {
+        rect: window_slide_rect(window),
+        tilt_deg: TILT_DEG,
+        frame_alpha: 1.0,
+    };
     match phase {
         Phase::FlyIn => {
             let e = smootherstep(t / FLY_IN);
@@ -375,11 +414,24 @@ mod tests {
     }
 
     fn rect_close(a: Rect, b: Rect) -> bool {
-        close(a.min.x, b.min.x) && close(a.min.y, b.min.y) && close(a.max.x, b.max.x) && close(a.max.y, b.max.y)
+        close(a.min.x, b.min.x)
+            && close(a.min.y, b.min.y)
+            && close(a.max.x, b.max.x)
+            && close(a.max.y, b.max.y)
     }
 
     fn press(s: State, a: Action) -> State {
-        step(s, 6, 14, Input { action: Some(a), tour_done: false }, 1.0 / 60.0).state
+        step(
+            s,
+            6,
+            14,
+            Input {
+                action: Some(a),
+                tour_done: false,
+            },
+            1.0 / 60.0,
+        )
+        .state
     }
 
     fn idle(s: State, secs: f32) -> State {
@@ -420,7 +472,9 @@ mod tests {
         // Grows monotonically.
         let mut last = 0.0;
         for i in 0..=32 {
-            let a = flight_hole(Phase::FlyIn, FLY_IN * i as f32 / 32.0, W, start).rect.width();
+            let a = flight_hole(Phase::FlyIn, FLY_IN * i as f32 / 32.0, W, start)
+                .rect
+                .width();
             assert!(a + 1e-3 >= last);
             last = a;
         }
@@ -430,7 +484,10 @@ mod tests {
     fn fly_out_closes_at_window_spot() {
         let pinned = window_slide_rect(W);
         assert!(rect_close(hole_rect(Phase::FlyOut, 0.0, W), full_rect(W)));
-        assert!(rect_close(hole_rect(Phase::FlyOut, FLY_OUT_SPLIT, W), pinned));
+        assert!(rect_close(
+            hole_rect(Phase::FlyOut, FLY_OUT_SPLIT, W),
+            pinned
+        ));
         let end = flight_hole(Phase::FlyOut, FLY_OUT, W, Hole::none_at(W * 0.5));
         assert!(end.is_closed());
         assert!((end.rect.center() - pinned.center()).length() < 1e-2);
@@ -439,9 +496,17 @@ mod tests {
 
     #[test]
     fn slide_rects_fit_on_screen_and_are_16_9() {
-        for win in [W, Vec2::new(1920.0, 1080.0), Vec2::new(1024.0, 768.0), Vec2::new(800.0, 300.0)] {
+        for win in [
+            W,
+            Vec2::new(1920.0, 1080.0),
+            Vec2::new(1024.0, 768.0),
+            Vec2::new(800.0, 300.0),
+        ] {
             for r in [window_slide_rect(win), closing_rect(win)] {
-                assert!(r.min.x >= 0.0 && r.min.y >= 0.0 && r.max.x <= win.x && r.max.y <= win.y, "{r:?} in {win}");
+                assert!(
+                    r.min.x >= 0.0 && r.min.y >= 0.0 && r.max.x <= win.x && r.max.y <= win.y,
+                    "{r:?} in {win}"
+                );
                 assert!(close(r.width() / r.height(), 16.0 / 9.0));
             }
         }
@@ -456,17 +521,32 @@ mod tests {
         let h = blend_holes(None, to, 0.0, W);
         assert!(h.is_closed());
         assert!((h.rect.center() - to.unwrap().rect.center()).length() < 1e-3);
-        assert!(rect_close(blend_holes(None, to, 1.0, W).rect, to.unwrap().rect));
+        assert!(rect_close(
+            blend_holes(None, to, 1.0, W).rect,
+            to.unwrap().rect
+        ));
         assert!(blend_holes(None, None, 0.5, W).is_closed());
     }
 
     #[test]
     fn keys_map() {
-        for k in [KeyCode::ArrowRight, KeyCode::ArrowDown, KeyCode::Space, KeyCode::Enter, KeyCode::KeyN] {
+        for k in [
+            KeyCode::ArrowRight,
+            KeyCode::ArrowDown,
+            KeyCode::Space,
+            KeyCode::Enter,
+            KeyCode::KeyN,
+        ] {
             assert_eq!(action_for(k), Some(Action::Next));
         }
         assert_eq!(action_for(KeyCode::PageDown), Some(Action::ClickerNext));
-        for k in [KeyCode::ArrowLeft, KeyCode::ArrowUp, KeyCode::PageUp, KeyCode::Backspace, KeyCode::KeyP] {
+        for k in [
+            KeyCode::ArrowLeft,
+            KeyCode::ArrowUp,
+            KeyCode::PageUp,
+            KeyCode::Backspace,
+            KeyCode::KeyP,
+        ] {
             assert_eq!(action_for(k), Some(Action::Prev));
         }
         assert_eq!(action_for(KeyCode::KeyH), Some(Action::Pause));
@@ -504,14 +584,43 @@ mod tests {
         // Pause holds off the end of the tour.
         s = press(s, Action::Pause);
         assert!(s.paused);
-        s = step(s, 6, 14, Input { action: None, tour_done: true }, 0.016).state;
+        s = step(
+            s,
+            6,
+            14,
+            Input {
+                action: None,
+                tour_done: true,
+            },
+            0.016,
+        )
+        .state;
         assert_eq!(s.phase, Phase::Demo);
         s = press(s, Action::Pause);
         assert!(!s.paused);
-        let o = step(s, 6, 14, Input { action: Some(Action::ClickerNext), tour_done: false }, 0.016);
+        let o = step(
+            s,
+            6,
+            14,
+            Input {
+                action: Some(Action::ClickerNext),
+                tour_done: false,
+            },
+            0.016,
+        );
         assert!(o.skip_moment);
         assert_eq!(o.state.phase, Phase::Demo);
-        s = step(s, 6, 14, Input { action: None, tour_done: true }, 0.016).state;
+        s = step(
+            s,
+            6,
+            14,
+            Input {
+                action: None,
+                tour_done: true,
+            },
+            0.016,
+        )
+        .state;
         assert_eq!(s.phase, Phase::FlyOut);
         assert!(s.phase.slides_on_screen());
         s = idle(s, FLY_OUT + 0.05);
@@ -529,7 +638,10 @@ mod tests {
 
     #[test]
     fn end_key_finishes_demo() {
-        let mut s = State { phase: Phase::Demo, ..State::new() };
+        let mut s = State {
+            phase: Phase::Demo,
+            ..State::new()
+        };
         s = press(s, Action::EndDemo);
         assert_eq!(s.phase, Phase::FlyOut);
     }
@@ -546,10 +658,18 @@ mod tests {
 
     #[test]
     fn tour_end_detection() {
-        let c = DemoClock { in_moment: 9.7, hold: false, loops: 0 };
+        let c = DemoClock {
+            in_moment: 9.7,
+            hold: false,
+            loops: 0,
+        };
         assert!(tour_finished(DemoMoment::EndCard, &c, 0));
         assert!(!tour_finished(DemoMoment::MarketCrash, &c, 0));
-        let c = DemoClock { in_moment: 0.1, hold: false, loops: 1 };
+        let c = DemoClock {
+            in_moment: 0.1,
+            hold: false,
+            loops: 1,
+        };
         assert!(tour_finished(DemoMoment::TitleCard, &c, 0));
         assert!(!tour_finished(DemoMoment::TitleCard, &c, 1));
     }

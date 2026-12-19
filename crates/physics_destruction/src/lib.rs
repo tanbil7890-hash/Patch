@@ -1,13 +1,15 @@
-//! Jacob's crate (taken over by Shloak): real-physics gingerbread destruction
-//! and debris. Flight, camera, landscape and village are Billy's
-//! (`world_3d_art`); this crate only adds what breaks.
+//! Real-physics gingerbread destruction, debris, candy nukes and the Sour
+//! Patch Kids mill workers. The valley, village, flight and camera live in
+//! `world_3d_art`; this crate adds what breaks and what moves on the ground.
 //!
 //! * `destruction`: gingerbread houses built from ~30-60 supported pieces that
 //!   fracture under `shared_core::DestroyAt` (guns, lasers, glaze bombs) and
 //!   collapse in a chain reaction; sends `GingerbreadDestroyedEvent` and
 //!   `NarrativeCue::GingerbreadCollapsed` once per house.
-//! * `debris`: rigid-body debris and sugar-dust particles resting on Billy's
-//!   terrain, with hard caps so the demo stays smooth.
+//! * `debris`: rigid-body debris and sugar-dust particles resting on the
+//!   valley terrain, with hard caps so the demo stays smooth.
+//! * `nukes`: Glaze glaze-bomb strikes that land as real `DestroyAt` blasts.
+//! * `laborers`: Sour Patch Kids hauling sugar at the windmill.
 //!
 //! Pure Rust physics (no physics library), so it builds everywhere, including
 //! the Apple Silicon demo Mac.
@@ -27,7 +29,8 @@ pub enum PhysicsSet {
     Destruction,
 }
 
-/// Ground height of the world at (x, z). Defaults to Billy's valley terrain.
+/// Ground height of the world at (x, z). Defaults to the valley terrain
+/// (`world_3d_art::ground`).
 #[derive(Resource, Clone)]
 pub struct GroundHeight(pub fn(f32, f32) -> f32);
 
@@ -44,8 +47,8 @@ impl GroundHeight {
 }
 
 /// Where the full game places destructible gingerbread houses: open ground
-/// beside the river, clear of Billy's village houses (which sit about 12.7 m
-/// from the river) and his scripted demo house.
+/// beside the river, clear of the village houses (which sit about 12.7 m
+/// from the river) and the scripted demo house.
 pub const HOUSE_SITES: [(f32, f32, f32); 6] = [
     // (z along the valley, side of the river, distance from the river)
     (-60.0, -1.0, 27.0),
@@ -91,11 +94,20 @@ fn sync_destructible_houses(
     let mut placed = false;
     for (mut visibility, is_house) in &mut visuals {
         placed |= is_house;
-        *visibility = if full { Visibility::Inherited } else { Visibility::Hidden };
+        *visibility = if full {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
     }
     if full && !placed {
         for i in 0..HOUSE_SITES.len() {
-            destruction::spawn_house(&mut commands, &assets, house_site_transform(i), 0xB15C_0000 + i as u64);
+            destruction::spawn_house(
+                &mut commands,
+                &assets,
+                house_site_transform(i),
+                0xB15C_0000 + i as u64,
+            );
         }
     }
 }
@@ -138,14 +150,28 @@ fn knock_down_house_on_win(
     if wins == 0 {
         return;
     }
-    let eye = cameras.iter().next().map(|t| t.translation()).unwrap_or(Vec3::ZERO);
-    if let Some(base) = nearest_standing_house(eye, houses.iter().map(|(t, h)| (t.translation, h.collapsed))) {
-        hits.write(shared_core::DestroyAt { position: base + Vec3::Y * 1.0, radius: 6.0, force: 14.0 });
+    let eye = cameras
+        .iter()
+        .next()
+        .map(|t| t.translation())
+        .unwrap_or(Vec3::ZERO);
+    if let Some(base) = nearest_standing_house(
+        eye,
+        houses.iter().map(|(t, h)| (t.translation, h.collapsed)),
+    ) {
+        hits.write(shared_core::DestroyAt {
+            position: base + Vec3::Y * 1.0,
+            radius: 6.0,
+            force: 14.0,
+        });
     }
 }
 
 /// Position of the closest house that hasn't collapsed yet.
-pub fn nearest_standing_house(eye: Vec3, houses: impl Iterator<Item = (Vec3, bool)>) -> Option<Vec3> {
+pub fn nearest_standing_house(
+    eye: Vec3,
+    houses: impl Iterator<Item = (Vec3, bool)>,
+) -> Option<Vec3> {
     houses
         .filter(|(_, collapsed)| !collapsed)
         .map(|(p, _)| p)
@@ -158,7 +184,10 @@ impl Plugin for PhysicsDestructionPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(shared_core::SharedCorePlugin)
             .init_resource::<GroundHeight>()
-            .configure_sets(Update, PhysicsSet::Destruction.run_if(resource_equals(GameMode::Full)))
+            .configure_sets(
+                Update,
+                PhysicsSet::Destruction.run_if(resource_equals(GameMode::Full)),
+            )
             .add_plugins((
                 destruction::DestructionPlugin,
                 debris::DebrisPlugin,
@@ -172,7 +201,10 @@ impl Plugin for PhysicsDestructionPlugin {
                     .after(world_3d_art::WorldUpdate)
                     .before(PhysicsSet::Destruction),
             )
-            .add_systems(Last, discard_demo_impacts.run_if(resource_equals(GameMode::Demo)));
+            .add_systems(
+                Last,
+                discard_demo_impacts.run_if(resource_equals(GameMode::Demo)),
+            );
     }
 }
 
@@ -182,9 +214,19 @@ mod tests {
 
     #[test]
     fn nearest_standing_house_skips_collapsed() {
-        let houses = [(Vec3::new(1.0, 0.0, 0.0), true), (Vec3::new(5.0, 0.0, 0.0), false), (Vec3::new(9.0, 0.0, 0.0), false)];
-        assert_eq!(nearest_standing_house(Vec3::ZERO, houses.into_iter()), Some(Vec3::new(5.0, 0.0, 0.0)));
-        assert_eq!(nearest_standing_house(Vec3::ZERO, [(Vec3::ONE, true)].into_iter()), None);
+        let houses = [
+            (Vec3::new(1.0, 0.0, 0.0), true),
+            (Vec3::new(5.0, 0.0, 0.0), false),
+            (Vec3::new(9.0, 0.0, 0.0), false),
+        ];
+        assert_eq!(
+            nearest_standing_house(Vec3::ZERO, houses.into_iter()),
+            Some(Vec3::new(5.0, 0.0, 0.0))
+        );
+        assert_eq!(
+            nearest_standing_house(Vec3::ZERO, [(Vec3::ONE, true)].into_iter()),
+            None
+        );
     }
 
     #[test]
@@ -194,23 +236,35 @@ mod tests {
             .insert_resource(GameMode::Full)
             .add_plugins(PhysicsDestructionPlugin);
         app.update();
-        app.world_mut().write_message(shared_core::NarrativeCue::RhythmEncounterWon);
+        app.world_mut()
+            .write_message(shared_core::NarrativeCue::RhythmEncounterWon);
         let mut standing_before = 0;
-        for (_, h) in app.world_mut().query::<(Entity, &destruction::GingerbreadHouse)>().iter(app.world()) {
+        for (_, h) in app
+            .world_mut()
+            .query::<(Entity, &destruction::GingerbreadHouse)>()
+            .iter(app.world())
+        {
             standing_before += h.pieces_standing;
         }
         for _ in 0..30 {
             app.update();
         }
         let mut standing_after = 0;
-        for (_, h) in app.world_mut().query::<(Entity, &destruction::GingerbreadHouse)>().iter(app.world()) {
+        for (_, h) in app
+            .world_mut()
+            .query::<(Entity, &destruction::GingerbreadHouse)>()
+            .iter(app.world())
+        {
             standing_after += h.pieces_standing;
         }
-        assert!(standing_after < standing_before, "{standing_after} !< {standing_before}");
+        assert!(
+            standing_after < standing_before,
+            "{standing_after} !< {standing_before}"
+        );
     }
 
     #[test]
-    fn house_sites_sit_on_billys_ground() {
+    fn house_sites_sit_on_valley_ground() {
         for i in 0..HOUSE_SITES.len() {
             let t = house_site_transform(i);
             let g = world_3d_art::ground(t.translation.x, t.translation.z);
@@ -223,7 +277,9 @@ mod tests {
     fn sites_are_spread_apart() {
         for i in 0..HOUSE_SITES.len() {
             for j in (i + 1)..HOUSE_SITES.len() {
-                let d = house_site_transform(i).translation.distance(house_site_transform(j).translation);
+                let d = house_site_transform(i)
+                    .translation
+                    .distance(house_site_transform(j).translation);
                 assert!(d > 15.0, "sites {i} and {j} only {d} m apart");
             }
         }
@@ -234,10 +290,13 @@ mod tests {
         fn houses(app: &mut App, visibility: Visibility) -> Vec<(Entity, u32)> {
             let world = app.world_mut();
             let mut q = world.query::<(Entity, &destruction::GingerbreadHouse, &Visibility)>();
-            let mut sites: Vec<_> = q.iter(world).map(|(e, house, v)| {
-                assert_eq!(*v, visibility);
-                (e, house.pieces_standing)
-            }).collect();
+            let mut sites: Vec<_> = q
+                .iter(world)
+                .map(|(e, house, v)| {
+                    assert_eq!(*v, visibility);
+                    (e, house.pieces_standing)
+                })
+                .collect();
             sites.sort_by_key(|&(entity, _)| entity);
             sites
         }
@@ -252,14 +311,17 @@ mod tests {
         app.update();
         let initial = houses(&mut app, Visibility::Inherited);
         assert_eq!(initial.len(), HOUSE_SITES.len());
-        app.world_mut().write_message(destruction::CollapseHouse(initial[0].0));
+        app.world_mut()
+            .write_message(destruction::CollapseHouse(initial[0].0));
         app.update();
         let damaged = houses(&mut app, Visibility::Inherited);
         assert!(damaged[0].1 < initial[0].1);
 
         app.insert_resource(GameMode::Demo);
-        app.world_mut().write_message(shared_core::NarrativeCue::RhythmEncounterWon);
-        app.world_mut().write_message(destruction::CollapseHouse(initial[1].0));
+        app.world_mut()
+            .write_message(shared_core::NarrativeCue::RhythmEncounterWon);
+        app.world_mut()
+            .write_message(destruction::CollapseHouse(initial[1].0));
         app.world_mut().write_message(shared_core::DestroyAt {
             position: house_site_transform(2).translation,
             radius: 8.0,
@@ -273,7 +335,8 @@ mod tests {
         assert!(debris.iter(world).all(|v| *v == Visibility::Hidden));
 
         // A late cue posted after the reader ran must stay in the demo.
-        app.world_mut().write_message(shared_core::NarrativeCue::RhythmEncounterWon);
+        app.world_mut()
+            .write_message(shared_core::NarrativeCue::RhythmEncounterWon);
         app.insert_resource(GameMode::Full);
         app.update();
         let restored = houses(&mut app, Visibility::Inherited);

@@ -1,5 +1,5 @@
-//! Askar's crate (`Comp 3`): Rhythm combat judge & World 1 nuclear candy alien
-//! encounters, Candy Trading Stock Market simulation & UI, and Diabetes
+//! Gameplay systems: the beat-synced rhythm combat judge and World 1 candy
+//! alien encounters, the candy trading stock market and its UI, and the
 //! blood-sugar lose condition.
 
 use bevy::prelude::*;
@@ -434,11 +434,9 @@ mod tests {
             .add_plugins((SharedCorePlugin, GameplayEconomyPlugin));
 
         app.update();
-        let initial_gngr = app
-            .world()
-            .resource::<market::CandyMarket>()
-            .commodities[market::CommodityId::Gngr.index()]
-            .price;
+        let initial_gngr = app.world().resource::<market::CandyMarket>().commodities
+            [market::CommodityId::Gngr.index()]
+        .price;
         let initial_sugar = app.world().resource::<BloodSugarLevel>().0;
 
         app.world_mut().write_message(GingerbreadDestroyedEvent {
@@ -448,15 +446,19 @@ mod tests {
         app.update();
         app.update();
 
-        let after_gngr = app
-            .world()
-            .resource::<market::CandyMarket>()
-            .commodities[market::CommodityId::Gngr.index()]
-            .price;
+        let after_gngr = app.world().resource::<market::CandyMarket>().commodities
+            [market::CommodityId::Gngr.index()]
+        .price;
         let after_sugar = app.world().resource::<BloodSugarLevel>().0;
 
-        assert!(after_gngr < initial_gngr * 0.86, "GNGR should plunge after collapse");
-        assert!(after_sugar > initial_sugar, "sugar dust should raise blood sugar");
+        assert!(
+            after_gngr < initial_gngr * 0.86,
+            "GNGR should plunge after collapse"
+        );
+        assert!(
+            after_sugar > initial_sugar,
+            "sugar dust should raise blood sugar"
+        );
     }
 
     #[test]
@@ -479,7 +481,11 @@ mod tests {
 
             let moment = *app.world().resource::<DemoMoment>();
             if moment == DemoMoment::RhythmEncounter
-                && app.world().resource::<rhythm::RhythmCombatState>().active.is_some()
+                && app
+                    .world()
+                    .resource::<rhythm::RhythmCombatState>()
+                    .active
+                    .is_some()
             {
                 saw_rhythm_active = true;
             }
@@ -503,9 +509,15 @@ mod tests {
         assert!(loops >= 20, "expected 20 completed demo loops, got {loops}");
         assert!(saw_rhythm_active, "demo should run rhythm encounter");
         assert!(saw_market_open, "demo should open market crash board");
-        assert!(saw_high_sugar, "demo should spike blood sugar into critical band");
+        assert!(
+            saw_high_sugar,
+            "demo should spike blood sugar into critical band"
+        );
         // Demo must never soft-lock into GameOver.
-        assert!(!app.world().resource::<diabetes::DiabetesState>().is_game_over());
+        assert!(!app
+            .world()
+            .resource::<diabetes::DiabetesState>()
+            .is_game_over());
     }
 
     #[test]
@@ -615,7 +627,7 @@ mod tests {
                 .using_fallback_chart
         );
 
-        // Next frame: song is already playing at 1.5s and Shloak's ActiveBeatmap arrives.
+        // Next frame: song is already playing at 1.5s and the `ActiveBeatmap` arrives.
         app.world_mut().resource_mut::<SongPosition>().playing = true;
         app.world_mut().resource_mut::<SongPosition>().seconds = 1.5;
         app.world_mut().resource_mut::<SongPosition>().bpm = 120.0;
@@ -642,7 +654,10 @@ mod tests {
         assert_eq!(enc.note_states[0], rhythm::NoteState::Skipped);
         assert_eq!(enc.note_states[1], rhythm::NoteState::Skipped);
         assert_eq!(enc.note_states[2], rhythm::NoteState::Pending);
-        assert_eq!(enc.misses, 0, "already-past notes must be Skipped, not Missed");
+        assert_eq!(
+            enc.misses, 0,
+            "already-past notes must be Skipped, not Missed"
+        );
     }
 
     #[test]
@@ -683,13 +698,22 @@ mod tests {
             .as_ref()
             .unwrap()
             .player_shield;
-        assert!((shield - 65.0).abs() < 1e-3, "expected +25 shield, got {shield}");
+        assert!(
+            (shield - 65.0).abs() < 1e-3,
+            "expected +25 shield, got {shield}"
+        );
         assert!(app.world().resource::<BloodSugarLevel>().0 > 0.80);
 
         // Give 1 INSL share so we can test: 2 doses -> 1 INSL share -> emergency cash.
         let insl_idx = market::CommodityId::Insl.index();
-        app.world_mut().resource_mut::<market::CandyMarket>().buy(insl_idx, 1).unwrap();
-        let start_doses = app.world().resource::<diabetes::DiabetesState>().bitter_tea_doses;
+        app.world_mut()
+            .resource_mut::<market::CandyMarket>()
+            .buy(insl_idx, 1)
+            .unwrap();
+        let start_doses = app
+            .world()
+            .resource::<diabetes::DiabetesState>()
+            .bitter_tea_doses;
         assert_eq!(start_doses, 2);
 
         // 1st & 2nd tea consume Bitter Tea doses.
@@ -700,7 +724,9 @@ mod tests {
             app.update();
             app.update();
             assert_eq!(
-                app.world().resource::<diabetes::DiabetesState>().bitter_tea_doses,
+                app.world()
+                    .resource::<diabetes::DiabetesState>()
+                    .bitter_tea_doses,
                 expected_left
             );
             assert!(app.world().resource::<BloodSugarLevel>().0 < 0.50);
@@ -826,11 +852,15 @@ mod tests {
                 demo_auto_play: false,
             });
         app.world_mut().resource_mut::<BloodSugarLevel>().0 = 0.85;
-        app.world_mut().resource_mut::<market::CandyMarket>().terminal_open = true;
+        app.world_mut()
+            .resource_mut::<market::CandyMarket>()
+            .terminal_open = true;
         app.world_mut().resource_mut::<market::CandyMarket>().cash = 123.0;
         app.update();
 
-        app.world_mut().resource_mut::<rhythm::RhythmCombatState>().weapon_tier = 3;
+        app.world_mut()
+            .resource_mut::<rhythm::RhythmCombatState>()
+            .weapon_tier = 3;
         // Simulate Escape leaving demo mode.
         *app.world_mut().resource_mut::<GameMode>() = GameMode::Full;
         app.world_mut().write_message(ExitDemoRequested);
@@ -840,9 +870,19 @@ mod tests {
         assert_eq!(combat.weapon_tier, 1);
         assert!(combat.active.is_none());
         assert!(!app.world().resource::<market::CandyMarket>().terminal_open);
-        assert!((app.world().resource::<market::CandyMarket>().cash - market::STARTING_CASH).abs() < 1e-3);
-        assert!((app.world().resource::<BloodSugarLevel>().0 - diabetes::STARTING_SUGAR_LEVEL).abs() < 1e-4);
-        assert!(app.world().resource::<demo::GameplayDemoTracker>().last_moment.is_none());
+        assert!(
+            (app.world().resource::<market::CandyMarket>().cash - market::STARTING_CASH).abs()
+                < 1e-3
+        );
+        assert!(
+            (app.world().resource::<BloodSugarLevel>().0 - diabetes::STARTING_SUGAR_LEVEL).abs()
+                < 1e-4
+        );
+        assert!(app
+            .world()
+            .resource::<demo::GameplayDemoTracker>()
+            .last_moment
+            .is_none());
     }
 
     #[test]
@@ -861,28 +901,42 @@ mod tests {
                 demo_auto_play: false,
             });
         app.world_mut().resource_mut::<market::CandyMarket>().cash = 42.0;
-        app.world_mut().resource_mut::<rhythm::RhythmCombatState>().weapon_tier = 3;
-        app.world_mut().resource_mut::<rhythm::RhythmCombatState>().encounters_won = 2;
+        app.world_mut()
+            .resource_mut::<rhythm::RhythmCombatState>()
+            .weapon_tier = 3;
+        app.world_mut()
+            .resource_mut::<rhythm::RhythmCombatState>()
+            .encounters_won = 2;
         app.world_mut().write_message(diabetes::SugarSpikeEvent {
             amount: 1.5,
             cause: "Test diabetic crisis".to_string(),
         });
         app.update();
         app.update();
-        assert!(app.world().resource::<diabetes::DiabetesState>().is_game_over());
+        assert!(app
+            .world()
+            .resource::<diabetes::DiabetesState>()
+            .is_game_over());
 
         // Reset via RestartRunRequested (same path as pressing [R] on Game Over).
-        let mut sugar = app.world_mut().resource_mut::<BloodSugarLevel>();
         let mut d_state = diabetes::DiabetesState::default();
-        d_state.reset(&mut sugar);
-        drop(sugar);
+        d_state.reset(&mut app.world_mut().resource_mut::<BloodSugarLevel>());
         app.world_mut().insert_resource(d_state);
         app.world_mut().write_message(diabetes::RestartRunRequested);
         app.update();
 
-        assert!(!app.world().resource::<diabetes::DiabetesState>().is_game_over());
-        assert!((app.world().resource::<BloodSugarLevel>().0 - diabetes::STARTING_SUGAR_LEVEL).abs() < 1e-4);
-        assert!((app.world().resource::<market::CandyMarket>().cash - market::STARTING_CASH).abs() < 1e-3);
+        assert!(!app
+            .world()
+            .resource::<diabetes::DiabetesState>()
+            .is_game_over());
+        assert!(
+            (app.world().resource::<BloodSugarLevel>().0 - diabetes::STARTING_SUGAR_LEVEL).abs()
+                < 1e-4
+        );
+        assert!(
+            (app.world().resource::<market::CandyMarket>().cash - market::STARTING_CASH).abs()
+                < 1e-3
+        );
         let combat = app.world().resource::<rhythm::RhythmCombatState>();
         assert!(combat.active.is_none());
         assert_eq!(combat.weapon_tier, 1);

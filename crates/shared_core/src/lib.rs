@@ -1,5 +1,5 @@
-//! Shared config, events and components. Add new cross-crate types here FIRST,
-//! push to `main`, then announce in team chat (Skeleton-First Rule).
+//! Shared config, messages, resources and components used across crates.
+//! Every type that more than one crate reads or writes lives here.
 //!
 //! Bevy 0.20 note: buffered events are called *messages*. Derive `Message`,
 //! read them with `MessageReader<T>`, send them with `MessageWriter<T>`.
@@ -145,14 +145,19 @@ pub enum NarrativeCue {
     FlightStarted,
     GingerbreadCollapsed,
     RhythmEncounterStarted,
-    RhythmHit { perfect: bool },
+    RhythmHit {
+        perfect: bool,
+    },
     RhythmMiss,
     RhythmEncounterWon,
     RhythmEncounterLost,
     /// A wave of Glaze aliens just spawned (gameplay sends this). The
     /// narrative answers with a color-purity taunt from `bark_alien`.
     GlazeWave,
-    MarketCrash { commodity: String, percent_drop: f32 },
+    MarketCrash {
+        commodity: String,
+        percent_drop: f32,
+    },
     /// Blood sugar crossed into the warning band (gameplay decides where).
     SugarWarning,
     SugarCritical,
@@ -186,11 +191,14 @@ impl Presenting {
 
     pub fn from_arg_list<I: IntoIterator<Item = S>, S: AsRef<str>>(args: I) -> Self {
         let active = args.into_iter().any(|a| a.as_ref() == "--present");
-        Self { active, slides_on_screen: active }
+        Self {
+            active,
+            slides_on_screen: active,
+        }
     }
 }
 
-/// Full game vs. quick guided demo (see PROJECT_PLAN.md section 8).
+/// Full game vs. quick guided demo (`--demo`).
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum GameMode {
     #[default]
@@ -205,7 +213,10 @@ impl GameMode {
 
     pub fn from_arg_list<I: IntoIterator<Item = S>, S: AsRef<str>>(args: I) -> Self {
         // `--present` runs the demo too, with slides on top.
-        if args.into_iter().any(|a| matches!(a.as_ref(), "--demo" | "--present")) {
+        if args
+            .into_iter()
+            .any(|a| matches!(a.as_ref(), "--demo" | "--present"))
+        {
             GameMode::Demo
         } else {
             GameMode::Full
@@ -226,7 +237,10 @@ mod tests {
     fn demo_flag_parsed() {
         assert_eq!(GameMode::from_arg_list(["game", "--demo"]), GameMode::Demo);
         assert_eq!(GameMode::from_arg_list(["game"]), GameMode::Full);
-        assert_eq!(GameMode::from_arg_list(["game", "--present"]), GameMode::Demo);
+        assert_eq!(
+            GameMode::from_arg_list(["game", "--present"]),
+            GameMode::Demo
+        );
         assert!(Presenting::from_arg_list(["game", "--present"]).active);
         assert!(!Presenting::from_arg_list(["game", "--demo"]).active);
     }
@@ -234,7 +248,8 @@ mod tests {
     #[test]
     fn plugin_registers_messages() {
         let mut app = App::new();
-        app.add_plugins(MinimalPlugins).add_plugins(SharedCorePlugin);
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(SharedCorePlugin);
         app.world_mut().write_message(BeatEvent { index: 3 });
         app.update();
         assert!(app.world().contains_resource::<SongPosition>());

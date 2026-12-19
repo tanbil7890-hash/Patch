@@ -16,8 +16,8 @@
 pub mod deck;
 pub mod flow;
 
-use bevy::prelude::*;
 use bevy::audio::{AudioSink, AudioSinkPlayback};
+use bevy::prelude::*;
 use bevy::text::{FontSize, FontWeight, LineHeight};
 use bevy::ui::UiSystems;
 use bevy::window::PrimaryWindow;
@@ -53,16 +53,26 @@ impl Plugin for PresentationPlugin {
         if !presenting.active {
             return;
         }
-        app.insert_resource(Presenting { active: true, slides_on_screen: true })
-            .insert_resource(GameMode::Demo)
-            .insert_resource(Show::new(Deck::builtin()))
-            .add_systems(Startup, setup)
-            .add_systems(
-                PostUpdate,
-                (drive_show, pause_playback, fallback_fonts, sync_paper, sync_layers, sync_tag)
-                    .chain()
-                    .before(UiSystems::Prepare),
-            );
+        app.insert_resource(Presenting {
+            active: true,
+            slides_on_screen: true,
+        })
+        .insert_resource(GameMode::Demo)
+        .insert_resource(Show::new(Deck::builtin()))
+        .add_systems(Startup, setup)
+        .add_systems(
+            PostUpdate,
+            (
+                drive_show,
+                pause_playback,
+                fallback_fonts,
+                sync_paper,
+                sync_layers,
+                sync_tag,
+            )
+                .chain()
+                .before(UiSystems::Prepare),
+        );
     }
 }
 
@@ -80,7 +90,13 @@ pub struct Show {
 
 impl Show {
     pub fn new(deck: Deck) -> Self {
-        Self { deck, state: State::new(), applied: None, loops_at_start: 0, hover: 0.0 }
+        Self {
+            deck,
+            state: State::new(),
+            applied: None,
+            loops_at_start: 0,
+            hover: 0.0,
+        }
     }
 
     fn ground(&self, slide: usize) -> Color {
@@ -95,7 +111,9 @@ impl Show {
     }
 
     fn hole_of(&self, slide: Option<usize>, window: Vec2) -> Option<Hole> {
-        slide.and_then(|i| self.layout(i)).and_then(|l| flow::slide_hole(l, window))
+        slide
+            .and_then(|i| self.layout(i))
+            .and_then(|l| flow::slide_hole(l, window))
     }
 
     /// Where the live view is and what colour the paper is, this frame.
@@ -107,7 +125,9 @@ impl Show {
                 let k = s.fade_k();
                 let to = self.hole_of(Some(s.slide), window);
                 let hole = match s.from_slide {
-                    Some(from) => flow::blend_holes(self.hole_of(Some(from), window), to, k, window),
+                    Some(from) => {
+                        flow::blend_holes(self.hole_of(Some(from), window), to, k, window)
+                    }
                     None => flow::blend_holes(None, to, 1.0, window),
                 };
                 let ground = match s.from_slide {
@@ -120,7 +140,10 @@ impl Show {
                 let start = self
                     .hole_of(Some(last_intro), window)
                     .unwrap_or(Hole::none_at(window * 0.5));
-                (flow::flight_hole(s.phase, s.t, window, start), self.ground(last_intro))
+                (
+                    flow::flight_hole(s.phase, s.t, window, start),
+                    self.ground(last_intro),
+                )
             }
             Phase::FlyOut => (
                 flow::flight_hole(Phase::FlyOut, s.t, window, Hole::none_at(window * 0.5)),
@@ -212,21 +235,35 @@ fn setup(mut commands: Commands, assets: Option<Res<AssetServer>>) {
             copy: server.load("fonts/Nunito.ttf"),
             settled: false,
         },
-        None => Fonts { settled: true, ..default() },
+        None => Fonts {
+            settled: true,
+            ..default()
+        },
     };
     commands
         .spawn((
             PaperRoot,
-            Node { position_type: PositionType::Absolute, ..default() },
+            Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            },
             UiTransform::IDENTITY,
             GlobalZIndex(Z_PAPER),
             Pickable::IGNORE,
         ))
         .with_children(|p| {
-            for part in [PaperPart::Top, PaperPart::Bottom, PaperPart::Left, PaperPart::Right] {
+            for part in [
+                PaperPart::Top,
+                PaperPart::Bottom,
+                PaperPart::Left,
+                PaperPart::Right,
+            ] {
                 p.spawn((
                     part,
-                    Node { position_type: PositionType::Absolute, ..default() },
+                    Node {
+                        position_type: PositionType::Absolute,
+                        ..default()
+                    },
                     BackgroundColor(RASPBERRY),
                     Pickable::IGNORE,
                 ));
@@ -235,7 +272,12 @@ fn setup(mut commands: Commands, assets: Option<Res<AssetServer>>) {
                 PaperPart::Shadow,
                 Node {
                     position_type: PositionType::Absolute,
-                    border: UiRect { left: px(0.0), top: px(0.0), right: px(SHADOW_PX), bottom: px(SHADOW_PX) },
+                    border: UiRect {
+                        left: px(0.0),
+                        top: px(0.0),
+                        right: px(SHADOW_PX),
+                        bottom: px(SHADOW_PX),
+                    },
                     ..default()
                 },
                 BorderColor::all(Color::NONE),
@@ -243,7 +285,11 @@ fn setup(mut commands: Commands, assets: Option<Res<AssetServer>>) {
             ));
             p.spawn((
                 PaperPart::Frame,
-                Node { position_type: PositionType::Absolute, border: UiRect::all(px(FRAME_PX)), ..default() },
+                Node {
+                    position_type: PositionType::Absolute,
+                    border: UiRect::all(px(FRAME_PX)),
+                    ..default()
+                },
                 BorderColor::all(CREAM),
                 Pickable::IGNORE,
             ));
@@ -302,7 +348,13 @@ fn drive_show(
             _ => false,
         };
     let before = show.state;
-    let out = flow::step(before, show.deck.intro_len, show.deck.len(), Input { action, tour_done }, dt);
+    let out = flow::step(
+        before,
+        show.deck.intro_len,
+        show.deck.len(),
+        Input { action, tour_done },
+        dt,
+    );
     show.state = out.state;
     let phase = out.state.phase;
 
@@ -329,7 +381,9 @@ fn drive_show(
         presenting.slides_on_screen = phase.slides_on_screen();
     }
 
-    let (Some(mut m), Some(mut c)) = (moment, clock) else { return };
+    let (Some(mut m), Some(mut c)) = (moment, clock) else {
+        return;
+    };
     match phase {
         Phase::Intro | Phase::FlyOut | Phase::Outro => {
             // Keep the calm title shot behind the paper, never its exit.
@@ -347,8 +401,9 @@ fn drive_show(
                 c.in_moment = 0.0;
                 c.hold = false;
                 show.state.paused = false;
-            } else if before.phase == Phase::Demo &&
-                (out.skip_moment || pressed(KeyCode::ArrowRight) || pressed(KeyCode::KeyN)) {
+            } else if before.phase == Phase::Demo
+                && (out.skip_moment || pressed(KeyCode::ArrowRight) || pressed(KeyCode::KeyN))
+            {
                 if *m == DemoMoment::EndCard {
                     c.in_moment = c.in_moment.max(DemoMoment::EndCard.duration_secs());
                 } else {
@@ -402,14 +457,26 @@ fn fallback_fonts(
     fonts.settled = done;
 }
 
+#[allow(clippy::type_complexity)]
 fn sync_paper(
     show: Res<Show>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut root: Query<(&mut Node, &mut UiTransform), (With<PaperRoot>, Without<PaperPart>)>,
-    mut parts: Query<(&PaperPart, &mut Node, Option<&mut BackgroundColor>, &mut BorderColor, &mut Visibility), Without<PaperRoot>>,
+    mut parts: Query<
+        (
+            &PaperPart,
+            &mut Node,
+            Option<&mut BackgroundColor>,
+            &mut BorderColor,
+            &mut Visibility,
+        ),
+        Without<PaperRoot>,
+    >,
 ) {
     let win = window_size(&windows);
-    let Ok((mut node, mut transform)) = root.single_mut() else { return };
+    let Ok((mut node, mut transform)) = root.single_mut() else {
+        return;
+    };
     if show.state.phase == Phase::Demo {
         if node.display != Display::None {
             node.display = Display::None;
@@ -431,7 +498,9 @@ fn sync_paper(
     transform.rotation = Rot2::degrees(hole.tilt_deg);
 
     let open = !hole.is_closed();
-    let shadow = ground.mix(&Color::BLACK, 0.45).with_alpha(hole.frame_alpha * 0.8);
+    let shadow = ground
+        .mix(&Color::BLACK, 0.45)
+        .with_alpha(hole.frame_alpha * 0.8);
     let frame = CREAM.with_alpha(hole.frame_alpha);
     // Side strips overlap the top and bottom ones by a pixel so no seam shows.
     let o = 1.0;
@@ -441,7 +510,12 @@ fn sync_paper(
             PaperPart::Bottom => (0.0, c + hh, size, c - hh),
             PaperPart::Left => (0.0, c - hh - o, c - hw, 2.0 * (hh + o)),
             PaperPart::Right => (c + hw, c - hh - o, c - hw, 2.0 * (hh + o)),
-            PaperPart::Frame => (c - hw - FRAME_PX, c - hh - FRAME_PX, 2.0 * (hw + FRAME_PX), 2.0 * (hh + FRAME_PX)),
+            PaperPart::Frame => (
+                c - hw - FRAME_PX,
+                c - hh - FRAME_PX,
+                2.0 * (hw + FRAME_PX),
+                2.0 * (hh + FRAME_PX),
+            ),
             PaperPart::Shadow => (
                 c - hw - FRAME_PX + SHADOW_PX,
                 c - hh - FRAME_PX + SHADOW_PX,
@@ -466,24 +540,38 @@ fn sync_paper(
         match part {
             PaperPart::Frame => {
                 *border = BorderColor::all(frame);
-                *vis = if show_frame { Visibility::Inherited } else { Visibility::Hidden };
+                *vis = if show_frame {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
             }
             PaperPart::Shadow => {
                 *border = BorderColor::all(shadow);
-                *vis = if show_frame { Visibility::Inherited } else { Visibility::Hidden };
+                *vis = if show_frame {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
             }
             _ => {}
         }
     }
 }
 
+#[allow(clippy::type_complexity)]
 fn sync_layers(
     mut commands: Commands,
     show: Res<Show>,
     fonts: Res<Fonts>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut layers: Query<(Entity, &SlideLayer, &mut UiTransform)>,
-    mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BorderColor>, Option<&mut BackgroundColor>)>,
+    mut tints: Query<(
+        &Tint,
+        Option<&mut TextColor>,
+        Option<&mut BorderColor>,
+        Option<&mut BackgroundColor>,
+    )>,
     mut captions: Query<&mut Node, With<UnderHole>>,
 ) {
     let win = window_size(&windows);
@@ -507,7 +595,9 @@ fn sync_layers(
     }
     for (tint, text, border, fill) in &mut tints {
         let (slide, base) = match *tint {
-            Tint::Text { slide, base } | Tint::Rule { slide, base } | Tint::Fill { slide, base } => (slide, base),
+            Tint::Text { slide, base }
+            | Tint::Rule { slide, base }
+            | Tint::Fill { slide, base } => (slide, base),
         };
         let a = layer_look(s, slide, win).map_or(0.0, |(a, _)| a);
         let color = base.with_alpha(base.alpha() * a);
@@ -560,7 +650,11 @@ fn pause_playback(
 }
 
 fn sync_tag(show: Res<Show>, mut tag: Query<&mut Node, With<PausedTag>>) {
-    let want = if show.state.phase == Phase::Demo && show.state.paused { Display::Flex } else { Display::None };
+    let want = if show.state.phase == Phase::Demo && show.state.paused {
+        Display::Flex
+    } else {
+        Display::None
+    };
     for mut node in &mut tag {
         if node.display != want {
             node.display = want;
@@ -589,7 +683,10 @@ impl Builder<'_> {
                 .with_font_weight(FontWeight(if display { 800 } else { 600 })),
             LineHeight::RelativeToFont(line),
             TextColor(color.with_alpha(0.0)),
-            Tint::Text { slide: self.slide, base: color },
+            Tint::Text {
+                slide: self.slide,
+                base: color,
+            },
             role,
             Pickable::IGNORE,
         )
@@ -617,7 +714,8 @@ fn night_sky(p: &mut ChildSpawnerCommands, slide: usize, cover: bool) {
         left: vw(anchor.0),
         top: vh(anchor.1),
         ..default()
-    }).with_children(|sky| {
+    })
+    .with_children(|sky| {
         let mut piece = |x: f32, y: f32, w: f32, h: f32, base: Color| {
             sky.spawn((
                 Node {
@@ -644,10 +742,18 @@ fn night_sky(p: &mut ChildSpawnerCommands, slide: usize, cover: bool) {
         }
         let scale = if cover { 1. } else { 0.48 };
         for (x, y, r) in [
-            (-47., 11., 0.57), (-42., 6., 1.13), (-35., 8., 0.42),
-            (-28., 2., 0.84), (-22., 3., 0.36), (-19., -3., 1.22),
-            (-13., -12., 0.61), (5., -1., 0.72), (13., -11., 1.22),
-            (17., -6., 0.44), (21., -4., 0.88), (12., 7., 0.62),
+            (-47., 11., 0.57),
+            (-42., 6., 1.13),
+            (-35., 8., 0.42),
+            (-28., 2., 0.84),
+            (-22., 3., 0.36),
+            (-19., -3., 1.22),
+            (-13., -12., 0.61),
+            (5., -1., 0.72),
+            (13., -11., 1.22),
+            (17., -6., 0.44),
+            (21., -4., 0.88),
+            (12., 7., 0.62),
         ] {
             let (x, y, r) = (x * scale, y * scale, r * scale);
             piece(x, y, r * 0.23, r * 2.2, BUTTER);
@@ -658,7 +764,10 @@ fn night_sky(p: &mut ChildSpawnerCommands, slide: usize, cover: bool) {
 }
 
 fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usize) {
-    let b = Builder { fonts, slide: index };
+    let b = Builder {
+        fonts,
+        slide: index,
+    };
     let soft = CREAM.with_alpha(0.88);
     let quiet = CREAM.with_alpha(0.86);
     commands
@@ -680,45 +789,81 @@ fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usi
             if matches!(slide.layout, Layout::Title | Layout::Statement) {
                 night_sky(p, index, slide.layout == Layout::Title);
             }
-            let gap = |vh_: f32| Node { margin: UiRect::top(vh(vh_)), ..default() };
+            let gap = |vh_: f32| Node {
+                margin: UiRect::top(vh(vh_)),
+                ..default()
+            };
             match slide.layout {
                 Layout::Title => {
-                    p.spawn(column(LEFT_MARGIN_VW, None, Some(21.0), 80.0)).with_children(|c| {
-                        c.spawn(b.text(&slide.title, true, 11.0, CREAM));
-                        if !slide.sub.is_empty() {
-                            c.spawn((b.text(&slide.sub, false, 3.1, soft), Node { max_width: vw(58.0), ..gap(2.6) }));
-                        }
-                        for line in &slide.lines {
-                            c.spawn((b.text(line, false, 2.2, soft), gap(0.8)));
-                        }
-                    });
+                    p.spawn(column(LEFT_MARGIN_VW, None, Some(21.0), 80.0))
+                        .with_children(|c| {
+                            c.spawn(b.text(&slide.title, true, 11.0, CREAM));
+                            if !slide.sub.is_empty() {
+                                c.spawn((
+                                    b.text(&slide.sub, false, 3.1, soft),
+                                    Node {
+                                        max_width: vw(58.0),
+                                        ..gap(2.6)
+                                    },
+                                ));
+                            }
+                            for line in &slide.lines {
+                                c.spawn((b.text(line, false, 2.2, soft), gap(0.8)));
+                            }
+                        });
                 }
                 Layout::Statement => {
-                    p.spawn(column(LEFT_MARGIN_VW, Some(21.0), None, 77.5)).with_children(|c| {
-                        c.spawn(b.text(&slide.title, true, 6.5, CREAM));
-                        if !slide.sub.is_empty() {
-                            c.spawn((b.text(&slide.sub, false, 3.3, soft), Node { max_width: vw(57.0), ..gap(4.6) }));
-                        }
-                        for line in &slide.lines {
-                            c.spawn((b.text(line, false, 3.3, soft), Node { max_width: vw(57.0), ..gap(1.2) }));
-                        }
-                    });
+                    p.spawn(column(LEFT_MARGIN_VW, Some(21.0), None, 77.5))
+                        .with_children(|c| {
+                            c.spawn(b.text(&slide.title, true, 6.5, CREAM));
+                            if !slide.sub.is_empty() {
+                                c.spawn((
+                                    b.text(&slide.sub, false, 3.3, soft),
+                                    Node {
+                                        max_width: vw(57.0),
+                                        ..gap(4.6)
+                                    },
+                                ));
+                            }
+                            for line in &slide.lines {
+                                c.spawn((
+                                    b.text(line, false, 3.3, soft),
+                                    Node {
+                                        max_width: vw(57.0),
+                                        ..gap(1.2)
+                                    },
+                                ));
+                            }
+                        });
                 }
                 Layout::Number => {
-                    p.spawn(column(LEFT_MARGIN_VW, Some(13.0), None, 84.0)).with_children(|c| {
-                        c.spawn(b.text(&slide.title, true, 24.0, BUTTER));
-                        for line in std::iter::once(&slide.sub).chain(slide.lines.iter()).filter(|l| !l.is_empty()) {
-                            c.spawn((
-                                b.text(line, false, 3.2, CREAM),
-                                Node { max_width: vw(46.0), margin: UiRect::new(vw(0.5), px(0.0), vh(1.6), px(0.0)), ..default() },
-                            ));
-                        }
-                    });
+                    p.spawn(column(LEFT_MARGIN_VW, Some(13.0), None, 84.0))
+                        .with_children(|c| {
+                            c.spawn(b.text(&slide.title, true, 24.0, BUTTER));
+                            for line in std::iter::once(&slide.sub)
+                                .chain(slide.lines.iter())
+                                .filter(|l| !l.is_empty())
+                            {
+                                c.spawn((
+                                    b.text(line, false, 3.2, CREAM),
+                                    Node {
+                                        max_width: vw(46.0),
+                                        margin: UiRect::new(vw(0.5), px(0.0), vh(1.6), px(0.0)),
+                                        ..default()
+                                    },
+                                ));
+                            }
+                        });
                 }
                 Layout::Pair => {
                     p.spawn(column(LEFT_MARGIN_VW, Some(15.0), None, 70.0))
                         .with_child(b.text(&slide.title, true, 6.5, CREAM));
-                    let cols: Vec<&String> = slide.lines.iter().chain(std::iter::once(&slide.sub)).filter(|l| !l.is_empty()).collect();
+                    let cols: Vec<&String> = slide
+                        .lines
+                        .iter()
+                        .chain(std::iter::once(&slide.sub))
+                        .filter(|l| !l.is_empty())
+                        .collect();
                     let n = cols.len().max(1) as f32;
                     let gap_vw = 6.0;
                     let col_w = (78.0 - gap_vw * (n - 1.0)) / n;
@@ -743,55 +888,90 @@ fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usi
                                     ..default()
                                 },
                                 BorderColor::all(BUTTER.with_alpha(0.0)),
-                                Tint::Rule { slide: index, base: BUTTER },
+                                Tint::Rule {
+                                    slide: index,
+                                    base: BUTTER,
+                                },
                             ))
                             .with_child(b.text(line, false, 3.2, CREAM));
                         }
                     });
                 }
                 Layout::Window => {
-                    p.spawn(column(LEFT_MARGIN_VW, Some(19.0), None, 32.0)).with_children(|c| {
-                        c.spawn(b.text(&slide.title, true, 6.5, CREAM));
-                        for line in &slide.lines {
-                            c.spawn((b.text(line, false, 3.1, soft), gap(1.6)));
-                        }
-                    });
+                    p.spawn(column(LEFT_MARGIN_VW, Some(19.0), None, 32.0))
+                        .with_children(|c| {
+                            c.spawn(b.text(&slide.title, true, 6.5, CREAM));
+                            for line in &slide.lines {
+                                c.spawn((b.text(line, false, 3.1, soft), gap(1.6)));
+                            }
+                        });
                     if !slide.sub.is_empty() {
-                        p.spawn((UnderHole, Node { position_type: PositionType::Absolute, ..default() }))
-                            .with_child(b.text(&slide.sub, false, 2.65, CREAM.with_alpha(0.90)));
+                        p.spawn((
+                            UnderHole,
+                            Node {
+                                position_type: PositionType::Absolute,
+                                ..default()
+                            },
+                        ))
+                        .with_child(b.text(
+                            &slide.sub,
+                            false,
+                            2.65,
+                            CREAM.with_alpha(0.90),
+                        ));
                     }
                 }
                 Layout::Closing => {
-                    p.spawn(column(LEFT_MARGIN_VW, Some(20.0), None, 32.0)).with_children(|c| {
-                        c.spawn(b.text(&slide.title, true, 7.6, CREAM));
-                        let mut first = true;
-                        for line in std::iter::once(&slide.sub).chain(slide.lines.iter()).filter(|l| !l.is_empty()) {
-                            c.spawn((b.text(line, false, 3.0, soft), gap(if first { 4.4 } else { 1.2 })));
-                            first = false;
-                        }
-                    });
+                    p.spawn(column(LEFT_MARGIN_VW, Some(20.0), None, 32.0))
+                        .with_children(|c| {
+                            c.spawn(b.text(&slide.title, true, 7.6, CREAM));
+                            let mut first = true;
+                            for line in std::iter::once(&slide.sub)
+                                .chain(slide.lines.iter())
+                                .filter(|l| !l.is_empty())
+                            {
+                                c.spawn((
+                                    b.text(line, false, 3.0, soft),
+                                    gap(if first { 4.4 } else { 1.2 }),
+                                ));
+                                first = false;
+                            }
+                        });
                 }
             }
             // Gold rule with a lozenge at each end, echoing the menu.
             p.spawn((
                 Node {
-                    position_type: PositionType::Absolute, left: vw(LEFT_MARGIN_VW),
-                    bottom: vh(10.), width: vw(84.), border: UiRect::top(px(1.)),
+                    position_type: PositionType::Absolute,
+                    left: vw(LEFT_MARGIN_VW),
+                    bottom: vh(10.),
+                    width: vw(84.),
+                    border: UiRect::top(px(1.)),
                     ..default()
                 },
                 BorderColor::all(Color::NONE),
-                Tint::Rule { slide: index, base: BUTTER.with_alpha(0.53) },
+                Tint::Rule {
+                    slide: index,
+                    base: BUTTER.with_alpha(0.53),
+                },
             ));
             for x in [LEFT_MARGIN_VW, 92.] {
                 p.spawn((
                     Node {
-                        position_type: PositionType::Absolute, left: vw(x), bottom: vh(9.59),
-                        width: vh(0.88), height: vh(0.88), border: UiRect::all(vh(0.44)),
+                        position_type: PositionType::Absolute,
+                        left: vw(x),
+                        bottom: vh(9.59),
+                        width: vh(0.88),
+                        height: vh(0.88),
+                        border: UiRect::all(vh(0.44)),
                         ..default()
                     },
                     UiTransform::from_rotation(Rot2::degrees(45.)),
                     BorderColor::all(Color::NONE),
-                    Tint::Rule { slide: index, base: BUTTER },
+                    Tint::Rule {
+                        slide: index,
+                        base: BUTTER,
+                    },
                 ));
             }
             if !slide.speaker.is_empty() {
@@ -829,9 +1009,14 @@ mod tests {
             .insert_resource(GameMode::Demo)
             .add_plugins(shared_core::DemoDirectorPlugin)
             .insert_resource(ButtonInput::<KeyCode>::default())
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(DT)));
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+                DT,
+            )));
         if presenting {
-            app.insert_resource(Presenting { active: true, slides_on_screen: true });
+            app.insert_resource(Presenting {
+                active: true,
+                slides_on_screen: true,
+            });
         }
         app.add_plugins(PresentationPlugin);
         app
@@ -844,7 +1029,9 @@ mod tests {
     }
 
     fn tap(app: &mut App, key: KeyCode) {
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(key);
         app.update();
         let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
         keys.release(key);
@@ -873,7 +1060,17 @@ mod tests {
         let mut s = State::new();
         assert_eq!(layer_look(&s, 0, DEFAULT_WINDOW), Some((1.0, Vec2::ZERO)));
         assert_eq!(layer_look(&s, 1, DEFAULT_WINDOW), None);
-        s = flow::step(s, 6, 14, Input { action: Some(Action::Next), tour_done: false }, 0.0).state;
+        s = flow::step(
+            s,
+            6,
+            14,
+            Input {
+                action: Some(Action::Next),
+                tour_done: false,
+            },
+            0.0,
+        )
+        .state;
         let (a, off) = layer_look(&s, 1, DEFAULT_WINDOW).unwrap();
         assert!(a < 0.01 && (off.y - 12.0).abs() < 0.01);
         let (a, _) = layer_look(&s, 0, DEFAULT_WINDOW).unwrap();
@@ -914,9 +1111,20 @@ mod tests {
 
         let intro_len = app.world().resource::<Show>().deck.intro_len;
         for i in 1..intro_len {
-            tap(&mut app, if i % 2 == 0 { KeyCode::PageDown } else { KeyCode::ArrowRight });
+            tap(
+                &mut app,
+                if i % 2 == 0 {
+                    KeyCode::PageDown
+                } else {
+                    KeyCode::ArrowRight
+                },
+            );
             assert_eq!(app.world().resource::<Show>().state.slide, i);
-            assert_eq!(moment(&app), DemoMoment::TitleCard, "slide keys must not skip demo moments");
+            assert_eq!(
+                moment(&app),
+                DemoMoment::TitleCard,
+                "slide keys must not skip demo moments"
+            );
         }
         tap(&mut app, KeyCode::ArrowLeft);
         tap(&mut app, KeyCode::Space);

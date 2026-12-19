@@ -134,8 +134,8 @@ impl GingerbreadHouse {
 pub struct CollapseHouse(pub Entity);
 
 /// Local-space axis-aligned bounds of a house (relative to its root
-/// `Transform`). Use [`house_world_aabb`] to get world bounds, e.g. so flight
-/// can keep the player out of standing houses.
+/// `Transform`). Use [`house_world_aabb`] to get world bounds, e.g. for
+/// targeting or keeping the player out of standing houses.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct HouseBounds {
     pub min: Vec3,
@@ -540,7 +540,11 @@ fn wobble(rng: &mut SweetRng, he: Vec3, side_wall: bool) -> (Vec3, Quat) {
 }
 
 fn ginger(rng: &mut SweetRng) -> PaletteMat {
-    [PaletteMat::Ginger0, PaletteMat::Ginger1, PaletteMat::Ginger2][rng.below(3) as usize]
+    [
+        PaletteMat::Ginger0,
+        PaletteMat::Ginger1,
+        PaletteMat::Ginger2,
+    ][rng.below(3) as usize]
 }
 
 /// Build the blueprint for house `seed`. Deterministic: same seed, same house.
@@ -553,19 +557,33 @@ pub fn house_layout(seed: u64) -> HouseLayout {
     let t = 0.28;
     let rows = 3usize;
     let row_h = h / rows as f32;
-    let mut b = Builder { pieces: Vec::with_capacity(72) };
+    let mut b = Builder {
+        pieces: Vec::with_capacity(72),
+    };
 
     // --- Front and back walls: running bond, 3 bricks / 4 with half bricks.
     // rows_by_wall[i][row] = list of (index, x0, x1)
     let mut long_walls: Vec<Vec<Vec<(u16, f32, f32)>>> = Vec::new();
-    for (group, zc) in [(PieceGroup::FrontWall, d / 2.0 - t / 2.0), (PieceGroup::BackWall, -(d / 2.0 - t / 2.0))] {
+    for (group, zc) in [
+        (PieceGroup::FrontWall, d / 2.0 - t / 2.0),
+        (PieceGroup::BackWall, -(d / 2.0 - t / 2.0)),
+    ] {
         let mut wall_rows: Vec<Vec<(u16, f32, f32)>> = Vec::new();
         for r in 0..rows {
             let yc = (r as f32 + 0.5) * row_h;
             let segs: Vec<(f32, f32)> = if r % 2 == 0 {
-                vec![(-w / 2.0, -w / 6.0), (-w / 6.0, w / 6.0), (w / 6.0, w / 2.0)]
+                vec![
+                    (-w / 2.0, -w / 6.0),
+                    (-w / 6.0, w / 6.0),
+                    (w / 6.0, w / 2.0),
+                ]
             } else {
-                vec![(-w / 2.0, -w / 3.0), (-w / 3.0, 0.0), (0.0, w / 3.0), (w / 3.0, w / 2.0)]
+                vec![
+                    (-w / 2.0, -w / 3.0),
+                    (-w / 3.0, 0.0),
+                    (0.0, w / 3.0),
+                    (w / 3.0, w / 2.0),
+                ]
             };
             let mut this_row = Vec::new();
             for (x0, x1) in segs {
@@ -606,13 +624,20 @@ pub fn house_layout(seed: u64) -> HouseLayout {
     // --- Side walls: two columns between the long walls.
     let zs = d / 2.0 - t;
     let mut side_tops: Vec<Vec<u16>> = Vec::new();
-    for (group, xc) in [(PieceGroup::LeftWall, -(w / 2.0 - t / 2.0)), (PieceGroup::RightWall, w / 2.0 - t / 2.0)] {
+    for (group, xc) in [
+        (PieceGroup::LeftWall, -(w / 2.0 - t / 2.0)),
+        (PieceGroup::RightWall, w / 2.0 - t / 2.0),
+    ] {
         let mut prev: Vec<u16> = Vec::new();
         for r in 0..rows {
             let yc = (r as f32 + 0.5) * row_h;
             let mut this_row = Vec::new();
             for (c, (z0, z1)) in [(-zs, 0.0), (0.0, zs)].into_iter().enumerate() {
-                let (he, rot) = wobble(&mut rng, Vec3::new(t / 2.0, row_h / 2.0 - GAP, (z1 - z0) / 2.0 - GAP), true);
+                let (he, rot) = wobble(
+                    &mut rng,
+                    Vec3::new(t / 2.0, row_h / 2.0 - GAP, (z1 - z0) / 2.0 - GAP),
+                    true,
+                );
                 let supports = if r == 0 { Vec::new() } else { vec![prev[c]] };
                 let mat = ginger(&mut rng);
                 let idx = b.add(
@@ -648,7 +673,11 @@ pub fn house_layout(seed: u64) -> HouseLayout {
     // --- Stepped gables on the side walls (fill the triangle under the roof).
     let mut gables: Vec<[u16; 2]> = Vec::new();
     for (s, xc) in [(0usize, -(w / 2.0 - t / 2.0)), (1usize, w / 2.0 - t / 2.0)] {
-        let group = if s == 0 { PieceGroup::LeftWall } else { PieceGroup::RightWall };
+        let group = if s == 0 {
+            PieceGroup::LeftWall
+        } else {
+            PieceGroup::RightWall
+        };
         let lower_he = Vec3::new(t / 2.0 - 0.01, 0.24 * rise - GAP, 0.5 * zs);
         let lower = b.add(
             PieceKind::GableBlock,
@@ -983,21 +1012,39 @@ pub fn compute_supported(grounded: &[bool], supports: &[Vec<u16>], alive: &[bool
 /// Damage a blast deals at `dist` from its centre: quadratic falloff to zero
 /// at `radius`, scaled up a little with `force`.
 pub fn blast_damage(dist: f32, radius: f32, force: f32) -> f32 {
-    if !(radius > 0.0) || !dist.is_finite() || dist >= radius {
+    if radius.is_nan() || radius <= 0.0 || !dist.is_finite() || dist >= radius {
         return 0.0;
     }
     let x = (dist.max(0.0) / radius).clamp(0.0, 1.0);
-    let force = if force.is_finite() { force.clamp(0.0, 200.0) } else { 0.0 };
+    let force = if force.is_finite() {
+        force.clamp(0.0, 200.0)
+    } else {
+        0.0
+    };
     (1.0 - x * x) * (1.2 + force * 0.04)
 }
 
 /// Launch velocity and spin for a piece broken by a blast.
-pub fn blast_launch(piece_center: Vec3, blast: Vec3, radius: f32, force: f32, rng: &mut SweetRng) -> (Vec3, Vec3) {
-    let force = if force.is_finite() { force.clamp(0.0, 60.0) } else { 0.0 };
+pub fn blast_launch(
+    piece_center: Vec3,
+    blast: Vec3,
+    radius: f32,
+    force: f32,
+    rng: &mut SweetRng,
+) -> (Vec3, Vec3) {
+    let force = if force.is_finite() {
+        force.clamp(0.0, 60.0)
+    } else {
+        0.0
+    };
     let offset = piece_center - blast;
     let dist = offset.length();
     let dir = offset.try_normalize().unwrap_or(Vec3::Y);
-    let x = if radius > 0.0 { (dist / radius).clamp(0.0, 1.0) } else { 1.0 };
+    let x = if radius > 0.0 {
+        (dist / radius).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
     let speed = force * (1.0 - x).max(0.25);
     let jitter = rng.unit_vec() * speed * 0.15;
     let v = dir * speed + Vec3::Y * (speed * 0.35 + 1.0) + jitter;
@@ -1008,7 +1055,11 @@ pub fn blast_launch(piece_center: Vec3, blast: Vec3, radius: f32, force: f32, rn
 /// Delay before an unsupported piece falls: 0.05 s at the ground up to
 /// 0.25 s at the top, with a little seeded jitter, so collapses cascade.
 pub fn fall_delay(height_frac: f32, rng: &mut SweetRng) -> f32 {
-    let h = if height_frac.is_finite() { height_frac.clamp(0.0, 1.0) } else { 0.0 };
+    let h = if height_frac.is_finite() {
+        height_frac.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (0.05 + 0.17 * h + 0.03 * rng.f32()).clamp(0.05, 0.25)
 }
 
@@ -1026,8 +1077,8 @@ pub fn house_world_aabb(transform: &Transform, bounds: &HouseBounds) -> (Vec3, V
     (wc - ext, wc + ext)
 }
 
-/// World AABBs of every house that has not collapsed (for flight to avoid
-/// flying through walls). Uses root `Transform`s (houses are root entities).
+/// World AABBs of every house that has not collapsed. Uses root
+/// `Transform`s (houses are root entities).
 pub fn house_aabbs<'a>(
     houses: impl IntoIterator<Item = (&'a Transform, &'a HouseBounds, &'a GingerbreadHouse)>,
 ) -> Vec<(Vec3, Vec3)> {
@@ -1045,7 +1096,12 @@ pub fn house_aabbs<'a>(
 /// Spawn one gingerbread house at `transform`, varied by `seed`.
 /// Works headless: if `assets` holds no handles, pieces get no mesh (they get
 /// one later automatically once [`HouseAssets`] is filled).
-pub fn spawn_house(commands: &mut Commands, assets: &HouseAssets, transform: Transform, seed: u64) -> Entity {
+pub fn spawn_house(
+    commands: &mut Commands,
+    assets: &HouseAssets,
+    transform: Transform,
+    seed: u64,
+) -> Entity {
     let layout = house_layout(seed);
     let n = layout.pieces.len() as u32;
     let root = commands
@@ -1072,7 +1128,10 @@ pub fn spawn_house(commands: &mut Commands, assets: &HouseAssets, transform: Tra
             rotation: p.rotation,
             scale: p.visual_scale(),
         };
-        let look = PieceLook { kind: p.kind, mat: p.mat };
+        let look = PieceLook {
+            kind: p.kind,
+            mat: p.mat,
+        };
         let mut ec = commands.spawn((
             local,
             Visibility::default(),
@@ -1113,7 +1172,11 @@ pub fn spawn_house(commands: &mut Commands, assets: &HouseAssets, transform: Tra
 // Systems
 // ---------------------------------------------------------------------------
 
-fn house_world(tf: &Transform, global: Option<&GlobalTransform>, parent: Option<&ChildOf>) -> Transform {
+fn house_world(
+    tf: &Transform,
+    global: Option<&GlobalTransform>,
+    parent: Option<&ChildOf>,
+) -> Transform {
     match (parent, global) {
         (Some(_), Some(g)) => g.compute_transform(),
         _ => *tf,
@@ -1134,7 +1197,10 @@ fn detach_as_debris(
     let he = piece.half_extents * house_world.scale.abs();
     if let Ok(mut ec) = commands.get_entity(entity) {
         ec.try_remove::<(ChildOf, Piece, PendingFall)>();
-        ec.try_insert((world, Debris::new(velocity, angular_velocity, he, piece.mass, world.scale)));
+        ec.try_insert((
+            world,
+            Debris::new(velocity, angular_velocity, he, piece.mass, world.scale),
+        ));
     }
 }
 
@@ -1164,7 +1230,10 @@ fn build_house_assets(
         chimney: cube.clone(),
         door: cube,
     });
-    assets.materials = PaletteMat::ALL.iter().map(|m| materials.add(m.material())).collect();
+    assets.materials = PaletteMat::ALL
+        .iter()
+        .map(|m| materials.add(m.material()))
+        .collect();
 }
 
 fn attach_missing_meshes(
@@ -1177,7 +1246,9 @@ fn attach_missing_meshes(
     }
     for (e, look) in &q {
         if let Some((mesh, mat)) = assets.look(*look) {
-            commands.entity(e).try_insert((Mesh3d(mesh), MeshMaterial3d(mat)));
+            commands
+                .entity(e)
+                .try_insert((Mesh3d(mesh), MeshMaterial3d(mat)));
         }
     }
 }
@@ -1213,7 +1284,9 @@ fn apply_damage(
                 continue;
             }
             let e = state.entities[i];
-            let Ok((piece, local)) = pieces.get(e) else { continue };
+            let Ok((piece, local)) = pieces.get(e) else {
+                continue;
+            };
             let c = state.local_centers[i];
             let out = Vec3::new(c.x, 0.0, c.z).try_normalize().unwrap_or(Vec3::X);
             let out = hw.rotation * out;
@@ -1234,7 +1307,7 @@ fn apply_damage(
 
     // Weapon blasts.
     for blast in blasts.read() {
-        if !(blast.radius > 0.0) || !blast.position.is_finite() {
+        if blast.radius.is_nan() || blast.radius <= 0.0 || !blast.position.is_finite() {
             continue;
         }
         for (_, tf, gt, parent, bounds, mut state, mut house) in &mut houses {
@@ -1251,7 +1324,9 @@ fn apply_damage(
                     continue;
                 }
                 let e = state.entities[i];
-                let Ok((mut piece, local)) = pieces.get_mut(e) else { continue };
+                let Ok((mut piece, local)) = pieces.get_mut(e) else {
+                    continue;
+                };
                 let world = hw.mul_transform(*local);
                 let he = piece.half_extents * hw.scale.abs();
                 let rel = world.rotation.inverse() * (blast.position - world.translation);
@@ -1264,7 +1339,13 @@ fn apply_damage(
                 if piece.hp > 0.0 {
                     continue;
                 }
-                let (v, w) = blast_launch(world.translation, blast.position, blast.radius, blast.force, &mut state.rng);
+                let (v, w) = blast_launch(
+                    world.translation,
+                    blast.position,
+                    blast.radius,
+                    blast.force,
+                    &mut state.rng,
+                );
                 detach_as_debris(&mut commands, e, &hw, local, &piece, v, w);
                 if state.status[i] == PieceStatus::Standing {
                     house.pieces_standing = house.pieces_standing.saturating_sub(1);
@@ -1286,14 +1367,21 @@ fn apply_damage(
     }
 }
 
-fn update_supports(mut commands: Commands, mut houses: Query<(&mut HouseState, &mut GingerbreadHouse)>) {
+fn update_supports(
+    mut commands: Commands,
+    mut houses: Query<(&mut HouseState, &mut GingerbreadHouse)>,
+) {
     for (mut state, mut house) in &mut houses {
         if !state.dirty {
             continue;
         }
         let state = &mut *state;
         state.dirty = false;
-        let alive: Vec<bool> = state.status.iter().map(|s| *s == PieceStatus::Standing).collect();
+        let alive: Vec<bool> = state
+            .status
+            .iter()
+            .map(|s| *s == PieceStatus::Standing)
+            .collect();
         let supported = compute_supported(&state.grounded, &state.supports, &alive);
         let height = state.height.max(0.1);
         for i in 0..alive.len() {
@@ -1322,11 +1410,20 @@ fn update_supports(mut commands: Commands, mut houses: Query<(&mut HouseState, &
     }
 }
 
+#[allow(clippy::type_complexity)]
 fn tick_pending_falls(
     time: Res<Time>,
     mut commands: Commands,
     mut falling: Query<(Entity, &Piece, &Transform, &mut PendingFall)>,
-    mut houses: Query<(&Transform, Option<&GlobalTransform>, Option<&ChildOf>, &mut HouseState), Without<Piece>>,
+    mut houses: Query<
+        (
+            &Transform,
+            Option<&GlobalTransform>,
+            Option<&ChildOf>,
+            &mut HouseState,
+        ),
+        Without<Piece>,
+    >,
 ) {
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     for (e, piece, local, mut pf) in &mut falling {
@@ -1350,7 +1447,12 @@ fn tick_pending_falls(
 }
 
 fn check_collapse(
-    mut houses: Query<(&Transform, Option<&GlobalTransform>, Option<&ChildOf>, &mut GingerbreadHouse)>,
+    mut houses: Query<(
+        &Transform,
+        Option<&GlobalTransform>,
+        Option<&ChildOf>,
+        &mut GingerbreadHouse,
+    )>,
     mut destroyed: MessageWriter<GingerbreadDestroyedEvent>,
     mut cues: MessageWriter<NarrativeCue>,
 ) {
@@ -1445,7 +1547,10 @@ mod tests {
             let n = l.pieces.len();
             assert!((30..=72).contains(&n), "seed {seed}: {n} pieces");
             for (i, p) in l.pieces.iter().enumerate() {
-                assert!(p.grounded || !p.supports.is_empty(), "seed {seed}: piece {i} floats");
+                assert!(
+                    p.grounded || !p.supports.is_empty(),
+                    "seed {seed}: piece {i} floats"
+                );
                 for s in &p.supports {
                     assert!((*s as usize) < n && *s as usize != i);
                 }
@@ -1453,7 +1558,10 @@ mod tests {
                 assert!(p.mass > 0.0 && p.hp > 0.0);
                 assert!(p.center.is_finite());
                 // Nothing pokes below the ground.
-                assert!(p.center.y - p.aabb_half().y > -0.05, "seed {seed}: piece {i} below ground");
+                assert!(
+                    p.center.y - p.aabb_half().y > -0.05,
+                    "seed {seed}: piece {i} below ground"
+                );
             }
             assert!(l.bounds_min.y > -0.05 && l.bounds_max.y > l.wall_height);
             assert!(l.ridge_height > l.wall_height);
@@ -1467,7 +1575,10 @@ mod tests {
             let g: Vec<bool> = l.pieces.iter().map(|p| p.grounded).collect();
             let s: Vec<Vec<u16>> = l.pieces.iter().map(|p| p.supports.clone()).collect();
             let alive = vec![true; g.len()];
-            assert!(compute_supported(&g, &s, &alive).iter().all(|x| *x), "seed {seed}");
+            assert!(
+                compute_supported(&g, &s, &alive).iter().all(|x| *x),
+                "seed {seed}"
+            );
         }
     }
 
@@ -1491,7 +1602,10 @@ mod tests {
         let s = vec![vec![], vec![0], vec![1], vec![0, 2]];
         assert_eq!(compute_supported(&g, &s, &[true; 4]), vec![true; 4]);
         // Remove the ground piece: everything above loses support.
-        assert_eq!(compute_supported(&g, &s, &[false, true, true, true]), vec![false; 4]);
+        assert_eq!(
+            compute_supported(&g, &s, &[false, true, true, true]),
+            vec![false; 4]
+        );
         // Remove the middle: 2 falls, 3 still rests on 0.
         assert_eq!(
             compute_supported(&g, &s, &[true, false, true, true]),
@@ -1499,7 +1613,10 @@ mod tests {
         );
         // Garbage indices are ignored, never panic.
         let s2 = vec![vec![99], vec![1]];
-        assert_eq!(compute_supported(&[true, false], &s2, &[true, true]), vec![true, false]);
+        assert_eq!(
+            compute_supported(&[true, false], &s2, &[true, true]),
+            vec![true, false]
+        );
         assert!(compute_supported(&[], &[], &[]).is_empty());
     }
 
@@ -1543,7 +1660,10 @@ mod tests {
         for (i, p) in l.pieces.iter().enumerate() {
             if matches!(
                 p.kind,
-                PieceKind::RoofTile | PieceKind::Chimney | PieceKind::Gumdrop | PieceKind::GableBlock
+                PieceKind::RoofTile
+                    | PieceKind::Chimney
+                    | PieceKind::Gumdrop
+                    | PieceKind::GableBlock
             ) || p.kind == PieceKind::WallBrick
             {
                 assert!(!st[i], "piece {i} ({:?}) should fall", p.kind);
@@ -1581,7 +1701,13 @@ mod tests {
     #[test]
     fn blast_launch_pushes_outward_and_up() {
         let mut rng = SweetRng::new(3);
-        let (v, w) = blast_launch(Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 3.0, 20.0, &mut rng);
+        let (v, w) = blast_launch(
+            Vec3::new(1.0, 1.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            3.0,
+            20.0,
+            &mut rng,
+        );
         assert!(v.x > 0.0 && v.y > 0.0);
         assert!(w.length() > 0.5 && w.length() <= 18.01);
         let (v2, _) = blast_launch(Vec3::ZERO, Vec3::ZERO, 3.0, f32::NAN, &mut rng);
@@ -1611,7 +1737,9 @@ mod tests {
         assert!((mx - Vec3::new(12.0, 3.0, 1.0)).length() < 1e-4);
         let rot = Transform::from_rotation(Quat::from_rotation_y(FRAC_PI_2));
         let (mn, mx) = house_world_aabb(&rot, &b);
-        assert!((mx.x - 1.0).abs() < 1e-3 && (mx.z - 2.0).abs() < 1e-3 && (mn.z + 2.0).abs() < 1e-3);
+        assert!(
+            (mx.x - 1.0).abs() < 1e-3 && (mx.z - 2.0).abs() < 1e-3 && (mn.z + 2.0).abs() < 1e-3
+        );
         let h = GingerbreadHouse {
             pieces_total: 10,
             pieces_standing: 10,
@@ -1619,7 +1747,10 @@ mod tests {
         };
         let t = Transform::IDENTITY;
         assert_eq!(house_aabbs([(&t, &b, &h)]).len(), 1);
-        let hc = GingerbreadHouse { collapsed: true, ..h };
+        let hc = GingerbreadHouse {
+            collapsed: true,
+            ..h
+        };
         assert!(house_aabbs([(&t, &b, &hc)]).is_empty());
     }
 
@@ -1642,14 +1773,19 @@ mod tests {
         mut n: MessageReader<NarrativeCue>,
     ) {
         c.destroyed += d.read().count() as u32;
-        c.cues += n.read().filter(|m| **m == NarrativeCue::GingerbreadCollapsed).count() as u32;
+        c.cues += n
+            .read()
+            .filter(|m| **m == NarrativeCue::GingerbreadCollapsed)
+            .count() as u32;
     }
 
     fn test_app(ground: fn(f32, f32) -> f32) -> App {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_plugins(shared_core::SharedCorePlugin)
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / 60.0)))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+                1.0 / 60.0,
+            )))
             .insert_resource(GroundHeight(ground))
             .add_plugins((DestructionPlugin, DebrisPlugin))
             .init_resource::<Counters>()
@@ -1676,7 +1812,10 @@ mod tests {
 
     fn standing_in_state(app: &App, e: Entity) -> u32 {
         let s = app.world().get::<HouseState>(e).expect("state");
-        s.status.iter().filter(|s| **s == PieceStatus::Standing).count() as u32
+        s.status
+            .iter()
+            .filter(|s| **s == PieceStatus::Standing)
+            .count() as u32
     }
 
     #[test]
@@ -1709,7 +1848,11 @@ mod tests {
         app.update();
         let l = house_layout(4);
         // Hit the front wall's upper corner area.
-        let target = Vec3::new(l.width / 2.0 - 0.3, l.wall_height * 0.8, -10.0 + l.depth / 2.0);
+        let target = Vec3::new(
+            l.width / 2.0 - 0.3,
+            l.wall_height * 0.8,
+            -10.0 + l.depth / 2.0,
+        );
         app.world_mut().write_message(DestroyAt {
             position: target,
             radius: 0.9,
@@ -1721,7 +1864,12 @@ mod tests {
         let h = house(&app, e);
         let n = h.pieces_total;
         assert!(h.pieces_standing < n, "something broke");
-        assert!(h.pieces_standing > n / 2, "but the house stands: {}/{}", h.pieces_standing, n);
+        assert!(
+            h.pieces_standing > n / 2,
+            "but the house stands: {}/{}",
+            h.pieces_standing,
+            n
+        );
         assert!(!h.collapsed);
         assert_eq!(h.pieces_standing, standing_in_state(&app, e));
         assert!(count::<Debris>(&mut app) > 0);
@@ -1745,7 +1893,11 @@ mod tests {
     #[test]
     fn collapse_sends_exactly_one_event_and_cue() {
         let mut app = test_app(|_, _| 0.0);
-        let e = spawn_test_house(&mut app, Transform::from_xyz(5.0, 0.0, 5.0), shared_core::config::DEMO_SEED);
+        let e = spawn_test_house(
+            &mut app,
+            Transform::from_xyz(5.0, 0.0, 5.0),
+            shared_core::config::DEMO_SEED,
+        );
         app.update();
         app.world_mut().write_message(CollapseHouse(e));
         app.update();
@@ -1755,7 +1907,11 @@ mod tests {
         for _ in 0..30 {
             app.update();
         }
-        assert_eq!(count::<PendingFall>(&mut app), 0, "everything fell within 0.5 s");
+        assert_eq!(
+            count::<PendingFall>(&mut app),
+            0,
+            "everything fell within 0.5 s"
+        );
         // Keep hitting it: still only one event.
         for k in 0..5 {
             app.world_mut().write_message(DestroyAt {
@@ -1776,7 +1932,8 @@ mod tests {
         // Grounded-only pieces could survive; nothing that needs support does.
         assert!(h.integrity() < 0.2, "integrity {}", h.integrity());
         // Unknown entity: ignored.
-        app.world_mut().write_message(CollapseHouse(Entity::PLACEHOLDER));
+        app.world_mut()
+            .write_message(CollapseHouse(Entity::PLACEHOLDER));
         app.update();
     }
 
@@ -1791,12 +1948,20 @@ mod tests {
         for _ in 0..6 {
             app.update();
         }
-        let mut q = app.world_mut().query::<(&Piece, &Transform, &PendingFall)>();
-        let waiting: Vec<f32> = q.iter(app.world()).map(|(_, t, _)| t.translation.y).collect();
+        let mut q = app
+            .world_mut()
+            .query::<(&Piece, &Transform, &PendingFall)>();
+        let waiting: Vec<f32> = q
+            .iter(app.world())
+            .map(|(_, t, _)| t.translation.y)
+            .collect();
         assert!(!waiting.is_empty(), "high pieces still waiting");
         let l = house_layout(21);
         let avg_wait = waiting.iter().sum::<f32>() / waiting.len() as f32;
-        assert!(avg_wait > l.wall_height * 0.5, "waiting pieces are the high ones ({avg_wait})");
+        assert!(
+            avg_wait > l.wall_height * 0.5,
+            "waiting pieces are the high ones ({avg_wait})"
+        );
     }
 
     #[test]
@@ -1805,7 +1970,8 @@ mod tests {
         let e = spawn_test_house(&mut app, Transform::IDENTITY, 2);
         app.update();
         assert_eq!(count::<Mesh3d>(&mut app), 0);
-        app.init_resource::<Assets<Mesh>>().init_resource::<Assets<StandardMaterial>>();
+        app.init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>();
         app.world_mut()
             .run_system_once(build_house_assets)
             .expect("build assets");
@@ -1867,7 +2033,11 @@ mod tests {
     fn collapsed_house_settles_on_hills_without_tunnelling() {
         for seed in [shared_core::config::DEMO_SEED, 31, 3, 8, 1234] {
             let mut app = test_app(hills);
-            let e = spawn_test_house(&mut app, Transform::from_xyz(0.0, hills(0.0, 0.0), 0.0), seed);
+            let e = spawn_test_house(
+                &mut app,
+                Transform::from_xyz(0.0, hills(0.0, 0.0), 0.0),
+                seed,
+            );
             app.update();
             app.world_mut().write_message(CollapseHouse(e));
             let n = house(&app, e).pieces_total as usize;
@@ -1876,7 +2046,10 @@ mod tests {
                 let mut q = app.world_mut().query::<(&Transform, &Debris)>();
                 for (t, d) in q.iter(app.world()) {
                     for c in box_corners(t.translation, t.rotation, d.half_extents) {
-                        assert!(c.y >= hills(c.x, c.z) - 1e-3, "seed {seed} frame {frame}: corner {c} below ground");
+                        assert!(
+                            c.y >= hills(c.x, c.z) - 1e-3,
+                            "seed {seed} frame {frame}: corner {c} below ground"
+                        );
                     }
                 }
             }
@@ -1887,21 +2060,31 @@ mod tests {
             assert_eq!(awake, 0, "seed {seed}: all rubble asleep after 14 s");
             // The rubble stays near the house (no explosions).
             for (t, _) in &all {
-                assert!(t.translation.xz().length() < 15.0, "seed {seed}: debris flew to {}", t.translation);
+                assert!(
+                    t.translation.xz().length() < 15.0,
+                    "seed {seed}: debris flew to {}",
+                    t.translation
+                );
             }
         }
     }
 
     #[test]
     fn full_crate_plugin_boots_and_collapses() {
-        // Loose on purpose: other modules (flight, world, demo hooks) live in
-        // the same plugin and may add their own entities.
+        // Loose on purpose: the nukes and laborers modules live in the same
+        // plugin and add their own entities.
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / 60.0)))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+                1.0 / 60.0,
+            )))
             .add_plugins(crate::PhysicsDestructionPlugin);
         app.update();
-        let e = spawn_test_house(&mut app, Transform::from_xyz(40.0, 0.0, 40.0), shared_core::config::DEMO_SEED);
+        let e = spawn_test_house(
+            &mut app,
+            Transform::from_xyz(40.0, 0.0, 40.0),
+            shared_core::config::DEMO_SEED,
+        );
         app.update();
         app.world_mut().write_message(CollapseHouse(e));
         for _ in 0..120 {
@@ -1909,7 +2092,10 @@ mod tests {
             assert!(count::<Debris>(&mut app) <= MAX_DEBRIS);
             assert!(count::<crate::debris::Particle>(&mut app) <= crate::debris::MAX_PARTICLES);
         }
-        assert!(app.world().get::<GingerbreadHouse>(e).is_some_and(|h| h.collapsed));
+        assert!(app
+            .world()
+            .get::<GingerbreadHouse>(e)
+            .is_some_and(|h| h.collapsed));
     }
 
     #[test]
@@ -1929,9 +2115,17 @@ mod tests {
         for frame in 0..300 {
             if frame % 20 == 5 {
                 let h = houses[rng.below(houses.len() as u32) as usize];
-                let p = app.world().get::<Transform>(h).map(|t| t.translation).unwrap_or_default();
+                let p = app
+                    .world()
+                    .get::<Transform>(h)
+                    .map(|t| t.translation)
+                    .unwrap_or_default();
                 app.world_mut().write_message(DestroyAt {
-                    position: p + Vec3::new(rng.signed() * 2.0, rng.range(0.5, 3.0), rng.signed() * 2.0),
+                    position: p + Vec3::new(
+                        rng.signed() * 2.0,
+                        rng.range(0.5, 3.0),
+                        rng.signed() * 2.0,
+                    ),
                     radius: rng.range(0.5, 3.0),
                     force: rng.range(5.0, 40.0),
                 });

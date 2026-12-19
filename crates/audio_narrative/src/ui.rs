@@ -2,7 +2,7 @@
 //! full-screen title/end cards. Bevy UI only, drawn on top of whatever camera
 //! the game has.
 //!
-//! Style notes (PROJECT_PLAN section 5): warm near-black panel, cream ink
+//! Style notes: warm near-black panel, cream ink
 //! border with a slightly offset second border behind it like a misregistered
 //! print, uneven corner radii, a name plate tab that sits a little crooked,
 //! and narration set dimmer than speech. No gradients on the box, no neon.
@@ -94,7 +94,10 @@ pub enum UiPart {
 pub struct ChapterBadge;
 
 /// What the chapter badge shows this frame (`None` = hidden). Pure.
-pub fn chapter_badge_text(progress: Option<&StoryProgress>, runner: &DialogueRunner) -> Option<String> {
+pub fn chapter_badge_text(
+    progress: Option<&StoryProgress>,
+    runner: &DialogueRunner,
+) -> Option<String> {
     let p = progress?;
     (p.active && runner.is_active() && !runner.is_card()).then(|| p.status_line())
 }
@@ -239,198 +242,226 @@ fn text_font(font: &DialogueFont, px: f32) -> TextFont {
 pub fn spawn_dialogue_ui(mut commands: Commands, fonts: Option<ResMut<Assets<Font>>>) {
     let font = DialogueFont(fonts.and_then(|mut f| try_load_font(&mut f)));
     let f = |px: f32| text_font(&font, px);
-    let hidden_node = |n: Node| Node { display: Display::None, ..n };
+    let hidden_node = |n: Node| Node {
+        display: Display::None,
+        ..n
+    };
 
     // Three separate top-level nodes (no full-screen root), so nothing of
     // ours sits over the game catching pointer picks while it is hidden.
     {
         let root = &mut commands;
-            // ---- full-screen card ----
-            root.spawn((
-                UiPart::Card,
-                hidden_node(Node {
-                    position_type: PositionType::Absolute,
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(14.0),
-                    padding: UiRect::axes(Val::Percent(10.0), Val::Px(40.0)),
+        // ---- full-screen card ----
+        root.spawn((
+            UiPart::Card,
+            hidden_node(Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(14.0),
+                padding: UiRect::axes(Val::Percent(10.0), Val::Px(40.0)),
+                ..default()
+            }),
+            BackgroundColor(rgb(CARD_BLACK, 1.0)),
+            vignette(0.0),
+            GlobalZIndex(520),
+        ))
+        .with_children(|card| {
+            card.spawn((
+                UiPart::CardTitle,
+                Text::new(PROJECT_NAME),
+                f(64.0),
+                TextColor(rgb(CREAM, 0.0)),
+                TextLayout::justify(Justify::Center),
+            ));
+            // A short hand-drawn rule under the title, a hair off level.
+            card.spawn((
+                UiPart::CardRule,
+                Node {
+                    width: Val::Px(140.0),
+                    height: Val::Px(2.0),
+                    margin: UiRect::px(0.0, 0.0, 2.0, 14.0),
                     ..default()
-                }),
-                BackgroundColor(rgb(CARD_BLACK, 1.0)),
-                vignette(0.0),
-                GlobalZIndex(520),
-            ))
-            .with_children(|card| {
+                },
+                BackgroundColor(rgb(CREAM, 0.0)),
+                UiTransform::from_rotation(Rot2::degrees(-0.8)),
+            ));
+            for i in 0..CARD_LINE_SLOTS {
                 card.spawn((
-                    UiPart::CardTitle,
-                    Text::new(PROJECT_NAME),
-                    f(64.0),
+                    UiPart::CardLine(i as u8),
+                    Text::new(""),
+                    f(24.0),
                     TextColor(rgb(CREAM, 0.0)),
                     TextLayout::justify(Justify::Center),
                 ));
-                // A short hand-drawn rule under the title, a hair off level.
-                card.spawn((
-                    UiPart::CardRule,
-                    Node {
-                        width: Val::Px(140.0),
-                        height: Val::Px(2.0),
-                        margin: UiRect::px(0.0, 0.0, 2.0, 14.0),
-                        ..default()
-                    },
-                    BackgroundColor(rgb(CREAM, 0.0)),
-                    UiTransform::from_rotation(Rot2::degrees(-0.8)),
-                ));
-                for i in 0..CARD_LINE_SLOTS {
-                    card.spawn((
-                        UiPart::CardLine(i as u8),
-                        Text::new(""),
-                        f(24.0),
-                        TextColor(rgb(CREAM, 0.0)),
-                        TextLayout::justify(Justify::Center),
-                    ));
-                }
-            });
+            }
+        });
 
-            // ---- dialogue box ----
-            root.spawn((
-                UiPart::BoxRoot,
-                hidden_node(Node {
+        // ---- dialogue box ----
+        root.spawn((
+            UiPart::BoxRoot,
+            hidden_node(Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(15.0),
+                width: Val::Percent(70.0),
+                bottom: Val::Percent(5.0),
+                min_height: Val::Px(150.0),
+                ..default()
+            }),
+            GlobalZIndex(500),
+        ))
+        .with_children(|wrap| {
+            // Offset second border: a cream ghost of the box, 7 px down-right.
+            wrap.spawn((
+                UiPart::BoxShadow,
+                Node {
                     position_type: PositionType::Absolute,
-                    left: Val::Percent(15.0),
-                    width: Val::Percent(70.0),
-                    bottom: Val::Percent(5.0),
-                    min_height: Val::Px(150.0),
+                    left: Val::Px(7.0),
+                    top: Val::Px(7.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    border: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius::px(4.0, 8.0, 5.0, 9.0),
                     ..default()
-                }),
-                GlobalZIndex(500),
+                },
+                BackgroundColor(rgb(0x000000, 0.45)),
+                BorderColor::all(rgb(CREAM, 0.35)),
+            ));
+            wrap.spawn((
+                UiPart::BoxPanel,
+                Node {
+                    width: Val::Percent(100.0),
+                    min_height: Val::Px(150.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(6.0),
+                    padding: UiRect::px(30.0, 30.0, 24.0, 30.0),
+                    border: UiRect::all(Val::Px(3.0)),
+                    border_radius: BorderRadius::px(6.0, 3.0, 7.0, 4.0),
+                    ..default()
+                },
+                BackgroundColor(rgb(INK, 0.92)),
+                BorderColor::all(rgb(CREAM, 1.0)),
             ))
-            .with_children(|wrap| {
-                // Offset second border: a cream ghost of the box, 7 px down-right.
-                wrap.spawn((
-                    UiPart::BoxShadow,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Px(7.0),
-                        top: Val::Px(7.0),
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        border: UiRect::all(Val::Px(2.0)),
-                        border_radius: BorderRadius::px(4.0, 8.0, 5.0, 9.0),
-                        ..default()
-                    },
-                    BackgroundColor(rgb(0x000000, 0.45)),
-                    BorderColor::all(rgb(CREAM, 0.35)),
-                ));
-                wrap.spawn((
-                    UiPart::BoxPanel,
-                    Node {
-                        width: Val::Percent(100.0),
-                        min_height: Val::Px(150.0),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(6.0),
-                        padding: UiRect::px(30.0, 30.0, 24.0, 30.0),
-                        border: UiRect::all(Val::Px(3.0)),
-                        border_radius: BorderRadius::px(6.0, 3.0, 7.0, 4.0),
-                        ..default()
-                    },
-                    BackgroundColor(rgb(INK, 0.92)),
-                    BorderColor::all(rgb(CREAM, 1.0)),
-                ))
-                .with_children(|panel| {
-                    panel
-                        .spawn((
-                            UiPart::Body,
-                            Text::new(""),
-                            f(26.0),
-                            TextColor(rgb(CREAM, 1.0)),
-                        ))
-                        .with_child((
-                            UiPart::BodyHidden,
-                            TextSpan::new(""),
-                            f(26.0),
-                            TextColor(rgb(CREAM, 0.0)),
-                        ));
-                    for i in 0..CHOICE_SLOTS {
-                        panel.spawn((
-                            UiPart::Choice(i as u8),
-                            hidden_node(Node {
-                                margin: UiRect::left(Val::Px(12.0)),
-                                ..default()
-                            }),
-                            Text::new(""),
-                            f(22.0),
-                            TextColor(rgb(CREAM, 0.6)),
-                        ));
-                    }
-                    // "line done" chevron: a rotated corner, blinks and bobs.
+            .with_children(|panel| {
+                panel
+                    .spawn((
+                        UiPart::Body,
+                        Text::new(""),
+                        f(26.0),
+                        TextColor(rgb(CREAM, 1.0)),
+                    ))
+                    .with_child((
+                        UiPart::BodyHidden,
+                        TextSpan::new(""),
+                        f(26.0),
+                        TextColor(rgb(CREAM, 0.0)),
+                    ));
+                for i in 0..CHOICE_SLOTS {
                     panel.spawn((
-                        UiPart::Continue,
+                        UiPart::Choice(i as u8),
                         hidden_node(Node {
-                            position_type: PositionType::Absolute,
-                            right: Val::Px(24.0),
-                            bottom: Val::Px(16.0),
-                            width: Val::Px(11.0),
-                            height: Val::Px(11.0),
-                            border: UiRect::new(Val::ZERO, Val::Px(3.0), Val::ZERO, Val::Px(3.0)),
+                            margin: UiRect::left(Val::Px(12.0)),
                             ..default()
                         }),
-                        BorderColor::all(rgb(CREAM, 1.0)),
-                        UiTransform::from_rotation(Rot2::degrees(45.0)),
+                        Text::new(""),
+                        f(22.0),
+                        TextColor(rgb(CREAM, 0.6)),
                     ));
-                });
-                // Name plate tab, sitting a little crooked on the top edge.
-                wrap.spawn((
-                    UiPart::NamePlate,
+                }
+                // "line done" chevron: a rotated corner, blinks and bobs.
+                panel.spawn((
+                    UiPart::Continue,
                     hidden_node(Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(24.0),
-                        top: Val::Px(-30.0),
-                        padding: UiRect::px(14.0, 14.0, 4.0, 5.0),
-                        column_gap: Val::Px(10.0),
-                        align_items: AlignItems::Baseline,
-                        border: UiRect::all(Val::Px(2.0)),
-                        border_radius: BorderRadius::px(5.0, 7.0, 0.0, 0.0),
+                        right: Val::Px(24.0),
+                        bottom: Val::Px(16.0),
+                        width: Val::Px(11.0),
+                        height: Val::Px(11.0),
+                        border: UiRect::new(Val::ZERO, Val::Px(3.0), Val::ZERO, Val::Px(3.0)),
                         ..default()
                     }),
-                    BackgroundColor(rgb(0x7fd1a3, 1.0)),
                     BorderColor::all(rgb(CREAM, 1.0)),
-                    UiTransform::from_rotation(Rot2::degrees(-1.2)),
-                ))
-                .with_children(|plate| {
-                    plate.spawn((UiPart::NameText, Text::new(""), f(20.0), TextColor(rgb(INK, 1.0))));
-                    plate.spawn((UiPart::MoodText, Text::new(""), f(14.0), TextColor(rgb(INK, 0.65))));
-                });
+                    UiTransform::from_rotation(Rot2::degrees(45.0)),
+                ));
             });
-
-            // ---- bark bubble ----
-            root.spawn((
-                UiPart::Bark,
+            // Name plate tab, sitting a little crooked on the top edge.
+            wrap.spawn((
+                UiPart::NamePlate,
                 hidden_node(Node {
                     position_type: PositionType::Absolute,
-                    top: Val::Percent(4.0),
-                    left: Val::Percent(36.0),
-                    width: Val::Percent(28.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(2.0),
-                    padding: UiRect::px(16.0, 18.0, 9.0, 12.0),
+                    left: Val::Px(24.0),
+                    top: Val::Px(-30.0),
+                    padding: UiRect::px(14.0, 14.0, 4.0, 5.0),
+                    column_gap: Val::Px(10.0),
+                    align_items: AlignItems::Baseline,
                     border: UiRect::all(Val::Px(2.0)),
-                    border_radius: BorderRadius::px(8.0, 4.0, 9.0, 3.0),
+                    border_radius: BorderRadius::px(5.0, 7.0, 0.0, 0.0),
                     ..default()
                 }),
-                BackgroundColor(rgb(INK, 0.88)),
-                BorderColor::all(rgb(CREAM, 0.9)),
-                GlobalZIndex(510),
-                // The bubble shows during play: never steal clicks from the game.
-                bevy::picking::Pickable::IGNORE,
+                BackgroundColor(rgb(0x7fd1a3, 1.0)),
+                BorderColor::all(rgb(CREAM, 1.0)),
+                UiTransform::from_rotation(Rot2::degrees(-1.2)),
             ))
-            .with_children(|bark| {
-                bark.spawn((UiPart::BarkName, Text::new(""), f(14.0), TextColor(rgb(0x7fd1a3, 1.0))));
-                bark.spawn((UiPart::BarkText, Text::new(""), f(20.0), TextColor(rgb(CREAM, 1.0))))
-                    .with_child((UiPart::BarkHidden, TextSpan::new(""), f(20.0), TextColor(rgb(CREAM, 0.0))));
+            .with_children(|plate| {
+                plate.spawn((
+                    UiPart::NameText,
+                    Text::new(""),
+                    f(20.0),
+                    TextColor(rgb(INK, 1.0)),
+                ));
+                plate.spawn((
+                    UiPart::MoodText,
+                    Text::new(""),
+                    f(14.0),
+                    TextColor(rgb(INK, 0.65)),
+                ));
             });
+        });
+
+        // ---- bark bubble ----
+        root.spawn((
+            UiPart::Bark,
+            hidden_node(Node {
+                position_type: PositionType::Absolute,
+                top: Val::Percent(4.0),
+                left: Val::Percent(36.0),
+                width: Val::Percent(28.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(2.0),
+                padding: UiRect::px(16.0, 18.0, 9.0, 12.0),
+                border: UiRect::all(Val::Px(2.0)),
+                border_radius: BorderRadius::px(8.0, 4.0, 9.0, 3.0),
+                ..default()
+            }),
+            BackgroundColor(rgb(INK, 0.88)),
+            BorderColor::all(rgb(CREAM, 0.9)),
+            GlobalZIndex(510),
+            // The bubble shows during play: never steal clicks from the game.
+            bevy::picking::Pickable::IGNORE,
+        ))
+        .with_children(|bark| {
+            bark.spawn((
+                UiPart::BarkName,
+                Text::new(""),
+                f(14.0),
+                TextColor(rgb(0x7fd1a3, 1.0)),
+            ));
+            bark.spawn((
+                UiPart::BarkText,
+                Text::new(""),
+                f(20.0),
+                TextColor(rgb(CREAM, 1.0)),
+            ))
+            .with_child((
+                UiPart::BarkHidden,
+                TextSpan::new(""),
+                f(20.0),
+                TextColor(rgb(CREAM, 0.0)),
+            ));
+        });
     }
     commands.insert_resource(font);
 }
@@ -468,7 +499,13 @@ fn update_chapter_badge(
         .as_deref()
         .and_then(|r| chapter_badge_text(progress.as_deref(), r))
         // Bevy's built-in font is ASCII only: no middle dot there.
-        .map(|s| if custom.is_some() { s } else { s.replace('\u{b7}', "-") });
+        .map(|s| {
+            if custom.is_some() {
+                s
+            } else {
+                s.replace('\u{b7}', "-")
+            }
+        });
     for (mut node, mut text, mut text_font) in &mut badge {
         set_display(&mut node, shown.is_some());
         if let Some(s) = &shown {
@@ -552,8 +589,16 @@ pub fn update_dialogue_ui(
             anim.last_card.clear();
         }
     }
-    let target_in = if runner.is_active() && !runner.is_card() { 1.0 } else { 0.0 };
-    anim.box_in = if target_in > anim.box_in { (anim.box_in + dt / 0.18).min(1.0) } else { target_in };
+    let target_in = if runner.is_active() && !runner.is_card() {
+        1.0
+    } else {
+        0.0
+    };
+    anim.box_in = if target_in > anim.box_in {
+        (anim.box_in + dt / 0.18).min(1.0)
+    } else {
+        target_in
+    };
     let m = build_model(&runner, &anim.last_card, anim.card_alpha);
     let settle = 1.0 - anim.box_in;
     // blink: on for 0.55 s, off for 0.25 s; bob a couple of pixels.
@@ -586,7 +631,11 @@ pub fn update_dialogue_ui(
             }
             UiPart::MoodText => {
                 if let Some(mut tx) = text {
-                    let mood = m.mood.as_deref().map(|s| format!("~ {s}")).unwrap_or_default();
+                    let mood = m
+                        .mood
+                        .as_deref()
+                        .map(|s| format!("~ {s}"))
+                        .unwrap_or_default();
                     set_text(&mut tx, &mood);
                 }
             }
@@ -595,10 +644,21 @@ pub fn update_dialogue_ui(
                     set_text(&mut tx, &m.body);
                 }
                 if let Some(mut c) = color {
-                    set_color(&mut c, if m.narration { rgb(NARRATION, 1.0) } else { rgb(CREAM, 1.0) });
+                    set_color(
+                        &mut c,
+                        if m.narration {
+                            rgb(NARRATION, 1.0)
+                        } else {
+                            rgb(CREAM, 1.0)
+                        },
+                    );
                 }
                 if let Some(mut f) = font {
-                    let style = if m.narration { FontStyle::Italic } else { FontStyle::Normal };
+                    let style = if m.narration {
+                        FontStyle::Italic
+                    } else {
+                        FontStyle::Normal
+                    };
                     if f.style != style {
                         f.style = style;
                     }
@@ -609,7 +669,11 @@ pub fn update_dialogue_ui(
                     set_span(&mut s, &m.body_hidden);
                 }
                 if let Some(mut f) = font {
-                    let style = if m.narration { FontStyle::Italic } else { FontStyle::Normal };
+                    let style = if m.narration {
+                        FontStyle::Italic
+                    } else {
+                        FontStyle::Normal
+                    };
                     if f.style != style {
                         f.style = style;
                     }
@@ -617,7 +681,10 @@ pub fn update_dialogue_ui(
             }
             UiPart::Continue => {
                 if let Some(mut n) = node {
-                    set_display(&mut n, m.box_visible && m.show_continue && m.choices.is_empty());
+                    set_display(
+                        &mut n,
+                        m.box_visible && m.show_continue && m.choices.is_empty(),
+                    );
                 }
                 if let Some(mut b) = border {
                     let col = rgb(CREAM, if blink_on { 1.0 } else { 0.15 });
@@ -641,7 +708,14 @@ pub fn update_dialogue_ui(
                     set_text(&mut tx, s);
                 }
                 if let (Some(mut c), Some((_, sel))) = (color, row) {
-                    set_color(&mut c, if *sel { rgb(0xfff4dc, 1.0) } else { rgb(CREAM, 0.55) });
+                    set_color(
+                        &mut c,
+                        if *sel {
+                            rgb(0xfff4dc, 1.0)
+                        } else {
+                            rgb(CREAM, 0.55)
+                        },
+                    );
                 }
             }
             UiPart::Bark => {
@@ -769,7 +843,8 @@ impl Plugin for DialogueUiPlugin {
             .add_systems(Startup, (spawn_dialogue_ui, spawn_chapter_badge))
             .add_systems(
                 Update,
-                (update_dialogue_ui, update_chapter_badge, ensure_ui_camera).in_set(NarrativeSet::Ui),
+                (update_dialogue_ui, update_chapter_badge, ensure_ui_camera)
+                    .in_set(NarrativeSet::Ui),
             );
     }
 }
@@ -788,7 +863,9 @@ mod tests {
             .add_plugins(shared_core::SharedCorePlugin)
             .insert_resource(mode)
             .insert_resource(StoryBook::parse(src).unwrap())
-            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_millis(20)))
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(20),
+            ))
             .add_plugins((DialoguePlugin, DialogueUiPlugin));
         app
     }
@@ -803,12 +880,18 @@ mod tests {
 
     fn span_of(app: &mut App, part: UiPart) -> String {
         let mut q = app.world_mut().query::<(&UiPart, &TextSpan)>();
-        q.iter(app.world()).find(|(p, _)| **p == part).map(|(_, t)| t.0.clone()).unwrap()
+        q.iter(app.world())
+            .find(|(p, _)| **p == part)
+            .map(|(_, t)| t.0.clone())
+            .unwrap()
     }
 
     fn shown(app: &mut App, part: UiPart) -> bool {
         let mut q = app.world_mut().query::<(&UiPart, &Node)>();
-        q.iter(app.world()).find(|(p, _)| **p == part).map(|(_, n)| n.display != Display::None).unwrap()
+        q.iter(app.world())
+            .find(|(p, _)| **p == part)
+            .map(|(_, n)| n.display != Display::None)
+            .unwrap()
     }
 
     #[test]
@@ -824,9 +907,16 @@ mod tests {
         let body = text_of(&mut app, UiPart::Body);
         let hidden = span_of(&mut app, UiPart::BodyHidden);
         let full = "We can sit for a minute. Nobody's counting.";
-        assert!(!body.is_empty() && body.len() < full.len(), "partial: {body:?}");
+        assert!(
+            !body.is_empty() && body.len() < full.len(),
+            "partial: {body:?}"
+        );
         assert!(full.starts_with(&body));
-        assert_eq!(format!("{body}{hidden}"), full, "hidden remainder keeps wrapping stable");
+        assert_eq!(
+            format!("{body}{hidden}"),
+            full,
+            "hidden remainder keeps wrapping stable"
+        );
         assert!(shown(&mut app, UiPart::BoxRoot));
         assert!(shown(&mut app, UiPart::NamePlate));
         assert_eq!(text_of(&mut app, UiPart::NameText), "Pip");
@@ -842,14 +932,23 @@ mod tests {
 
     #[test]
     fn headless_ui_choices_and_narration() {
-        let mut app = app("== s\n* The lights hum.\n> Stay -> s\n> Leave -> s\n", GameMode::Full);
+        let mut app = app(
+            "== s\n* The lights hum.\n> Stay -> s\n> Leave -> s\n",
+            GameMode::Full,
+        );
         app.update();
         app.world_mut().write_message(StartScene("s".into()));
         app.update();
-        assert!(!shown(&mut app, UiPart::NamePlate), "narration has no name plate");
+        assert!(
+            !shown(&mut app, UiPart::NamePlate),
+            "narration has no name plate"
+        );
         {
             let mut q = app.world_mut().query::<(&UiPart, &TextFont, &TextColor)>();
-            let (_, f, c) = q.iter(app.world()).find(|(p, _, _)| **p == UiPart::Body).unwrap();
+            let (_, f, c) = q
+                .iter(app.world())
+                .find(|(p, _, _)| **p == UiPart::Body)
+                .unwrap();
             assert_eq!(f.style, FontStyle::Italic);
             assert_eq!(c.0, rgb(NARRATION, 1.0));
         }
@@ -858,8 +957,26 @@ mod tests {
         r.typewriter.finish();
         let b = StoryBook::parse("== s\n* The lights hum.\n> Stay -> s\n> Leave -> s\n").unwrap();
         let mut out = Vec::new();
-        r.tick(&b, 0.01, crate::dialogue::DialogueInput { confirm: true, ..default() }, false, &mut out);
-        r.tick(&b, 0.01, crate::dialogue::DialogueInput { confirm: true, ..default() }, false, &mut out);
+        r.tick(
+            &b,
+            0.01,
+            crate::dialogue::DialogueInput {
+                confirm: true,
+                ..default()
+            },
+            false,
+            &mut out,
+        );
+        r.tick(
+            &b,
+            0.01,
+            crate::dialogue::DialogueInput {
+                confirm: true,
+                ..default()
+            },
+            false,
+            &mut out,
+        );
         app.update();
         assert_eq!(text_of(&mut app, UiPart::Choice(0)), "> Stay");
         assert_eq!(text_of(&mut app, UiPart::Choice(1)), "  Leave");
@@ -884,7 +1001,10 @@ mod tests {
         for _ in 0..80 {
             app.update();
         }
-        assert_eq!(text_of(&mut app, UiPart::CardLine(0)), "This is only a tiny slice.");
+        assert_eq!(
+            text_of(&mut app, UiPart::CardLine(0)),
+            "This is only a tiny slice."
+        );
         // let it end and fade out
         for _ in 0..200 {
             app.update();
@@ -898,7 +1018,10 @@ mod tests {
         }
         assert!(shown(&mut app, UiPart::Bark));
         assert_eq!(text_of(&mut app, UiPart::BarkText), "Wheee!");
-        assert_eq!(text_of(&mut app, UiPart::BarkName), shared_core::config::COMPANION_NAME);
+        assert_eq!(
+            text_of(&mut app, UiPart::BarkName),
+            shared_core::config::COMPANION_NAME
+        );
         for _ in 0..200 {
             app.update();
         }
@@ -906,27 +1029,43 @@ mod tests {
     }
 
     fn badge(app: &mut App) -> Option<String> {
-        let mut q = app.world_mut().query_filtered::<(&Node, &Text), With<ChapterBadge>>();
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(&Node, &Text), With<ChapterBadge>>();
         let (n, t) = q.single(app.world()).expect("one badge");
         (n.display != Display::None).then(|| t.0.clone())
     }
 
     #[test]
     fn chapter_badge_only_with_the_box_in_full_mode() {
-        let mut app = app("== s
+        let mut app = app(
+            "== s
 Kid: hello there.
-", GameMode::Full);
+",
+            GameMode::Full,
+        );
         app.init_resource::<StoryProgress>();
         app.update();
         assert_eq!(badge(&mut app), None);
         app.world_mut().write_message(StartScene("s".into()));
         app.update();
-        assert_eq!(badge(&mut app), None, "inactive progress (demo or not started): hidden");
+        assert_eq!(
+            badge(&mut app),
+            None,
+            "inactive progress (demo or not started): hidden"
+        );
         app.world_mut().resource_mut::<StoryProgress>().active = true;
         app.update();
         // Without a dialogue font file the dot becomes a dash.
-        let sep = if app.world().resource::<DialogueFont>().0.is_some() { "\u{b7}" } else { "-" };
-        assert_eq!(badge(&mut app), Some(format!("Chapter 1 {sep} Gumdrop Flats")));
+        let sep = if app.world().resource::<DialogueFont>().0.is_some() {
+            "\u{b7}"
+        } else {
+            "-"
+        };
+        assert_eq!(
+            badge(&mut app),
+            Some(format!("Chapter 1 {sep} Gumdrop Flats"))
+        );
         app.world_mut().resource_mut::<StoryProgress>().scene_done = true;
         app.update();
         let b = badge(&mut app).unwrap();
@@ -948,7 +1087,10 @@ Kid: hello there.
     fn speaker_colors_distinct() {
         let kid = |n: &str| speaker_color(n, Some(VoiceId::SourKid));
         assert_eq!(speaker_color("Ralsei", Some(VoiceId::Companion)), 0x7fd1a3);
-        let set: std::collections::HashSet<u32> = ["Pip", "Fizz", "Lemmy", "Kid"].iter().map(|n| kid(n)).collect();
+        let set: std::collections::HashSet<u32> = ["Pip", "Fizz", "Lemmy", "Kid"]
+            .iter()
+            .map(|n| kid(n))
+            .collect();
         assert_eq!(set.len(), 4);
     }
 

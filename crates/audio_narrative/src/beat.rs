@@ -39,7 +39,11 @@ pub fn beats_crossed(prev_beat: f64, new_beat: f64) -> Range<u64> {
         return 0..0;
     }
     let last = new_beat.floor() as u64;
-    let first = if prev_beat < 0.0 { 0 } else { prev_beat.floor() as u64 + 1 };
+    let first = if prev_beat < 0.0 {
+        0
+    } else {
+        prev_beat.floor() as u64 + 1
+    };
     if first > last {
         return 0..0;
     }
@@ -261,7 +265,9 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_plugins(shared_core::SharedCorePlugin)
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / 60.0)))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+                1.0 / 60.0,
+            )))
             .init_resource::<NowPlaying>()
             .init_resource::<Seen>()
             .add_plugins(BeatPlugin)

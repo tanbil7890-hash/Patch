@@ -11,7 +11,9 @@ use shared_core::{
 };
 
 use crate::chapters::StoryProgress;
-use crate::dialogue::{ensure_common, DialogueRunner, NarrativeSet, PlayBark, SceneFinished, StartScene};
+use crate::dialogue::{
+    ensure_common, DialogueRunner, NarrativeSet, PlayBark, SceneFinished, StartScene,
+};
 use crate::story::StoryBook;
 use crate::{NowPlaying, PlayMusic, PlaySfx, Sfx, TrackId};
 
@@ -119,7 +121,14 @@ impl Default for Director {
 impl Director {
     /// Request a track unless the scene about to start sets its own `@music`
     /// or the same track was just requested / is already playing.
-    fn music(&mut self, track: TrackId, scene: Option<&str>, view: &DirectorView, now: f64, out: &mut Vec<DirectorAction>) {
+    fn music(
+        &mut self,
+        track: TrackId,
+        scene: Option<&str>,
+        view: &DirectorView,
+        now: f64,
+        out: &mut Vec<DirectorAction>,
+    ) {
         if let (Some(book), Some(id)) = (view.book, scene) {
             if book.scene(id).is_some_and(|s| s.music_cue().is_some()) {
                 return;
@@ -163,7 +172,13 @@ impl Director {
 
     /// Full game start at `scene` (the game reopening the Story page: the
     /// chapter system picks the scene, see `chapters::StoryProgress`).
-    pub fn start_full_at(&mut self, scene: &str, view: &DirectorView, now: f64, out: &mut Vec<DirectorAction>) {
+    pub fn start_full_at(
+        &mut self,
+        scene: &str,
+        view: &DirectorView,
+        now: f64,
+        out: &mut Vec<DirectorAction>,
+    ) {
         self.release_hold_state();
         self.music(TrackId::Title, Some(scene), view, now, out);
         self.force_scene(scene, now, out);
@@ -176,7 +191,13 @@ impl Director {
     }
 
     /// A new demo moment began.
-    pub fn on_moment(&mut self, m: DemoMoment, view: &DirectorView, now: f64, out: &mut Vec<DirectorAction>) {
+    pub fn on_moment(
+        &mut self,
+        m: DemoMoment,
+        view: &DirectorView,
+        now: f64,
+        out: &mut Vec<DirectorAction>,
+    ) {
         // Moving on (timer, skip key, restart) always drops our hold;
         // shared_core's advance() already cleared DemoClock.hold.
         self.release_hold_state();
@@ -240,7 +261,13 @@ impl Director {
         }
     }
 
-    pub fn on_cue(&mut self, cue: &NarrativeCue, view: &DirectorView, now: f64, out: &mut Vec<DirectorAction>) {
+    pub fn on_cue(
+        &mut self,
+        cue: &NarrativeCue,
+        view: &DirectorView,
+        now: f64,
+        out: &mut Vec<DirectorAction>,
+    ) {
         match cue {
             NarrativeCue::FlightStarted => out.push(DirectorAction::Bark("bark_flight".into())),
             NarrativeCue::GingerbreadCollapsed => self.gingerbread_bark(now, out),
@@ -251,18 +278,28 @@ impl Director {
                 self.scene("rhythm_intro", view, now, out);
             }
             NarrativeCue::RhythmHit { perfect } => {
-                out.push(DirectorAction::Sfx(if *perfect { Sfx::HitPerfect } else { Sfx::HitGood }));
+                out.push(DirectorAction::Sfx(if *perfect {
+                    Sfx::HitPerfect
+                } else {
+                    Sfx::HitGood
+                }));
                 self.hits += 1;
-                if self.hits % HIT_BARK_EVERY == 0 && since(self.last_hit_bark, now) >= HIT_BARK_COOLDOWN {
+                if self.hits.is_multiple_of(HIT_BARK_EVERY)
+                    && since(self.last_hit_bark, now) >= HIT_BARK_COOLDOWN
+                {
                     self.last_hit_bark = Some(now);
-                    let pool = if *perfect { "bark_hit_perfect" } else { "bark_hit" };
+                    let pool = if *perfect {
+                        "bark_hit_perfect"
+                    } else {
+                        "bark_hit"
+                    };
                     out.push(DirectorAction::Bark(pool.into()));
                 }
             }
             NarrativeCue::RhythmMiss => {
                 out.push(DirectorAction::Sfx(Sfx::Miss));
                 self.misses += 1;
-                let worth_saying = self.misses == 1 || self.misses % 4 == 0;
+                let worth_saying = self.misses == 1 || self.misses.is_multiple_of(4);
                 if worth_saying && since(self.last_miss_bark, now) >= MISS_BARK_COOLDOWN {
                     self.last_miss_bark = Some(now);
                     out.push(DirectorAction::Bark("bark_miss".into()));
@@ -293,12 +330,19 @@ impl Director {
     }
 
     /// Scripted Glaze taunts during the demo's rhythm encounter.
-    pub fn tick_demo_taunts(&mut self, moment: Option<DemoMoment>, now: f64, out: &mut Vec<DirectorAction>) {
+    pub fn tick_demo_taunts(
+        &mut self,
+        moment: Option<DemoMoment>,
+        now: f64,
+        out: &mut Vec<DirectorAction>,
+    ) {
         if moment != Some(DemoMoment::RhythmEncounter) {
             return;
         }
         let t = now - self.moment_started;
-        while self.demo_taunts_done < DEMO_ALIEN_TAUNTS.len() && t >= DEMO_ALIEN_TAUNTS[self.demo_taunts_done] {
+        while self.demo_taunts_done < DEMO_ALIEN_TAUNTS.len()
+            && t >= DEMO_ALIEN_TAUNTS[self.demo_taunts_done]
+        {
             self.demo_taunts_done += 1;
             // Scripted taunts ignore the cooldown but still reset it.
             self.last_alien_bark = Some(now);
@@ -319,7 +363,13 @@ impl Director {
 
     /// Heartbeat sting + the sugar scene. If that scene is already on screen
     /// (cue and level fired together), a companion bark stands in for it.
-    fn sugar_line(&mut self, scene: &str, view: &DirectorView, now: f64, out: &mut Vec<DirectorAction>) {
+    fn sugar_line(
+        &mut self,
+        scene: &str,
+        view: &DirectorView,
+        now: f64,
+        out: &mut Vec<DirectorAction>,
+    ) {
         out.push(DirectorAction::Sfx(Sfx::SugarWarning));
         // The demo market dialogue already includes the warning. Let its
         // last line play instead of replacing the scene during the spike.
@@ -354,7 +404,13 @@ impl Director {
     }
 
     /// Watch the raw level with hysteresis.
-    pub fn on_sugar_level(&mut self, level: f32, view: &DirectorView, now: f64, out: &mut Vec<DirectorAction>) {
+    pub fn on_sugar_level(
+        &mut self,
+        level: f32,
+        view: &DirectorView,
+        now: f64,
+        out: &mut Vec<DirectorAction>,
+    ) {
         if !level.is_finite() {
             return;
         }
@@ -558,7 +614,11 @@ mod tests {
         d.on_moment(DemoMoment::RhythmEncounter, &view(), 100.0, &mut out);
         out.clear();
         for i in 0..=300 {
-            d.tick_demo_taunts(Some(DemoMoment::RhythmEncounter), 100.0 + i as f64 * 0.1, &mut out);
+            d.tick_demo_taunts(
+                Some(DemoMoment::RhythmEncounter),
+                100.0 + i as f64 * 0.1,
+                &mut out,
+            );
         }
         assert_eq!(barks(&out).len(), DEMO_ALIEN_TAUNTS.len());
         // Other moments never taunt.
@@ -573,11 +633,31 @@ mod tests {
     fn every_moment_maps_to_its_scene_and_music() {
         let expect = [
             (DemoMoment::TitleCard, "demo_title", Some(TrackId::Title)),
-            (DemoMoment::FlightReveal, "flight_reveal", Some(TrackId::Flight)),
-            (DemoMoment::GingerbreadCollapse, "gingerbread_collapse", None),
-            (DemoMoment::RhythmEncounter, "rhythm_intro", Some(TrackId::Battle)),
-            (DemoMoment::SourPatchBeat, "sour_patch_break", Some(TrackId::Lullaby)),
-            (DemoMoment::MarketCrash, "market_crash", Some(TrackId::Crash)),
+            (
+                DemoMoment::FlightReveal,
+                "flight_reveal",
+                Some(TrackId::Flight),
+            ),
+            (
+                DemoMoment::GingerbreadCollapse,
+                "gingerbread_collapse",
+                None,
+            ),
+            (
+                DemoMoment::RhythmEncounter,
+                "rhythm_intro",
+                Some(TrackId::Battle),
+            ),
+            (
+                DemoMoment::SourPatchBeat,
+                "sour_patch_break",
+                Some(TrackId::Lullaby),
+            ),
+            (
+                DemoMoment::MarketCrash,
+                "market_crash",
+                Some(TrackId::Crash),
+            ),
             (DemoMoment::EndCard, "demo_end", Some(TrackId::End)),
         ];
         for (m, scene, track) in expect {
@@ -592,7 +672,11 @@ mod tests {
                     _ => None,
                 })
                 .collect();
-            assert_eq!(music, track.map(Some).into_iter().collect::<Vec<_>>(), "{m:?}");
+            assert_eq!(
+                music,
+                track.map(Some).into_iter().collect::<Vec<_>>(),
+                "{m:?}"
+            );
             assert_eq!(d.holding, m == DemoMoment::SourPatchBeat);
         }
         let mut d = Director::default();
@@ -604,7 +688,10 @@ mod tests {
     #[test]
     fn scene_music_directive_wins_over_director_music() {
         let book = StoryBook::parse("== demo_title\n@music title\n* x\n").unwrap();
-        let v = DirectorView { book: Some(&book), ..default() };
+        let v = DirectorView {
+            book: Some(&book),
+            ..default()
+        };
         let mut d = Director::default();
         let mut out = Vec::new();
         d.on_moment(DemoMoment::TitleCard, &v, 0.0, &mut out);
@@ -613,7 +700,10 @@ mod tests {
 
     #[test]
     fn music_not_restarted_when_already_playing() {
-        let v = DirectorView { now_playing: Some(TrackId::Battle), ..default() };
+        let v = DirectorView {
+            now_playing: Some(TrackId::Battle),
+            ..default()
+        };
         let mut d = Director::default();
         let mut out = Vec::new();
         d.on_cue(&NarrativeCue::RhythmEncounterStarted, &v, 0.0, &mut out);
@@ -654,20 +744,40 @@ mod tests {
         let mut d = Director::default();
         let mut out = Vec::new();
         for i in 0..16 {
-            d.on_cue(&NarrativeCue::RhythmHit { perfect: true }, &view(), i as f64 * 0.5, &mut out);
+            d.on_cue(
+                &NarrativeCue::RhythmHit { perfect: true },
+                &view(),
+                i as f64 * 0.5,
+                &mut out,
+            );
         }
-        assert_eq!(out.iter().filter(|a| **a == DirectorAction::Sfx(Sfx::HitPerfect)).count(), 16);
+        assert_eq!(
+            out.iter()
+                .filter(|a| **a == DirectorAction::Sfx(Sfx::HitPerfect))
+                .count(),
+            16
+        );
         // hit 8 at t=3.5 barks; hit 16 at t=7.5 is 4 s later -> barks
         assert_eq!(barks(&out), vec!["bark_hit_perfect", "bark_hit_perfect"]);
         out.clear();
         for i in 0..8 {
-            d.on_cue(&NarrativeCue::RhythmHit { perfect: false }, &view(), 7.6 + i as f64 * 0.1, &mut out);
+            d.on_cue(
+                &NarrativeCue::RhythmHit { perfect: false },
+                &view(),
+                7.6 + i as f64 * 0.1,
+                &mut out,
+            );
         }
         assert!(barks(&out).is_empty(), "too soon after the last hit bark");
         assert!(out.contains(&DirectorAction::Sfx(Sfx::HitGood)));
         out.clear();
         for i in 0..8 {
-            d.on_cue(&NarrativeCue::RhythmHit { perfect: false }, &view(), 20.0 + i as f64, &mut out);
+            d.on_cue(
+                &NarrativeCue::RhythmHit { perfect: false },
+                &view(),
+                20.0 + i as f64,
+                &mut out,
+            );
         }
         assert_eq!(barks(&out), vec!["bark_hit"]);
     }
@@ -679,7 +789,12 @@ mod tests {
         for i in 0..12 {
             d.on_cue(&NarrativeCue::RhythmMiss, &view(), i as f64 * 2.0, &mut out);
         }
-        assert_eq!(out.iter().filter(|a| **a == DirectorAction::Sfx(Sfx::Miss)).count(), 12);
+        assert_eq!(
+            out.iter()
+                .filter(|a| **a == DirectorAction::Sfx(Sfx::Miss))
+                .count(),
+            12
+        );
         let n = barks(&out).len();
         assert!((2..=4).contains(&n), "{n} miss barks");
     }
@@ -696,20 +811,38 @@ mod tests {
         d.on_cue(&NarrativeCue::RhythmEncounterWon, &v, 8.0, &mut out);
         d.on_cue(&NarrativeCue::RhythmEncounterLost, &v, 9.0, &mut out);
         d.on_cue(
-            &NarrativeCue::MarketCrash { commodity: "taffy".into(), percent_drop: 40.0 },
+            &NarrativeCue::MarketCrash {
+                commodity: "taffy".into(),
+                percent_drop: 40.0,
+            },
             &v,
             10.0,
             &mut out,
         );
         d.on_cue(&NarrativeCue::DiabetesGameOver, &v, 11.0, &mut out);
-        d.on_cue(&NarrativeCue::PlayScene("prologue".into()), &v, 12.0, &mut out);
+        d.on_cue(
+            &NarrativeCue::PlayScene("prologue".into()),
+            &v,
+            12.0,
+            &mut out,
+        );
         assert_eq!(
             barks(&out),
-            vec!["bark_flight", "bark_gingerbread", "bark_gingerbread", "bark_market"]
+            vec![
+                "bark_flight",
+                "bark_gingerbread",
+                "bark_gingerbread",
+                "bark_market"
+            ]
         );
         assert_eq!(
             scenes(&out),
-            vec!["rhythm_won", "rhythm_lost", "diabetes_game_over", "prologue"]
+            vec![
+                "rhythm_won",
+                "rhythm_lost",
+                "diabetes_game_over",
+                "prologue"
+            ]
         );
         assert!(out.contains(&DirectorAction::Sfx(Sfx::SlimeSplat)));
         assert!(out.contains(&DirectorAction::Sfx(Sfx::MarketSting)));
@@ -720,11 +853,29 @@ mod tests {
         let mut d = Director::default();
         let mut out = Vec::new();
         d.on_moment(DemoMoment::RhythmEncounter, &view(), 0.0, &mut out);
-        d.on_cue(&NarrativeCue::RhythmEncounterStarted, &view(), 1.0, &mut out);
+        d.on_cue(
+            &NarrativeCue::RhythmEncounterStarted,
+            &view(),
+            1.0,
+            &mut out,
+        );
         assert_eq!(scenes(&out), vec!["rhythm_intro"]);
-        assert_eq!(out.iter().filter(|a| matches!(a, DirectorAction::Music(_))).count(), 1);
-        let active = DirectorView { active_scene: Some("rhythm_intro"), ..default() };
-        d.on_cue(&NarrativeCue::RhythmEncounterStarted, &active, 30.0, &mut out);
+        assert_eq!(
+            out.iter()
+                .filter(|a| matches!(a, DirectorAction::Music(_)))
+                .count(),
+            1
+        );
+        let active = DirectorView {
+            active_scene: Some("rhythm_intro"),
+            ..default()
+        };
+        d.on_cue(
+            &NarrativeCue::RhythmEncounterStarted,
+            &active,
+            30.0,
+            &mut out,
+        );
         assert_eq!(scenes(&out), vec!["rhythm_intro"], "already on screen");
     }
 
@@ -736,7 +887,12 @@ mod tests {
         d.on_sugar_level(0.75, &view(), 1.0, &mut out); // same event via level
         d.on_cue(&NarrativeCue::SugarWarning, &view(), 10.0, &mut out); // cooldown
         assert_eq!(scenes(&out), vec!["sugar_warning"]);
-        assert_eq!(out.iter().filter(|a| **a == DirectorAction::Sfx(Sfx::SugarWarning)).count(), 1);
+        assert_eq!(
+            out.iter()
+                .filter(|a| **a == DirectorAction::Sfx(Sfx::SugarWarning))
+                .count(),
+            1
+        );
         d.on_cue(&NarrativeCue::SugarWarning, &view(), 21.0, &mut out);
         assert_eq!(scenes(&out), vec!["sugar_warning", "sugar_warning"]);
 
@@ -776,22 +932,37 @@ mod tests {
 
     #[test]
     fn demo_crash_warns_once_without_interrupting_the_narrator() {
-        let mut d = Director { last_moment: Some(DemoMoment::MarketCrash), ..default() };
+        let mut d = Director {
+            last_moment: Some(DemoMoment::MarketCrash),
+            ..default()
+        };
         let mut out = Vec::new();
-        let v = DirectorView { active_scene: Some("market_crash"), ..default() };
+        let v = DirectorView {
+            active_scene: Some("market_crash"),
+            ..default()
+        };
         d.on_cue(&NarrativeCue::SugarCritical, &v, 4.6, &mut out);
         d.on_sugar_level(0.85, &v, 4.6, &mut out);
-        assert!(matches!(out.as_slice(), [DirectorAction::Sfx(Sfx::SugarWarning)]));
+        assert!(matches!(
+            out.as_slice(),
+            [DirectorAction::Sfx(Sfx::SugarWarning)]
+        ));
     }
 
     #[test]
     fn sugar_scene_plays_even_over_another_scene() {
         let mut d = Director::default();
         let mut out = Vec::new();
-        let v = DirectorView { active_scene: Some("market_crash"), ..default() };
+        let v = DirectorView {
+            active_scene: Some("market_crash"),
+            ..default()
+        };
         d.on_cue(&NarrativeCue::SugarWarning, &v, 0.0, &mut out);
         assert_eq!(scenes(&out), vec!["sugar_warning"]);
-        let v = DirectorView { active_scene: Some("sugar_critical"), ..default() };
+        let v = DirectorView {
+            active_scene: Some("sugar_critical"),
+            ..default()
+        };
         d.on_cue(&NarrativeCue::SugarCritical, &v, 30.0, &mut out);
         assert_eq!(scenes(&out), vec!["sugar_warning"], "already on screen");
         assert_eq!(barks(&out), vec!["bark_sugar"]);
@@ -838,7 +1009,9 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .add_plugins(shared_core::SharedCorePlugin)
             .insert_resource(mode)
-            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_millis(50)))
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(50),
+            ))
             .add_plugins(DemoDirectorPlugin)
             .add_plugins((DialoguePlugin, DialogueUiPlugin, NarrativeDirectorPlugin))
             .init_resource::<Log>()
@@ -849,32 +1022,47 @@ mod tests {
     #[test]
     fn presenter_title_cancels_held_scene_and_discards_late_cues() {
         let mut app = app(GameMode::Demo);
-        app.world_mut().resource_mut::<shared_core::Presenting>().active = true;
+        app.world_mut()
+            .resource_mut::<shared_core::Presenting>()
+            .active = true;
         app.insert_resource(DemoMoment::SourPatchBeat);
         app.update();
-        app.world_mut().write_message(PlayBark("bark_flight".into()));
+        app.world_mut()
+            .write_message(PlayBark("bark_flight".into()));
         app.update();
         assert!(app.world().resource::<Director>().holding);
         assert_eq!(app.world().resource::<DialogueRunner>().queued_barks(), 1);
 
         // End during the night shift, followed by an event from the old shot.
-        app.world_mut().resource_mut::<shared_core::Presenting>().slides_on_screen = true;
+        app.world_mut()
+            .resource_mut::<shared_core::Presenting>()
+            .slides_on_screen = true;
         app.insert_resource(DemoMoment::TitleCard);
-        app.world_mut().write_message(NarrativeCue::RhythmEncounterWon);
+        app.world_mut()
+            .write_message(NarrativeCue::RhythmEncounterWon);
         app.update();
         let world = app.world();
         assert!(!world.resource::<Director>().holding);
         assert_eq!(world.resource::<Director>().pending_hold, None);
-        assert!(world.resource::<DemoClock>().hold, "the presentation owns this hold");
+        assert!(
+            world.resource::<DemoClock>().hold,
+            "the presentation owns this hold"
+        );
         assert_eq!(world.resource::<Log>().finished, [HOLD_SCENE.to_owned()]);
-        let music = world.resource::<Messages<PlayMusic>>().iter_current_update_messages();
-        assert_eq!(music.copied().collect::<Vec<_>>(), [PlayMusic(Some(TrackId::Title))]);
+        let music = world
+            .resource::<Messages<PlayMusic>>()
+            .iter_current_update_messages();
+        assert_eq!(
+            music.copied().collect::<Vec<_>>(),
+            [PlayMusic(Some(TrackId::Title))]
+        );
 
         let book = crate::story::builtin_story();
         let mut runner = app.world_mut().resource_mut::<DialogueRunner>();
         runner.play_bark(&book, "bark_flight", &mut Vec::new());
         assert!(runner.bark.is_some());
-        app.world_mut().write_message(StartScene("market_crash".into()));
+        app.world_mut()
+            .write_message(StartScene("market_crash".into()));
         app.world_mut().write_message(PlayBark("bark_hit".into()));
         app.world_mut().write_message(NarrativeCue::SugarCritical);
         app.update();
@@ -882,31 +1070,57 @@ mod tests {
         let runner = world.resource::<DialogueRunner>();
         assert!(!runner.is_active() && !world.resource::<DialogueActive>().0);
         assert!(runner.bark.is_none() && runner.queued_barks() == 0);
-        assert_eq!(world.resource::<Messages<PlayMusic>>().iter_current_update_messages().count(), 0);
-        assert_eq!(world.resource::<Messages<crate::PlayVoiceBlip>>().iter_current_update_messages().count(), 0);
+        assert_eq!(
+            world
+                .resource::<Messages<PlayMusic>>()
+                .iter_current_update_messages()
+                .count(),
+            0
+        );
+        assert_eq!(
+            world
+                .resource::<Messages<crate::PlayVoiceBlip>>()
+                .iter_current_update_messages()
+                .count(),
+            0
+        );
 
-        app.world_mut().resource_mut::<shared_core::Presenting>().slides_on_screen = false;
+        app.world_mut()
+            .resource_mut::<shared_core::Presenting>()
+            .slides_on_screen = false;
         app.insert_resource(DemoMoment::FlightReveal);
         app.update();
-        assert_eq!(app.world().resource::<DialogueRunner>().root_id(), Some("flight_reveal"));
+        assert_eq!(
+            app.world().resource::<DialogueRunner>().root_id(),
+            Some("flight_reveal")
+        );
     }
 
     #[test]
     fn presenter_restart_clears_fading_end_card_without_suppressing_regular_demo() {
         let mut app = app(GameMode::Demo);
-        app.world_mut().resource_mut::<shared_core::Presenting>().active = true;
+        app.world_mut()
+            .resource_mut::<shared_core::Presenting>()
+            .active = true;
         app.insert_resource(DemoMoment::EndCard);
         app.update();
         app.update();
         assert!(app.world().resource::<crate::ui::UiAnim>().card_alpha > 0.);
         app.insert_resource(DemoMoment::TitleCard);
         app.update();
-        assert!(app.world().resource::<crate::ui::UiAnim>().last_card.is_empty());
+        assert!(app
+            .world()
+            .resource::<crate::ui::UiAnim>()
+            .last_card
+            .is_empty());
         assert!(!app.world().resource::<DialogueActive>().0);
 
         let mut regular = self::app(GameMode::Demo);
         regular.update();
-        assert_eq!(regular.world().resource::<DialogueRunner>().root_id(), Some("demo_title"));
+        assert_eq!(
+            regular.world().resource::<DialogueRunner>().root_id(),
+            Some("demo_title")
+        );
     }
 
     #[test]
@@ -934,7 +1148,10 @@ mod tests {
             "market_crash",
             "demo_end",
         ] {
-            assert!(count.get(scene).copied().unwrap_or(0) >= 2, "{scene}: {count:?}");
+            assert!(
+                count.get(scene).copied().unwrap_or(0) >= 2,
+                "{scene}: {count:?}"
+            );
         }
         assert!(!log.started.contains(&"prologue".to_string()));
         assert!(log.finished.iter().filter(|f| *f == HOLD_SCENE).count() >= 2);
@@ -957,7 +1174,11 @@ mod tests {
             held |= app.world().resource::<DemoClock>().hold;
         }
         assert!(held, "the clock was held");
-        assert_ne!(*app.world().resource::<DemoMoment>(), DemoMoment::SourPatchBeat, "timeout released it");
+        assert_ne!(
+            *app.world().resource::<DemoMoment>(),
+            DemoMoment::SourPatchBeat,
+            "timeout released it"
+        );
     }
 
     #[test]
@@ -969,15 +1190,21 @@ mod tests {
         let log = app.world().resource::<Log>();
         assert_eq!(log.started, vec!["prologue".to_string()]);
         assert!(app.world().resource::<DialogueActive>().0);
-        assert_eq!(app.world().resource::<DialogueRunner>().root_id(), Some("prologue"));
+        assert_eq!(
+            app.world().resource::<DialogueRunner>().root_id(),
+            Some("prologue")
+        );
     }
 
     #[test]
     fn cues_reach_dialogue_headless() {
         let mut app = app(GameMode::Full);
         app.update();
-        app.world_mut().write_message(NarrativeCue::PlayScene("rhythm_won".into()));
-        app.world_mut().write_message(GingerbreadDestroyedEvent { position: Vec3::ZERO });
+        app.world_mut()
+            .write_message(NarrativeCue::PlayScene("rhythm_won".into()));
+        app.world_mut().write_message(GingerbreadDestroyedEvent {
+            position: Vec3::ZERO,
+        });
         app.world_mut().resource_mut::<BloodSugarLevel>().0 = 0.8;
         for _ in 0..5 {
             app.update();

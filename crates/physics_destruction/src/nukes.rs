@@ -3,7 +3,7 @@
 //! blast is a real `DestroyAt`, so nearby gingerbread breaks.
 //!
 //! * Demo: one strike during the market-crash moment (the "fallout" that
-//!   spikes blood sugar), placed where Billy's camera is looking.
+//!   spikes blood sugar), placed where the demo camera is looking.
 //! * Full game: every second Glaze wave (`NarrativeCue::GlazeWave`) drops one
 //!   near the closest standing gingerbread house.
 
@@ -22,7 +22,7 @@ pub const BLAST_RADIUS: f32 = 10.0;
 pub const BLAST_FORCE: f32 = 22.0;
 /// Demo strike: seconds into the market-crash moment.
 pub const DEMO_STRIKE_AT: f32 = 1.2;
-/// Where the demo strike lands (Billy's market-crash shot looks at (1, 0.4, 2)).
+/// Where the demo strike lands (the market-crash shot looks at (1, 0.4, 2)).
 pub const DEMO_TARGET_XZ: Vec2 = Vec2::new(1.5, 2.5);
 /// At most this many nukes alive at once (keeps the demo smooth).
 pub const MAX_LIVE: usize = 3;
@@ -85,7 +85,11 @@ pub fn cloud_shape(age: f32) -> (f32, f32, f32, f32, f32) {
     let cap_r = 2.0 + 5.5 * (1.0 - (-a * 1.3).exp());
     let ring_r = 2.0 + 26.0 * (1.0 - (-a * 2.2).exp());
     let fade_start = CLOUD_SECS - 2.5;
-    let alpha = if a < fade_start { 0.92 } else { (0.92 * (1.0 - (a - fade_start) / 2.5)).max(0.0) };
+    let alpha = if a < fade_start {
+        0.92
+    } else {
+        (0.92 * (1.0 - (a - fade_start) / 2.5)).max(0.0)
+    };
     (stem_h, cap_y, cap_r, ring_r, alpha)
 }
 
@@ -107,18 +111,36 @@ fn setup_assets(
         ));
         a.sphere = Some(meshes.add(Sphere::new(1.0)));
         a.stem = Some(meshes.add(Cylinder::new(1.0, 1.0)));
-        a.ring = Some(meshes.add(Torus { minor_radius: 0.08, major_radius: 1.0 }));
+        a.ring = Some(meshes.add(Torus {
+            minor_radius: 0.08,
+            major_radius: 1.0,
+        }));
     }
     commands.insert_resource(a);
 }
 
-fn cloud_material(materials: &mut Option<ResMut<Assets<StandardMaterial>>>, part: CloudPart) -> Option<Handle<StandardMaterial>> {
+fn cloud_material(
+    materials: &mut Option<ResMut<Assets<StandardMaterial>>>,
+    part: CloudPart,
+) -> Option<Handle<StandardMaterial>> {
     let m = materials.as_mut()?;
     let (base, glow) = match part {
-        CloudPart::Flash => (Color::srgba(1.0, 0.97, 0.9, 0.95), LinearRgba::rgb(8.0, 6.0, 5.0)),
-        CloudPart::Stem => (Color::srgba(0.95, 0.55, 0.72, 0.92), LinearRgba::rgb(0.5, 0.12, 0.25)),
-        CloudPart::Cap => (Color::srgba(1.0, 0.68, 0.82, 0.92), LinearRgba::rgb(0.9, 0.3, 0.5)),
-        CloudPart::Ring => (Color::srgba(1.0, 0.9, 0.95, 0.85), LinearRgba::rgb(1.2, 0.8, 1.0)),
+        CloudPart::Flash => (
+            Color::srgba(1.0, 0.97, 0.9, 0.95),
+            LinearRgba::rgb(8.0, 6.0, 5.0),
+        ),
+        CloudPart::Stem => (
+            Color::srgba(0.95, 0.55, 0.72, 0.92),
+            LinearRgba::rgb(0.5, 0.12, 0.25),
+        ),
+        CloudPart::Cap => (
+            Color::srgba(1.0, 0.68, 0.82, 0.92),
+            LinearRgba::rgb(0.9, 0.3, 0.5),
+        ),
+        CloudPart::Ring => (
+            Color::srgba(1.0, 0.9, 0.95, 0.85),
+            LinearRgba::rgb(1.2, 0.8, 1.0),
+        ),
     };
     Some(m.add(StandardMaterial {
         base_color: base,
@@ -139,18 +161,22 @@ fn launch_strikes(
     clouds: Query<&Cloud>,
 ) {
     // A falling object becomes four effects. Only the cap counts the plume.
-    let mut live_count = falling.iter().count()
-        + clouds.iter().filter(|c| c.part == CloudPart::Cap).count();
+    let mut live_count =
+        falling.iter().count() + clouds.iter().filter(|c| c.part == CloudPart::Cap).count();
     for s in strikes.read() {
         if live_count >= MAX_LIVE || !s.target.is_finite() {
             continue;
         }
         live_count += 1;
-        let g = ground.as_deref().map(|g| g.at(s.target.x, s.target.z)).unwrap_or(s.target.y);
+        let g = ground
+            .as_deref()
+            .map(|g| g.at(s.target.x, s.target.z))
+            .unwrap_or(s.target.y);
         let target = Vec3::new(s.target.x, g, s.target.z);
         let mut e = commands.spawn((
             Bomb { target, t: 0.0 },
-            Transform::from_translation(target + Vec3::Y * DROP_HEIGHT).with_scale(Vec3::splat(1.4)),
+            Transform::from_translation(target + Vec3::Y * DROP_HEIGHT)
+                .with_scale(Vec3::splat(1.4)),
             Visibility::default(),
         ));
         if let Some((mesh, mat)) = assets.as_deref().and_then(|a| a.bomb.clone()) {
@@ -175,8 +201,17 @@ fn fall_bombs(
         tf.rotation = Quat::from_rotation_z(0.15 * (bomb.t * 9.0).sin());
         if bomb.t >= FALL_SECS {
             commands.entity(e).despawn();
-            hits.write(DestroyAt { position: bomb.target + Vec3::Y * 0.8, radius: BLAST_RADIUS, force: BLAST_FORCE });
-            for part in [CloudPart::Flash, CloudPart::Stem, CloudPart::Cap, CloudPart::Ring] {
+            hits.write(DestroyAt {
+                position: bomb.target + Vec3::Y * 0.8,
+                radius: BLAST_RADIUS,
+                force: BLAST_FORCE,
+            });
+            for part in [
+                CloudPart::Flash,
+                CloudPart::Stem,
+                CloudPart::Cap,
+                CloudPart::Ring,
+            ] {
                 let material = cloud_material(&mut materials, part);
                 let mesh = assets.as_deref().and_then(|a| match part {
                     CloudPart::Flash | CloudPart::Cap => a.sphere.clone(),
@@ -184,7 +219,12 @@ fn fall_bombs(
                     CloudPart::Ring => a.ring.clone(),
                 });
                 let mut c = commands.spawn((
-                    Cloud { part, age: 0.0, origin: bomb.target, material: material.clone() },
+                    Cloud {
+                        part,
+                        age: 0.0,
+                        origin: bomb.target,
+                        material: material.clone(),
+                    },
                     Transform::from_translation(bomb.target).with_scale(Vec3::splat(0.01)),
                     Visibility::default(),
                 ));
@@ -220,9 +260,21 @@ fn grow_clouds(
                 let fa = (1.0 - c.age / 0.6).max(0.0);
                 (o + Vec3::Y * 1.0, Vec3::splat(r), fa)
             }
-            CloudPart::Stem => (o + Vec3::Y * stem_h * 0.5, Vec3::new(1.1, stem_h.max(0.01), 1.1), alpha),
-            CloudPart::Cap => (o + Vec3::Y * cap_y, Vec3::new(cap_r, cap_r * 0.62, cap_r), alpha),
-            CloudPart::Ring => (o + Vec3::Y * 0.4, Vec3::new(ring_r, 1.0 + ring_r * 0.05, ring_r), alpha * (1.0 - c.age / CLOUD_SECS)),
+            CloudPart::Stem => (
+                o + Vec3::Y * stem_h * 0.5,
+                Vec3::new(1.1, stem_h.max(0.01), 1.1),
+                alpha,
+            ),
+            CloudPart::Cap => (
+                o + Vec3::Y * cap_y,
+                Vec3::new(cap_r, cap_r * 0.62, cap_r),
+                alpha,
+            ),
+            CloudPart::Ring => (
+                o + Vec3::Y * 0.4,
+                Vec3::new(ring_r, 1.0 + ring_r * 0.05, ring_r),
+                alpha * (1.0 - c.age / CLOUD_SECS),
+            ),
         };
         tf.translation = pos;
         tf.scale = scale;
@@ -234,6 +286,7 @@ fn grow_clouds(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn trigger_strikes(
     mode: Option<Res<GameMode>>,
     moment: Option<Res<DemoMoment>>,
@@ -254,21 +307,36 @@ fn trigger_strikes(
             state.last_moment = Some(moment);
             state.demo_fired = false;
         }
-        if moment == DemoMoment::MarketCrash && !state.demo_fired && clock.in_moment >= DEMO_STRIKE_AT {
+        if moment == DemoMoment::MarketCrash
+            && !state.demo_fired
+            && clock.in_moment >= DEMO_STRIKE_AT
+        {
             state.demo_fired = true;
-            strikes.write(NukeStrike { target: Vec3::new(DEMO_TARGET_XZ.x, 0.0, DEMO_TARGET_XZ.y) });
+            strikes.write(NukeStrike {
+                target: Vec3::new(DEMO_TARGET_XZ.x, 0.0, DEMO_TARGET_XZ.y),
+            });
         }
         cues.clear();
         return;
     }
-    let waves = cues.read().filter(|c| matches!(c, NarrativeCue::GlazeWave)).count() as u32;
+    let waves = cues
+        .read()
+        .filter(|c| matches!(c, NarrativeCue::GlazeWave))
+        .count() as u32;
     for _ in 0..waves {
         state.waves += 1;
-        if state.waves % 2 == 0 {
-            let eye = cameras.iter().next().map(|t| t.translation()).unwrap_or(Vec3::ZERO);
-            let target = crate::nearest_standing_house(eye, houses.iter().map(|(t, h)| (t.translation, h.collapsed)))
-                .map(|p| p + Vec3::new(3.0, 0.0, 2.0))
-                .unwrap_or(Vec3::new(DEMO_TARGET_XZ.x, 0.0, DEMO_TARGET_XZ.y));
+        if state.waves.is_multiple_of(2) {
+            let eye = cameras
+                .iter()
+                .next()
+                .map(|t| t.translation())
+                .unwrap_or(Vec3::ZERO);
+            let target = crate::nearest_standing_house(
+                eye,
+                houses.iter().map(|(t, h)| (t.translation, h.collapsed)),
+            )
+            .map(|p| p + Vec3::new(3.0, 0.0, 2.0))
+            .unwrap_or(Vec3::new(DEMO_TARGET_XZ.x, 0.0, DEMO_TARGET_XZ.y));
             strikes.write(NukeStrike { target });
         }
     }
@@ -316,7 +384,9 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .insert_resource(mode)
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 60.0)))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+                1.0 / 60.0,
+            )))
             .add_plugins(crate::PhysicsDestructionPlugin);
         app.update();
         app
@@ -326,11 +396,16 @@ mod tests {
     fn consecutive_frames_respect_the_limit_through_the_plume() {
         let mut app = app(GameMode::Full);
         for _ in 0..180 {
-            app.world_mut().write_message(NukeStrike { target: Vec3::ZERO });
+            app.world_mut()
+                .write_message(NukeStrike { target: Vec3::ZERO });
             app.update();
             let falling = app.world_mut().query::<&Bomb>().iter(app.world()).count();
-            let plumes = app.world_mut().query::<&Cloud>().iter(app.world())
-                .filter(|c| c.part == CloudPart::Cap).count();
+            let plumes = app
+                .world_mut()
+                .query::<&Cloud>()
+                .iter(app.world())
+                .filter(|c| c.part == CloudPart::Cap)
+                .count();
             assert!(falling + plumes <= MAX_LIVE);
         }
     }
@@ -338,25 +413,41 @@ mod tests {
     #[test]
     fn strike_lands_blasts_once_and_cleans_up() {
         let mut app = app(GameMode::Full);
-        app.world_mut().write_message(NukeStrike { target: Vec3::new(0.0, 50.0, 0.0) });
+        app.world_mut().write_message(NukeStrike {
+            target: Vec3::new(0.0, 50.0, 0.0),
+        });
         let mut blasts = 0;
         let mut saw_cloud = false;
         for _ in 0..(60 * 10) {
             app.update();
-            blasts += app.world().resource::<Messages<DestroyAt>>().iter_current_update_messages().count();
+            blasts += app
+                .world()
+                .resource::<Messages<DestroyAt>>()
+                .iter_current_update_messages()
+                .count();
             saw_cloud |= app.world_mut().query::<&Cloud>().iter(app.world()).count() == 4;
         }
         assert_eq!(blasts, 1);
         assert!(saw_cloud);
-        assert_eq!(app.world_mut().query::<&Cloud>().iter(app.world()).count(), 0);
-        assert_eq!(app.world_mut().query::<&Bomb>().iter(app.world()).count(), 0);
+        assert_eq!(
+            app.world_mut().query::<&Cloud>().iter(app.world()).count(),
+            0
+        );
+        assert_eq!(
+            app.world_mut().query::<&Bomb>().iter(app.world()).count(),
+            0
+        );
     }
 
     #[test]
     fn demo_drops_one_nuke_in_market_crash() {
         let mut app = app(GameMode::Demo);
         app.world_mut().insert_resource(DemoMoment::MarketCrash);
-        app.world_mut().insert_resource(DemoClock { in_moment: 0.0, hold: true, loops: 0 });
+        app.world_mut().insert_resource(DemoClock {
+            in_moment: 0.0,
+            hold: true,
+            loops: 0,
+        });
         let mut bombs_seen = 0;
         for i in 0..240 {
             app.world_mut().resource_mut::<DemoClock>().in_moment = i as f32 / 60.0;
