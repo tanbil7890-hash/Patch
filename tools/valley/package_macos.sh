@@ -26,6 +26,20 @@ esac
 
 [[ $(uname -s) == Darwin ]] || fail "Build and sign this app on macOS."
 root=$(pwd -P)
+# Read one literal Rust constant. Only simple words and separators are safe here
+# because the title is also the app's directory name.
+config="$root/crates/shared_core/src/config.rs"
+title=$(awk -F'"' '
+    /^[[:space:]]*pub[[:space:]]+const[[:space:]]+PROJECT_NAME([^[:alnum:]_]|$)/ {
+        count++
+        if ($0 !~ /^[[:space:]]*pub[[:space:]]+const[[:space:]]+PROJECT_NAME[[:space:]]*:[[:space:]]*&str[[:space:]]*=[[:space:]]*"[^"]+"[[:space:]]*;[[:space:]]*$/) exit 1
+        title = $2
+    }
+    END {
+        if (count != 1 || length(title) > 80 || title !~ /^[[:alnum:]]+([ -][[:alnum:]]+)*$/) exit 1
+        print title
+    }
+' "$config") || fail "Expected one literal PROJECT_NAME in $config (1-80 ASCII letters or digits, with single spaces or hyphens between words)."
 src="$root/assets"
 game="${CARGO_TARGET_DIR:-target}/release/game"
 [[ $game == /* ]] || game="$root/$game"
@@ -40,13 +54,14 @@ fi
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd -P)
 case "$dest/" in "$src/"*) fail "Choose a destination outside the assets folder." ;; esac
-app="$dest/Caramel Valley.app"
+app="$dest/$title.app"
 [[ ! -e $app && ! -L $app ]] || fail "$app already exists. Choose another destination."
 
 stage=$(mktemp -d "$dest/.valley-package.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 trap 'exit 1' INT HUP TERM
-contents="$stage/Caramel Valley.app/Contents"
+bundle="$stage/$title.app"
+contents="$bundle/Contents"
 resources="$contents/Resources"
 mkdir -p "$contents/MacOS" "$resources"
 
@@ -79,8 +94,6 @@ cat > "$plist" <<'PLIST'
 <plist version="1.0"><dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleDisplayName</key><string>Caramel Valley</string>
-    <key>CFBundleName</key><string>Caramel Valley</string>
     <key>CFBundleIdentifier</key><string>game.patch.caramel-valley</string>
     <key>CFBundleExecutable</key><string>game</string>
     <key>CFBundlePackageType</key><string>APPL</string>
@@ -90,14 +103,16 @@ cat > "$plist" <<'PLIST'
     <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+plutil -insert CFBundleDisplayName -string "$title" "$plist"
+plutil -insert CFBundleName -string "$title" "$plist"
 if [[ -n $icon ]]; then
     iconutil -c iconset -o "$stage/check.iconset" "$icon" || fail "Invalid icon: $icon"
     cp -X "$icon" "$resources/CaramelValley.icns"
     plutil -insert CFBundleIconFile -string CaramelValley.icns "$plist"
 fi
 plutil -lint "$plist" >/dev/null
-codesign --force --sign - --timestamp=none "$stage/Caramel Valley.app"
-codesign --verify --strict "$stage/Caramel Valley.app"
+codesign --force --sign - --timestamp=none "$bundle"
+codesign --verify --strict "$bundle"
 
 # Reserve the name only after validation. An existing app is never replaced.
 mkdir "$app" || fail "Cannot reserve $app. Check for an existing app."

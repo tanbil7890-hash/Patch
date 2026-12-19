@@ -164,7 +164,7 @@ pub(super) fn battle(s: &mut Score) {
 
 // C-sharp minor, 140 bpm, sixteenth-note subdivisions. Two descents through
 // the same bass line with different upper parts. The first five notes turn
-// the title tune upside down. Each hand-off resets the three-beat accents.
+// the title tune upside down. Each hand-off resets the three-eighth-note grouping.
 #[rustfmt::skip]
 const TUMBLE: [(i32, [i32; 4], Phrase); 16] = [
     // Bass, piano from low to high, solo.

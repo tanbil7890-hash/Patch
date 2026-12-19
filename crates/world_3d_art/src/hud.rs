@@ -190,10 +190,9 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
         display: server.load("fonts/LilitaOne.ttf"),
         copy: server.load("fonts/Nunito.ttf"),
     };
-    let (line1, line2) = PROJECT_NAME
-        .split_once(" and ")
-        .map(|(a, b)| (a, format!("& {b}")))
-        .unwrap_or((PROJECT_NAME, String::new()));
+    // Set the long first word above the larger punch line. Read both from
+    // the shared title so packaging, story cards and the menu stay in sync.
+    let (line1, line2) = PROJECT_NAME.split_once(' ').unwrap_or((PROJECT_NAME, ""));
     commands
         .spawn((
             Panel::Brand,
@@ -210,16 +209,16 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
             Pickable::IGNORE,
         ))
         .with_children(|p| {
-            logo_line(p, &faces, line1, -0.5, 17.2, 0xfb5162);
+            logo_line(p, &faces, line1, 0.5, 14.05, 0xfb5162);
             if !line2.is_empty() {
-                logo_line(p, &faces, &line2, 14.75, 15.25, 0xffc451);
+                logo_line(p, &faces, line2, 12.35, 18.9, 0xffc451);
             }
             // The scattered sugar strands are actual UI shapes, not baked into the title.
             for (x, y, angle, color) in [
-                (1., 2., -32., 0xf75672),
-                (4.3, 0., 6., 0xffc64d),
-                (57., 2., 30., 0x17c4ac),
-                (60., 5., 59., 0xf76269),
+                (-0.9, 0.7, -32., 0xf75672),
+                (2.6, -1.0, 6., 0xffc64d),
+                (58., 0.1, 30., 0x17c4ac),
+                (61.2, 3., 59., 0xf76269),
                 (0., 30., 32., 0x16a8ac),
                 (59., 32., -42., 0xf96076),
             ] {

@@ -1,14 +1,14 @@
-# Caramel Valley
+# Galactose Galore
 
-A standalone courier flight for *Sweets and Treats*.
+## Caramel Valley courier course
 
-Fly the Berry Express through **nine peppermint rings** and pop up to **five Glaze saucers**. Cross the far end of the valley to finish, even if you missed a ring. Hitting the ground or leaving the valley ends the run early. Your best ring count comes from completed deliveries this session.
+Fly the Berry Express through **nine peppermint rings** and pop up to **five Glaze saucers**. Cross the far end of Caramel Valley to finish, even if you missed a ring. Hitting the ground or leaving the valley ends the run early. Your best ring count comes from completed deliveries this session.
 
 ## Start a run
 
-On macOS, open **Caramel Valley.app** and choose **Take flight** or press **Enter**. The window title is *Sweets and Treats*. The app includes its assets.
+On a Mac with Apple Silicon, open **Galactose Galore.app** and choose **Take flight** or press **Enter**. The app includes its assets.
 
-To run from source, install Rust with Cargo and Git LFS. Run these commands at the workspace root.
+To run from source, install Rust with Cargo and Git LFS. Use the `billy/auto` branch of Patch and run these commands at the workspace root.
 
 ```sh
 git lfs install
@@ -72,13 +72,13 @@ do
 done
 ```
 
-Export the stereo soundtrack to a new or empty directory. The macOS packager includes the icon and assets, signs locally and refuses to overwrite an existing app.
+Export the stereo soundtrack to a new or empty directory. The macOS packager reads the app name from `PROJECT_NAME` in `crates/shared_core/src/config.rs`. It includes the icon and assets, signs locally and refuses to overwrite an existing app.
 
 ```sh
 cargo run --release -p audio_narrative --example soundtrack -- target/soundtrack
 cargo build --release -p game
 bash tools/valley/package_macos.sh target/dist
-open "target/dist/Caramel Valley.app"
+open "target/dist/Galactose Galore.app"
 ```
 
 ## Record the backup movie
