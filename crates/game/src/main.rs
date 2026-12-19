@@ -42,6 +42,7 @@ fn main() -> AppExit {
             narrative::StoryMode,
             courier_audio::CourierAudio,
             capture::CapturePlugin,
+            presentation::PresentationPlugin,
         ))
         .run()
 }

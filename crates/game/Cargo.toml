@@ -10,3 +10,4 @@ world_3d_art.workspace = true
 audio_narrative.workspace = true
 gameplay_economy.workspace = true
 physics_destruction.workspace = true
+presentation.workspace = true
