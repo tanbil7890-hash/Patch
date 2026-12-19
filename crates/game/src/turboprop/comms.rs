@@ -3,7 +3,7 @@
 use super::{noise, Clips, RATE, TAU};
 use audio_narrative::music::AudioMix;
 use bevy::{
-    audio::{AudioPlayer, PlaybackSettings, Volume},
+    audio::{AudioPlayer, AudioSink, AudioSinkPlayback, PlaybackSettings, Volume},
     prelude::*,
 };
 use world_3d_art::{Bomber, Flight, Page, Pursuit};
@@ -120,7 +120,11 @@ pub(super) fn prepare(mut commands: Commands, server: Res<AssetServer>) {
 #[derive(Component)]
 pub(crate) struct Voice;
 #[derive(Component)]
-pub(crate) struct Report;
+pub(crate) struct Report {
+    base: f32,
+    duck: f32,
+    thunder: bool,
+}
 #[derive(Default)]
 pub(super) struct Radio {
     elapsed: f32,
@@ -128,6 +132,8 @@ pub(super) struct Radio {
     schedule: u32,
     last_burst: u32,
     last_pass: u32,
+    repelled: u32,
+    smoke_until: f32,
     dropped: bool,
     struck: bool,
     post_impact: bool,
@@ -138,6 +144,11 @@ pub(super) struct Radio {
 impl Radio {
     fn update(&mut self, b: &Bomber, patrol: &Pursuit, dt: f32) -> Option<usize> {
         self.elapsed += dt;
+        if patrol.repelled > self.repelled {
+            // The hit aircraft trails smoke for 2.25 s.
+            self.smoke_until = self.elapsed + 2.25;
+        }
+        self.repelled = patrol.repelled;
         let line = if b.impact.is_some() && !self.struck {
             self.struck = true;
             self.dropped = true;
@@ -162,7 +173,7 @@ impl Radio {
                 2 => 1,
                 n if n % 3 == 0 => 2,
                 n if n % 3 == 1 => {
-                    if patrol.repelled > 0 {
+                    if self.elapsed < self.smoke_until {
                         3
                     } else {
                         1
@@ -195,6 +206,7 @@ pub(super) fn mix(
     patrol: Res<Pursuit>,
     master: Res<AudioMix>,
     mut radio: Local<Radio>,
+    mut active: Query<(&mut Report, &mut AudioSink)>,
     playing: Query<(Entity, Has<Voice>), Or<(With<Voice>, With<Report>)>>,
 ) {
     let Some(clips) = clips else {
@@ -231,6 +243,14 @@ pub(super) fn mix(
     // its player. Restore the full attack as soon as playback finishes.
     let speaking = line.is_some() || (!impact && playing.iter().any(|(_, voice)| voice));
     let background = if speaking { 0.50 } else { 1. };
+    // A call may start halfway through a gun burst or flyby. Ramp any
+    // active reports too, leaving the initial impact at full volume.
+    for (mut report, mut sink) in &mut active {
+        if !report.thunder {
+            report.duck += (background - report.duck) * (1. - (-dt * 28.).exp());
+            sink.set_volume(Volume::Linear(gain * report.base * report.duck));
+        }
+    }
     if let Some(index) = line {
         cmd.spawn((
             Voice,
@@ -239,11 +259,17 @@ pub(super) fn mix(
         ));
     }
     let mut sound = |index: usize, level: f32, rate: f32| {
+        let thunder = index == 9;
+        let duck = if thunder { 1. } else { background };
         cmd.spawn((
-            Report,
+            Report {
+                base: level,
+                duck,
+                thunder,
+            },
             AudioPlayer::new(clips.0[index].clone()),
             PlaybackSettings::DESPAWN
-                .with_volume(Volume::Linear(gain * level))
+                .with_volume(Volume::Linear(gain * level * duck))
                 .with_speed(rate),
         ));
     };
@@ -253,12 +279,12 @@ pub(super) fn mix(
     if patrol.bursts != radio.last_burst && (!radio.struck || b.age > 1.1) {
         sound(
             6 + (patrol.bursts as usize % 2),
-            0.42 * background,
+            0.42,
             0.97 + 0.02 * (patrol.bursts % 4) as f32,
         );
     }
     if patrol.swoops != radio.last_pass && (!radio.struck || b.age > 1.1) {
-        sound(8, 0.24 * background, 1.);
+        sound(8, 0.24, 1.);
     }
     radio.last_burst = patrol.bursts;
     radio.last_pass = patrol.swoops;
@@ -300,12 +326,24 @@ mod radio_tests {
         assert!(seq.len() >= 7, "{seq:?}");
         assert_eq!(seq[1].1, 1);
         assert!((135..=225).contains(&seq[1].0));
-        assert!(seq[2..].iter().all(|&(_, id)| matches!(id, 2 | 3 | 7)));
+        // The first repulse happened at the start of this flight. By
+        // the next report the aircraft is no longer trailing smoke.
+        assert!(seq[2..].iter().all(|&(_, id)| matches!(id, 1 | 2 | 7)));
         for pair in seq.windows(2) {
             let gap = pair[1].0 - pair[0].0;
             assert!((60..=301).contains(&gap), "{pair:?}");
         }
         assert!(1800 - seq.last().unwrap().0 <= 301);
+    }
+
+    #[test]
+    fn call_smoke_only_for_a_recent_breakaway() {
+        let (mut r, b, mut p) = (Radio::default(), Bomber::default(), Pursuit::default());
+        let _ = calls(&mut r, &b, &p, 600);
+        p.repelled += 1;
+        let responses = calls(&mut r, &b, &p, 900);
+        assert_eq!(responses[0].1, 3);
+        assert_eq!(responses.iter().filter(|&&(_, line)| line == 3).count(), 1);
     }
 
     #[test]
