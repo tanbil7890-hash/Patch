@@ -192,6 +192,14 @@ fn sample(mut index: u32, fps: u32) -> (DemoMoment, f64) {
     unreachable!("frame index beyond end of tour")
 }
 
+// Every valley shot has a lit scene, including the opening and the end card.
+// An unavailable render surface can still return a correctly sized black image.
+fn blank_frame(bytes: &[u8]) -> bool {
+    bytes
+        .chunks_exact(4)
+        .all(|p| p[0] < 8 && p[1] < 8 && p[2] < 8)
+}
+
 // The GPU readback is asynchronous. Capture ownership is attached to this
 // screenshot entity, so unrelated requests can never enter the video stream.
 fn collect_frame(
@@ -235,6 +243,12 @@ fn collect_frame(
             ));
             return;
         }
+    }
+    if blank_frame(&bytes) {
+        movie.failure = Some(format!(
+            "Blank render at frame {index}. Keep the recording window visible and retry."
+        ));
+        return;
     }
     if *index < movie.sent || movie.ready.insert(*index, bytes).is_some() {
         movie.failure = Some(format!("Duplicate readback for frame {index}"));
@@ -341,6 +355,13 @@ fn drive(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn black_capture_is_rejected_regardless_of_alpha_or_channel_order() {
+        assert!(blank_frame(&[0, 0, 0, 255, 0, 0, 0, 0]));
+        assert!(!blank_frame(&[0, 0, 0, 255, 0, 0, 48, 255]));
+        assert!(!blank_frame(&[60, 0, 0, 255]));
+    }
+
     #[test]
     fn score_continues_through_collapse_and_restarts_on_battle() {
         let end = song_at(DemoMoment::FlightReveal, 20.);
