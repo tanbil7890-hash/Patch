@@ -13,6 +13,7 @@
 use bevy::prelude::*;
 use shared_core::config::PROJECT_NAME;
 
+use crate::chapters::StoryProgress;
 use crate::dialogue::{ensure_common, CardLine, DialogueRunner, NarrativeSet, Phase};
 use crate::VoiceId;
 
@@ -53,6 +54,7 @@ pub fn speaker_color(name: &str, voice: Option<VoiceId>) -> u32 {
             "Pip" => 0xff8fa3,
             "Fizz" => 0xffd166,
             "Lemmy" => 0xb4e86b,
+            "Taffy" => 0xc9a0ff,
             _ => 0x8ecdf7,
         },
         Some(VoiceId::SourElder) => 0xd9a06b,
@@ -82,6 +84,19 @@ pub enum UiPart {
     CardTitle,
     CardRule,
     CardLine(u8),
+}
+
+/// The small "Chapter 2 · The Caramel Mill" line above the dialogue box in the
+/// full game. Shown only while a dialogue box is up (so only on the Story
+/// page) and never in the demo. When the next chapter is locked it also says
+/// what the gate needs ("next: fly 34 / 60 s").
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChapterBadge;
+
+/// What the chapter badge shows this frame (`None` = hidden). Pure.
+pub fn chapter_badge_text(progress: Option<&StoryProgress>, runner: &DialogueRunner) -> Option<String> {
+    let p = progress?;
+    (p.active && runner.is_active() && !runner.is_card()).then(|| p.status_line())
 }
 
 /// Marks the Camera2d we spawn when the scene has no camera at all.
@@ -420,6 +435,53 @@ pub fn spawn_dialogue_ui(mut commands: Commands, fonts: Option<ResMut<Assets<Fon
     commands.insert_resource(font);
 }
 
+fn spawn_chapter_badge(mut commands: Commands) {
+    commands.spawn((
+        ChapterBadge,
+        Node {
+            display: Display::None,
+            position_type: PositionType::Absolute,
+            left: Val::Percent(15.0),
+            bottom: Val::Percent(5.0),
+            margin: UiRect::bottom(Val::Px(196.0)),
+            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+            border_radius: BorderRadius::px(6.0, 3.0, 6.0, 3.0),
+            ..default()
+        },
+        BackgroundColor(rgb(INK, 0.78)),
+        Text::new(""),
+        TextFont::from_font_size(FontSize::Px(15.0)),
+        TextColor(rgb(CREAM, 0.9)),
+        GlobalZIndex(505),
+        bevy::picking::Pickable::IGNORE,
+    ));
+}
+
+fn update_chapter_badge(
+    runner: Option<Res<DialogueRunner>>,
+    progress: Option<Res<StoryProgress>>,
+    font: Option<Res<DialogueFont>>,
+    mut badge: Query<(&mut Node, &mut Text, &mut TextFont), With<ChapterBadge>>,
+) {
+    let custom = font.as_deref().and_then(|f| f.0.clone());
+    let shown = runner
+        .as_deref()
+        .and_then(|r| chapter_badge_text(progress.as_deref(), r))
+        // Bevy's built-in font is ASCII only: no middle dot there.
+        .map(|s| if custom.is_some() { s } else { s.replace('\u{b7}', "-") });
+    for (mut node, mut text, mut text_font) in &mut badge {
+        set_display(&mut node, shown.is_some());
+        if let Some(s) = &shown {
+            set_text(&mut text, s);
+        }
+        if let Some(h) = &custom {
+            if !matches!(&text_font.font, bevy::text::FontSource::Handle(cur) if cur == h) {
+                text_font.font = bevy::text::FontSource::Handle(h.clone());
+            }
+        }
+    }
+}
+
 fn set_display(node: &mut Mut<Node>, show: bool) {
     let d = if show { Display::Flex } else { Display::None };
     if node.display != d {
@@ -704,8 +766,11 @@ impl Plugin for DialogueUiPlugin {
         ensure_common(app);
         app.init_resource::<UiAnim>()
             .init_resource::<DialogueFont>()
-            .add_systems(Startup, spawn_dialogue_ui)
-            .add_systems(Update, (update_dialogue_ui, ensure_ui_camera).in_set(NarrativeSet::Ui));
+            .add_systems(Startup, (spawn_dialogue_ui, spawn_chapter_badge))
+            .add_systems(
+                Update,
+                (update_dialogue_ui, update_chapter_badge, ensure_ui_camera).in_set(NarrativeSet::Ui),
+            );
     }
 }
 
@@ -838,6 +903,38 @@ mod tests {
             app.update();
         }
         assert!(!shown(&mut app, UiPart::Bark));
+    }
+
+    fn badge(app: &mut App) -> Option<String> {
+        let mut q = app.world_mut().query_filtered::<(&Node, &Text), With<ChapterBadge>>();
+        let (n, t) = q.single(app.world()).expect("one badge");
+        (n.display != Display::None).then(|| t.0.clone())
+    }
+
+    #[test]
+    fn chapter_badge_only_with_the_box_in_full_mode() {
+        let mut app = app("== s
+Kid: hello there.
+", GameMode::Full);
+        app.init_resource::<StoryProgress>();
+        app.update();
+        assert_eq!(badge(&mut app), None);
+        app.world_mut().write_message(StartScene("s".into()));
+        app.update();
+        assert_eq!(badge(&mut app), None, "inactive progress (demo or not started): hidden");
+        app.world_mut().resource_mut::<StoryProgress>().active = true;
+        app.update();
+        // Without a dialogue font file the dot becomes a dash.
+        let sep = if app.world().resource::<DialogueFont>().0.is_some() { "\u{b7}" } else { "-" };
+        assert_eq!(badge(&mut app), Some(format!("Chapter 1 {sep} Gumdrop Flats")));
+        app.world_mut().resource_mut::<StoryProgress>().scene_done = true;
+        app.update();
+        let b = badge(&mut app).unwrap();
+        assert!(b.contains("next: fly 0 / 60 s"), "{b}");
+        // Box gone (page closed / scene over): hidden again.
+        *app.world_mut().resource_mut::<DialogueRunner>() = DialogueRunner::default();
+        app.update();
+        assert_eq!(badge(&mut app), None);
     }
 
     #[test]

@@ -10,6 +10,7 @@ use shared_core::{
     BloodSugarLevel, DemoClock, DemoMoment, GameMode, GingerbreadDestroyedEvent, NarrativeCue,
 };
 
+use crate::chapters::StoryProgress;
 use crate::dialogue::{ensure_common, DialogueRunner, NarrativeSet, PlayBark, SceneFinished, StartScene};
 use crate::story::StoryBook;
 use crate::{NowPlaying, PlayMusic, PlaySfx, Sfx, TrackId};
@@ -157,9 +158,21 @@ impl Director {
 
     /// Full game start (first frame in Full mode, or leaving the demo).
     pub fn start_full(&mut self, view: &DirectorView, now: f64, out: &mut Vec<DirectorAction>) {
+        self.start_full_at("prologue", view, now, out);
+    }
+
+    /// Full game start at `scene` (the game reopening the Story page: the
+    /// chapter system picks the scene, see `chapters::StoryProgress`).
+    pub fn start_full_at(&mut self, scene: &str, view: &DirectorView, now: f64, out: &mut Vec<DirectorAction>) {
         self.release_hold_state();
-        self.music(TrackId::Title, Some("prologue"), view, now, out);
-        self.force_scene("prologue", now, out);
+        self.music(TrackId::Title, Some(scene), view, now, out);
+        self.force_scene(scene, now, out);
+    }
+
+    /// A chapter scene or gate hint asked for by `StoryProgress` while the
+    /// Story page is open.
+    pub fn chapter_scene(&mut self, scene: &str, now: f64, out: &mut Vec<DirectorAction>) {
+        self.force_scene(scene, now, out);
     }
 
     /// A new demo moment began.
@@ -387,6 +400,7 @@ fn run_director(
     time: Res<Time>,
     mut director: ResMut<Director>,
     clock: Option<ResMut<DemoClock>>,
+    mut progress: Option<ResMut<StoryProgress>>,
     mut inp: DirectorInputs,
     mut out: DirectorOut,
 ) {
@@ -405,7 +419,12 @@ fn run_director(
         director.last_mode = Some(mode);
         director.last_moment = None;
         if mode == GameMode::Full {
-            director.start_full(&view, now, &mut actions);
+            // Chapter 1 starts at `prologue`; later opens of the Story page
+            // resume the chapter, start the next one, or play a gate hint.
+            let scene = progress
+                .as_deref_mut()
+                .map_or_else(|| "prologue".to_string(), StoryProgress::on_story_opened);
+            director.start_full_at(&scene, &view, now, &mut actions);
             if let Some(mut clock) = clock {
                 clock.hold = false;
             }
@@ -425,6 +444,13 @@ fn run_director(
                 } else {
                     director.on_moment(moment, &view, now, &mut actions);
                 }
+            }
+        }
+    }
+    if mode == GameMode::Full {
+        if let Some(p) = progress.as_deref_mut() {
+            if let Some(scene) = p.poll_open(dt, view.active_scene) {
+                director.chapter_scene(&scene, now, &mut actions);
             }
         }
     }

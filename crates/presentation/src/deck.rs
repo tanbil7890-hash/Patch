@@ -173,6 +173,7 @@ mod tests {
         let count = &deck.slides[3];
         assert_eq!(count.layout, Layout::Number);
         assert!(count.title.replace(',', "").parse::<u64>().is_ok_and(|n| n > 0));
+        assert!(count.title.chars().all(|c| c.is_ascii_digit() || c == ','));
         assert_eq!(deck.slides[4].lines.len(), 2);
         let last = deck.slides.last().unwrap();
         assert_eq!(last.layout, Layout::Closing);
