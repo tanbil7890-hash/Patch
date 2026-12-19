@@ -66,18 +66,48 @@ pub fn house_site_transform(i: usize) -> Transform {
     }))
 }
 
-fn spawn_destructible_houses(
+// Keep the player's damage state while the scripted demo is on screen.
+// Detached pieces and dust no longer inherit visibility from their house.
+type HouseVisual = Or<(
+    With<destruction::GingerbreadHouse>,
+    With<debris::Debris>,
+    With<debris::Particle>,
+)>;
+
+fn sync_destructible_houses(
     mut commands: Commands,
-    mode: Option<Res<GameMode>>,
+    mode: Res<GameMode>,
+    mut previous: Local<Option<GameMode>>,
     assets: Res<destruction::HouseAssets>,
+    mut visuals: Query<(&mut Visibility, Has<destruction::GingerbreadHouse>), HouseVisual>,
 ) {
-    // The live demo uses Billy's scripted collapse; keep it uncluttered.
-    if mode.as_deref() == Some(&GameMode::Demo) {
+    if *previous == Some(*mode) {
         return;
     }
-    for i in 0..HOUSE_SITES.len() {
-        destruction::spawn_house(&mut commands, &assets, house_site_transform(i), 0xB15C_0000 + i as u64);
+    *previous = Some(*mode);
+    let full = *mode == GameMode::Full;
+    let mut placed = false;
+    for (mut visibility, is_house) in &mut visuals {
+        placed |= is_house;
+        *visibility = if full { Visibility::Inherited } else { Visibility::Hidden };
     }
+    if full && !placed {
+        for i in 0..HOUSE_SITES.len() {
+            destruction::spawn_house(&mut commands, &assets, house_site_transform(i), 0xB15C_0000 + i as u64);
+        }
+    }
+}
+
+// The paused physics readers must not pick up a demonstration blast on
+// the next frame, even when a player takes control immediately.
+fn discard_demo_impacts(
+    mut hits: ResMut<Messages<shared_core::DestroyAt>>,
+    mut collapses: ResMut<Messages<destruction::CollapseHouse>>,
+    mut bursts: ResMut<Messages<debris::DebrisBurst>>,
+) {
+    hits.clear();
+    collapses.clear();
+    bursts.clear();
 }
 
 /// Winning a rhythm fight brings down the Glaze-held gingerbread house
@@ -85,11 +115,20 @@ fn spawn_destructible_houses(
 /// HUD game with no world position, so the house closest to the view stands in
 /// for "the one the Glazers were holding".)
 fn knock_down_house_on_win(
+    mode: Res<GameMode>,
+    mut last_mode: Local<GameMode>,
     mut cues: MessageReader<shared_core::NarrativeCue>,
     cameras: Query<&GlobalTransform, With<Camera3d>>,
     houses: Query<(&Transform, &destruction::GingerbreadHouse)>,
     mut hits: MessageWriter<shared_core::DestroyAt>,
 ) {
+    // A win can arrive late in Update, after this reader ran. Ignore that
+    // final demo frame too, without consuming cues for any other reader.
+    let previous = std::mem::replace(&mut *last_mode, *mode);
+    if *mode == GameMode::Demo || previous == GameMode::Demo {
+        cues.clear();
+        return;
+    }
     let wins = cues
         .read()
         .filter(|c| matches!(c, shared_core::NarrativeCue::RhythmEncounterWon))
@@ -117,10 +156,16 @@ impl Plugin for PhysicsDestructionPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(shared_core::SharedCorePlugin)
             .init_resource::<GroundHeight>()
-            .configure_sets(Update, PhysicsSet::Destruction)
+            .configure_sets(Update, PhysicsSet::Destruction.run_if(resource_equals(GameMode::Full)))
             .add_plugins((destruction::DestructionPlugin, debris::DebrisPlugin))
-            .add_systems(PostStartup, spawn_destructible_houses)
-            .add_systems(Update, knock_down_house_on_win.before(PhysicsSet::Destruction));
+            .add_systems(
+                Update,
+                (sync_destructible_houses, knock_down_house_on_win)
+                    .chain()
+                    .after(world_3d_art::WorldUpdate)
+                    .before(PhysicsSet::Destruction),
+            )
+            .add_systems(Last, discard_demo_impacts.run_if(resource_equals(GameMode::Demo)));
     }
 }
 
@@ -175,6 +220,60 @@ mod tests {
                 assert!(d > 15.0, "sites {i} and {j} only {d} m apart");
             }
         }
+    }
+
+    #[test]
+    fn demo_takeover_creates_sites_once_and_preserves_full_damage() {
+        fn houses(app: &mut App, visibility: Visibility) -> Vec<(Entity, u32)> {
+            let world = app.world_mut();
+            let mut q = world.query::<(Entity, &destruction::GingerbreadHouse, &Visibility)>();
+            let mut sites: Vec<_> = q.iter(world).map(|(e, house, v)| {
+                assert_eq!(*v, visibility);
+                (e, house.pieces_standing)
+            }).collect();
+            sites.sort_by_key(|&(entity, _)| entity);
+            sites
+        }
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(GameMode::Demo)
+            .add_plugins(PhysicsDestructionPlugin);
+        app.update();
+        assert!(houses(&mut app, Visibility::Hidden).is_empty());
+
+        app.insert_resource(GameMode::Full);
+        app.update();
+        let initial = houses(&mut app, Visibility::Inherited);
+        assert_eq!(initial.len(), HOUSE_SITES.len());
+        app.world_mut().write_message(destruction::CollapseHouse(initial[0].0));
+        app.update();
+        let damaged = houses(&mut app, Visibility::Inherited);
+        assert!(damaged[0].1 < initial[0].1);
+
+        app.insert_resource(GameMode::Demo);
+        app.world_mut().write_message(shared_core::NarrativeCue::RhythmEncounterWon);
+        app.world_mut().write_message(destruction::CollapseHouse(initial[1].0));
+        app.world_mut().write_message(shared_core::DestroyAt {
+            position: house_site_transform(2).translation,
+            radius: 8.0,
+            force: 50.0,
+        });
+        app.update();
+        assert_eq!(houses(&mut app, Visibility::Hidden), damaged);
+        let world = app.world_mut();
+        let mut debris = world.query_filtered::<&Visibility, With<debris::Debris>>();
+        assert!(debris.iter(world).next().is_some());
+        assert!(debris.iter(world).all(|v| *v == Visibility::Hidden));
+
+        // A late cue posted after the reader ran must stay in the demo.
+        app.world_mut().write_message(shared_core::NarrativeCue::RhythmEncounterWon);
+        app.insert_resource(GameMode::Full);
+        app.update();
+        let restored = houses(&mut app, Visibility::Inherited);
+        assert_eq!(restored.len(), initial.len());
+        // The damaged house can resume its own staggered fall.
+        assert_eq!(restored[0].0, damaged[0].0);
+        assert_eq!(restored[1..], damaged[1..]);
     }
 
     #[test]

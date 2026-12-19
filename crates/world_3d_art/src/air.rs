@@ -165,75 +165,234 @@ impl AirBattle {
         view.fov = f.chase.fov();
     }
 
-    // The camera eases from the escort formation to a stabilised chase shot.
+    // Both flybys use fixed ticks. Jumping ahead for a capture follows the
+    // same turns and fires the same volleys as watching from the beginning.
     pub fn film(&mut self, view: &mut Presentation, moment: DemoMoment) -> bool {
-        let active = matches!(
-            moment,
-            DemoMoment::FlightReveal | DemoMoment::RhythmEncounter
-        );
-        self.visible = active;
-        if !active {
+        let battle = moment == DemoMoment::RhythmEncounter;
+        self.visible = battle || moment == DemoMoment::FlightReveal;
+        if !self.visible {
             self.reel = None;
             return false;
         }
-        let time = view.shot.max(0.);
-        if self.reel != Some(moment) || time < self.reel_time {
-            self.fight.start();
+
+        const FPS: f32 = 60.;
+        let frame = (view.shot.clamp(0., moment.duration_secs()) * FPS).round() as u32;
+        let mut previous = (self.reel_time * FPS).round() as u32;
+        let side = if battle { -1. } else { 1. };
+        if self.reel != Some(moment) || frame < previous {
             self.reel = Some(moment);
-            self.reel_time = 0.;
+            self.fight.start();
+            previous = 0;
+            view.plane = Transform::from_xyz(0., 38., 140.);
+            view.camera = escort_camera(
+                Vec3::new(-side * 5., -4.8, -21.),
+                view.plane,
+                &self.fight,
+                0.,
+                0.,
+                side,
+            );
         }
-        // Seek deterministically if a screenshot jumps ahead of the live clock.
-        while time - self.reel_time > 0.00001 {
-            let h = (time - self.reel_time).min(1. / 60.);
-            self.reel_time += h;
-            let t = self.reel_time;
-            let target = patrol_path(t, moment);
-            let period = if moment == DemoMoment::RhythmEncounter {
-                60. / 128.
-            } else {
-                60. / 100.
-            };
-            self.fight.step(h, &target, 19., (t % period) < 0.048);
+        let bpm = if battle { 128 } else { 100 };
+        for i in previous..frame {
+            let t = (i + 1) as f32 / FPS;
+            let h = 1. / FPS;
+            let old = view.plane;
+            let (plane, speed) = patrol_path(old, &self.fight, t, h, side);
+            let beat = i == 0 || i * bpm / 3600 != (i - 1) * bpm / 3600;
+            self.fight.step(h, &plane, speed, beat);
+            view.plane = plane;
+            view.camera = escort_camera(
+                old.translation - view.camera.translation,
+                plane,
+                &self.fight,
+                t,
+                h,
+                side,
+            );
         }
-        view.plane = patrol_path(time, moment);
+        self.reel_time = frame as f32 / FPS;
         view.plane_visible = true;
-        let axis = view.plane.rotation * Vec3::NEG_Z;
-        let side = axis.cross(Vec3::Y).normalize_or_zero();
-        let zoom = (1. - time / 5.).clamp(0., 1.).powi(2);
-        let shoulder = side * (zoom * 8. + 2.1 * (time * 0.58).sin());
-        let eye = view.plane.translation - axis * (10.8 + 10. * zoom)
-            + Vec3::Y * (3.2 + 4. * zoom)
-            + shoulder;
-        let aim = view.plane.translation + axis * 8. + Vec3::Y * 0.9;
-        view.camera = Transform::from_translation(eye).looking_at(aim, Vec3::Y);
         view.fov = 52f32.to_radians();
         true
     }
 }
 
-fn patrol_path(t: f32, moment: DemoMoment) -> Transform {
-    // Enter on the scout's six, then bank onto a continuous turn above the canal.
-    let side = if moment == DemoMoment::RhythmEncounter {
-        -1.
-    } else {
-        1.
-    };
-    let position = |s: f32| {
-        let bend = (s - 4.).max(0.);
-        let a = 0.20 * bend;
-        Vec3::new(
-            side * 95. * (1. - a.cos()),
-            38. + 9. * (bend * 0.34).sin(),
-            140. - 19. * s.min(4.) - 95. * a.sin(),
-        )
-    };
-    let center = position(t);
-    let dir = (position(t + 0.03) - position(t - 0.03)).normalize();
-    let roll = -side * 0.66 * ((t - 3.5) / 1.2).clamp(0., 1.);
-    let mut pose = Transform::from_translation(center).looking_to(dir, Vec3::Y);
-    pose.rotate_local_z(roll);
-    pose
+fn bearing(v: Vec3) -> f32 {
+    v.x.atan2(-v.z)
 }
+
+fn shortest_arc(angle: f32) -> f32 {
+    angle.sin().atan2(angle.cos())
+}
+
+// Fly through the formation. Follow a crossing target while it is ahead,
+// then roll into a fresh pass instead of circling over an empty valley.
+fn patrol_path(plane: Transform, fight: &Skirmish, t: f32, h: f32, side: f32) -> (Transform, f32) {
+    let p = plane.translation;
+    let forward = plane.rotation * Vec3::NEG_Z;
+    let speed = 16.5 + 0.5 * side + 2.5 * (t * 0.68).cos();
+    let (yaw, pitch, bank) = plane.rotation.to_euler(EulerRot::YXZ);
+    let mut bearing_delta = side * 0.8;
+    let mut climb = 0.;
+    let mut best = f32::NEG_INFINITY;
+    for pilot in &fight.pilots {
+        if pilot.ally || pilot.hp <= 0. {
+            continue;
+        }
+        let d = pilot.pose.translation - p;
+        let distance = d.length();
+        if distance < 18. {
+            continue;
+        }
+        let angle = shortest_arc(bearing(d) + yaw);
+        let quality = 1.6 * forward.dot(d / distance) - (distance - 65.).abs() * 0.006
+            + angle.sin() * (side * 0.18 - 0.3 * bank);
+        if quality > best {
+            best = quality;
+            bearing_delta = angle;
+            climb = d.y.atan2(d.x.hypot(d.z));
+        }
+    }
+    if let Some(mark) = fight.lead(&plane, speed) {
+        let d = mark - p;
+        if d.length_squared() > 20. * 20. {
+            bearing_delta = shortest_arc(bearing(d) + yaw);
+            climb = d.y.atan2(d.x.hypot(d.z));
+        }
+    }
+    // Weave through three four-second passes, crossing on the beat.
+    if (1.0..13.0).contains(&t) {
+        bearing_delta += side * 0.34 * ((t - 1.) * std::f32::consts::FRAC_PI_4).sin();
+    }
+    if p.x.abs().max(p.z.abs()) > 193. {
+        bearing_delta = shortest_arc(bearing(-p) + yaw);
+    }
+    if p.y < 33. {
+        climb = 0.16;
+    }
+    if p.y > 63. {
+        climb = -0.17;
+    }
+    let bank = bank + ((-1.65 * bearing_delta).clamp(-0.68, 0.68) - bank) * (h * 3.5);
+    let pitch = pitch + (climb.clamp(-0.22, 0.22) - pitch) * (h * 3.);
+    let rotation = Quat::from_euler(EulerRot::YXZ, yaw + bank * h * 0.85, pitch, bank);
+    let next = p + rotation * Vec3::NEG_Z * (speed * h);
+    (
+        Transform::from_translation(next).with_rotation(rotation),
+        speed,
+    )
+}
+
+// A level boom pivots toward the densest group of aircraft. Give nearby
+// contacts and the current view a small preference so passing planes never
+// whip the camera around. The courier stays above the subtitle band.
+fn escort_camera(
+    previous: Vec3,
+    plane: Transform,
+    fight: &Skirmish,
+    t: f32,
+    h: f32,
+    side: f32,
+) -> Transform {
+    let p = plane.translation;
+    let forward = plane.rotation * Vec3::NEG_Z;
+    let old = bearing(previous);
+    let mut heading = bearing(forward);
+    let mut best = f32::NEG_INFINITY;
+    for pilot in &fight.pilots {
+        if pilot.hp <= 0. {
+            continue;
+        }
+        let delta = pilot.pose.translation - p;
+        let dir = delta.normalize_or_zero();
+        let mut score = 0.55 * dir.dot(forward) + 0.60 * (bearing(dir) - old).cos();
+        for other in &fight.pilots {
+            if other.hp <= 0. {
+                continue;
+            }
+            let offset = other.pose.translation - p;
+            let coverage = ((dir.dot(offset.normalize_or_zero()) - 0.65) * 3.).max(0.);
+            score += coverage * (if other.ally { 0.7 } else { 1. }) / (1. + offset.length() / 160.);
+        }
+        if score > best {
+            best = score;
+            heading = bearing(dir);
+        }
+    }
+    let open = (1. - t / 4.5).clamp(0., 1.);
+    let shoulder = side * (0.16 * (0.74 * t).sin() - 0.22 * open);
+    let turn = shortest_arc(heading + shoulder - old);
+    let yaw = old + (turn * 1.8).clamp(-0.57, 0.57) * h;
+    let axis = Vec3::new(yaw.sin(), 0., -yaw.cos());
+    let pull = 15.5 + 5.5 * open * open + 2.0 * (0.73 * t).sin();
+    let lift = 0.18 + 0.055 * (0.54 * t).cos();
+    let eye = p - axis * pull + Vec3::Y * (pull * lift);
+    let aim = p - Vec3::Y * (pull * 0.055) + axis.cross(Vec3::Y) * (pull * 0.08 * side);
+    Transform::from_translation(eye).looking_at(aim, Vec3::Y)
+}
+
+#[cfg(test)]
+mod reel_tests {
+    use super::*;
+
+    #[test]
+    fn late_flybys_keep_the_courier_and_the_formation_in_frame() {
+        for moment in [DemoMoment::FlightReveal, DemoMoment::RhythmEncounter] {
+            let mut reel = AirBattle::default();
+            let mut view = Presentation::default();
+            let samples = (moment.duration_secs() * 4.) as u32;
+            let (mut company, mut streaks) = (0, 0);
+            for i in 0..samples {
+                view.shot = i as f32 * 0.25;
+                assert!(reel.film(&mut view, moment));
+                let project = |position: Vec3| {
+                    let local =
+                        view.camera.rotation.inverse() * (position - view.camera.translation);
+                    let half_height = -local.z * (view.fov * 0.5).tan();
+                    Vec3::new(
+                        local.x / (1.6 * half_height),
+                        local.y / half_height,
+                        -local.z,
+                    )
+                };
+                let visible = |point| {
+                    let q = project(point);
+                    q.z > 1. && q.x.abs() < 1. && (-0.5..1.).contains(&q.y)
+                };
+                let center = project(view.plane.translation);
+                assert!(center.z > 10. && center.x.abs() < 0.2 && (0.0..0.25).contains(&center.y));
+                if i >= samples / 2 {
+                    let f = &reel.fight;
+                    company += u32::from(
+                        f.pilots
+                            .iter()
+                            .any(|p| p.hp > 0. && visible(p.pose.translation)),
+                    );
+                    streaks += u32::from(f.shots.iter().any(|s| visible(s.pos)));
+                }
+            }
+            assert!(
+                company > samples / 4,
+                "{moment:?} aircraft present in {company} late frames"
+            );
+            assert!(
+                streaks > samples / 4,
+                "{moment:?} shots present in {streaks} late frames"
+            );
+            let mut seek = AirBattle::default();
+            let mut still = Presentation {
+                shot: view.shot,
+                ..default()
+            };
+            seek.film(&mut still, moment);
+            assert_eq!(still.camera, view.camera);
+            assert_eq!(still.plane, view.plane);
+            assert_eq!(seek.fight.volleys, reel.fight.volleys);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -122,6 +122,8 @@ impl Plugin for CampaignPlugin {
             crate::proof::install(app);
             qa::install(app);
             crate::air_check::install(app);
+        } else {
+            crate::takeover::install(app);
         }
     }
 }
