@@ -52,7 +52,7 @@ Old Tart: Got some. Sit if you want. They don't talk much.
 * She puts her thumb in it.
 (pause 2.2)
 Old Tart [quiet]: Fits.
-Old Tart [tired]: Never once stood here off shift. Thirty years. It's smaller.
+Old Tart [tired]: Never stood here off the clock before. It's smaller.
 (pause 1.8)
 Ralsei [quiet]: Is it... is it all right? That it's stopped?
 Old Tart: Ask me in a week.
@@ -67,8 +67,8 @@ Old Tart: It's a thermos. It's for whoever's cold. Go on.
 * Ralsei pours the lid full and holds it out to you first. It's cocoa. Mostly water. Warm, though.
 Ralsei [soft]: She filled it. I didn't know the lid came off that far.
 (pause 1.6)
-Ralsei [quiet]: Can I tell you something embarrassing? I keep the licorice laser on my side of the bunk. Facing the wall.
-Ralsei [worried]: Like it might roll over in the night and look at me. I know. It's candy. I know.
+Ralsei [quiet]: Can I tell you something embarrassing? When you leave the licorice laser on the bunk, I turn it to face the wall.
+Ralsei [worried]: In case it rolls over in the night and looks at me. I know. It's candy. I know.
 (pause 1.4)
 * Somewhere under you a pipe knocks, cooling. Ralsei flinches, then pretends he was adjusting his scarf.
 Ralsei [quiet]: Do you think they'll come tonight?
@@ -160,7 +160,7 @@ Glaze Herald [proud]: Brass is pink enough.
 == ch5_bell
 * Old Tart is standing in the yard, looking up at the gap in the tower where the bell used to hang.
 Ralsei [worried]: I'm so sorry. I should have seen the end of the cable. I was watching the middle.
-Old Tart [tired]: Thirty years. Never heard it once. Slept right through it.
+Old Tart [tired]: Slept through that bell since I was Pip's size.
 (pause 2.4)
 Old Tart [quiet]: Would've liked to hear it stop, at least.
 * She goes in. A minute later the kettle starts up in the break room, and somebody says her name, and she answers.

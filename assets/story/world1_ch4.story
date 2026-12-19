@@ -21,10 +21,10 @@
 Ralsei [worried]: Mind the nails. Sorry. You can see them. I just need to say it.
 * Inside, a row of bins. Pink, red, green, blue. Each label is in tidy cursive. The pink bin has a little cushion in it.
 Fizz [angry]: A cushion.
-Pip: The blue one's got a drain hole.
+Pip: The blue one says PLEASE WIPE YOUR FEET. On the inside.
 (pause 1.4)
-Fizz [quiet]: Don't look in the blue one, Pip.
-Pip [quiet]: I already did.
+Fizz [quiet]: Don't read the green one, Pip.
+Pip [quiet]: I already did. It's the same, only ruder.
 * Something under a beam clicks, then speaks. A Glaze Sorter, cracked down the middle, still plugged into the wall.
 Glaze Sorter: ...Please stand in your color. Please stand in your color. Thank you for sorting.
 Fizz: Can I?
@@ -95,7 +95,7 @@ Pip [quiet]: I just wanted to see my name one more time. It's fine. I know how i
 -> ch4_gate
 
 == ch4_ledger_keep
-Ralsei [determined]: For when somebody says it didn't happen. Or that it wasn't so bad.
+Ralsei [determined]: For the next time the Herald says it's only a chart.
 * He wraps it in his scarf, next to the socks from the cottage. He carries it with both hands, all the way down.
 -> ch4_gate
 
@@ -114,8 +114,8 @@ Fizz [laughing]: Okay. Yeah. That's better than burning it.
 * That night Lemmy doesn't come back to the bunks.
 * In the morning the town gate is covered. Wrappers pinned edge to edge, all the way up to the market board.
 * Pip and Fizz, side by side. The right blue and the right green. Fizz stands in front of that one a long time.
-Fizz [quiet]: She got my scowl.
-Pip [happy]: She got my tooth! The wobbly one!
+Fizz [quiet]: Lemmy got my scowl.
+Pip [happy]: And my tooth! The wobbly one!
 * The green kid from the ridge is up there too, ears and all. He keeps walking past it and coming back.
 Kid [quiet]: Sorry -- can I have that one? After?
 Lemmy [quiet]: it's yours. it's you.
