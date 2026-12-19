@@ -1,4 +1,4 @@
-# Sweets and Treats -- World 1: Gumdrop Flats and the Sour Patch line.
+# Galactose Galore -- World 1: Gumdrop Flats and the Sour Patch line.
 # The full game starts at `prologue`. Every scene below is reachable from it.
 # Format: crates/audio_narrative/STORY_FORMAT.md
 

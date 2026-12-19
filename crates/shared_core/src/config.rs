@@ -1,6 +1,6 @@
 /// Single source of truth for the game's title. Window titles, HUD headers and
-/// credits must read from this constant. Working title; see PROJECT_PLAN.md.
-pub const PROJECT_NAME: &str = "Sweets and Treats";
+/// credits must read from this constant. Official title (finalized 2026-12-19).
+pub const PROJECT_NAME: &str = "Galactose Galore";
 
 /// Display name of the companion/sidekick. Read it from here, never hard-code
 /// it, so the character can be renamed in one place if needed.
