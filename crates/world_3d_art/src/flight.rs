@@ -315,7 +315,7 @@ pub fn drive(
     campaign: Res<CampaignView>,
     targets: Res<HouseTargets>,
     mut damage: MessageWriter<shared_core::DestroyAt>,
-    mut flight: ResMut<Flight>,
+    (mut flight, mut bomber): (ResMut<Flight>, ResMut<crate::Bomber>),
     mut view: ResMut<Presentation>,
     mut patrol: ResMut<crate::AirBattle>,
 ) {
@@ -342,11 +342,12 @@ pub fn drive(
     } else if !demo {
         match f.page {
             Page::Title | Page::Results => {
-                // Story mode is the main mode: Enter or Space starts it.
-                if on(KeyCode::Enter) || on(KeyCode::Space) {
+                // Confirm opens Story at the title and retries a finished flight.
+                let confirm = on(KeyCode::Enter) || on(KeyCode::Space);
+                if f.page == Page::Title && confirm {
                     f.story_seen = false;
                     f.page = Page::Story;
-                } else if on(KeyCode::KeyR) {
+                } else if confirm || on(KeyCode::KeyR) {
                     f.launch();
                 }
                 if on(KeyCode::KeyD) {
@@ -364,6 +365,8 @@ pub fn drive(
             }
             Page::Story => {
                 if on(KeyCode::Escape) {
+                    f.ready = None;
+                    f.story_seen = false;
                     f.page = Page::Title;
                 } else if talking {
                     f.story_seen = true;
@@ -397,6 +400,7 @@ pub fn drive(
             }
         }
     }
+    bomber.controls(f, &patrol, &keys, !demo && !campaign.active && !talking);
     f.was_demo = demo;
     if demo || f.page != Page::Paused {
         f.seconds += dt;
@@ -406,6 +410,14 @@ pub fn drive(
             f.hide_lead = !f.hide_lead;
         }
         let mut controls = Controls::read(&keys, &mouse);
+        if bomber.chord {
+            controls.throttle = -f32::from(u8::from(
+                keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight),
+            ));
+        }
+        if bomber.selected || bomber.consumed_space {
+            controls.fire = keys.pressed(KeyCode::KeyF) || mouse.pressed(MouseButton::Left);
+        }
         let orbit = keys.pressed(KeyCode::KeyC);
         let zoom = mouse.pressed(MouseButton::Right) || keys.pressed(KeyCode::KeyZ);
         f.chase
@@ -562,6 +574,7 @@ pub fn animate(
     view: Res<Presentation>,
     f: Res<Flight>,
     gate_meshes: Res<GateMeshes>,
+    bomber: Res<crate::Bomber>,
     book: Res<crate::StoryShot>,
     patrol: Res<crate::AirBattle>,
     mut actors: Query<
@@ -602,7 +615,7 @@ pub fn animate(
         }
         if actor.plane.is_some() {
             **tr = view.plane;
-            *actor.visibility = if view.plane_visible {
+            *actor.visibility = if view.plane_visible && !bomber.selected {
                 Visibility::Inherited
             } else {
                 Visibility::Hidden

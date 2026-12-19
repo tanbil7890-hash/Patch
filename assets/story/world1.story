@@ -231,7 +231,15 @@ Ralsei [scared]: Please come with us! Now! There's -- the roof --
 Old Tart: Roof's held thirty years. It'll hold one more night. Pass me that scoop, would you.
 Glaze Sorter: Unit is... beige? Beige is not on the chart. Skipping.
 Old Tart [tired]: Beige. All that work, and I'm beige.
-* It holds. Just barely. In the morning there is pink frosting on every row, the approved ones too, and nobody is missing.
+* The roof holds. Just barely. Outside, the bell falls silent.
+-> ch3_raid_sky
+
+== ch3_raid_sky
+* One last Glaze bomb falls into the river.
+(pause 1.4)
+* Caramel climbs both banks. It reaches the doorsteps, the mill, then the hills beyond.
+(pause 3.8)
+* By daylight, every row is glazed. Even the approved ones. Nobody is missing.
 Ralsei [tired]: We did it. I think we did it. My ears are still ringing on the one and the three.
 -> ch3_infirmary
 

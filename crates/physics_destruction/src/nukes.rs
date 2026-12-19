@@ -1,16 +1,15 @@
 //! Candy nukes: the Glaze drop radioactive glaze bombs. A bomb whistles down,
-//! hits, and a pink frosting mushroom cloud rises over a shockwave ring. The
-//! blast is a real `DestroyAt`, so nearby gingerbread breaks.
+//! hits, and a rose-gold cloud rises over a shockwave ring.
 //!
-//! * Demo: one strike during the market-crash moment (the "fallout" that
-//!   spikes blood sugar), placed where the demo camera is looking.
+//! * Demo: six scripted strikes. Only the market scene signals a caramel wave.
 //! * Full game: every second Glaze wave (`NarrativeCue::GlazeWave`) drops one
-//!   near the closest standing gingerbread house.
+//!   near the closest standing gingerbread house and sends a real `DestroyAt`.
 
 use bevy::prelude::*;
 use shared_core::{DemoClock, DemoMoment, DestroyAt, GameMode, NarrativeCue};
 
 use crate::GroundHeight;
+mod plume;
 
 /// How long the bomb falls, seconds.
 pub const FALL_SECS: f32 = 1.6;
@@ -82,15 +81,48 @@ pub struct Cloud {
 struct NukeAssets {
     bomb: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
     sphere: Option<Handle<Mesh>>,
+    cap: Option<Handle<Mesh>>,
     stem: Option<Handle<Mesh>>,
     ring: Option<Handle<Mesh>>,
 }
 
 #[derive(Resource, Default)]
 struct NukeState {
+    // None is live gameplay. All active effects belong to this one shot.
     last_moment: Option<DemoMoment>,
     demo_fired: usize,
     waves: u32,
+}
+
+// A skip, restart or takeover can cut through a fall. Retire the old shot
+// before counting live effects, advancing physics or emitting an impact.
+fn change_shot(
+    mut commands: Commands,
+    mode: Option<Res<GameMode>>,
+    moment: Option<Res<DemoMoment>>,
+    mut state: ResMut<NukeState>,
+    bombs: Query<Entity, With<Bomb>>,
+    clouds: Query<(Entity, &Cloud)>,
+    mut materials: Option<ResMut<Assets<StandardMaterial>>>,
+    mut impacts: ResMut<Messages<world_3d_art::CaramelImpact>>,
+) {
+    let current = (mode.as_deref() == Some(&GameMode::Demo))
+        .then(|| moment.as_deref().copied().unwrap_or_default());
+    if current == state.last_moment {
+        return;
+    }
+    state.last_moment = current;
+    state.demo_fired = 0;
+    impacts.clear();
+    for entity in &bombs {
+        commands.entity(entity).despawn();
+    }
+    for (entity, cloud) in &clouds {
+        if let (Some(h), Some(m)) = (&cloud.material, materials.as_mut()) {
+            m.remove(h);
+        }
+        commands.entity(entity).despawn();
+    }
 }
 
 /// Bomb height above the target at time t (accelerating fall). 1 at t=0, 0 at impact.
@@ -132,6 +164,7 @@ fn setup_assets(
                 ..default()
             }),
         ));
+        a.cap = Some(meshes.add(plume::cap()));
         a.sphere = Some(meshes.add(Sphere::new(1.0)));
         a.stem = Some(meshes.add(Cylinder::new(1.0, 1.0)));
         a.ring = Some(meshes.add(Torus {
@@ -153,13 +186,10 @@ fn cloud_material(
             LinearRgba::rgb(8.0, 6.0, 5.0),
         ),
         CloudPart::Stem => (
-            Color::srgba(0.95, 0.55, 0.72, 0.92),
-            LinearRgba::rgb(0.5, 0.12, 0.25),
+            Color::srgba(0.89, 0.47, 0.25, 0.82),
+            LinearRgba::rgb(0.45, 0.105, 0.045),
         ),
-        CloudPart::Cap => (
-            Color::srgba(1.0, 0.68, 0.82, 0.92),
-            LinearRgba::rgb(0.9, 0.3, 0.5),
-        ),
+        CloudPart::Cap => (Color::WHITE, LinearRgba::BLACK),
         CloudPart::Ring => (
             Color::srgba(1.0, 0.9, 0.95, 0.85),
             LinearRgba::rgb(1.2, 0.8, 1.0),
@@ -170,7 +200,7 @@ fn cloud_material(
         emissive: glow,
         perceptual_roughness: 0.95,
         alpha_mode: AlphaMode::Blend,
-        unlit: matches!(part, CloudPart::Flash | CloudPart::Ring),
+        unlit: matches!(part, CloudPart::Flash | CloudPart::Ring | CloudPart::Cap),
         ..default()
     }))
 }
@@ -211,8 +241,10 @@ fn launch_strikes(
 fn fall_bombs(
     mut commands: Commands,
     time: Res<Time>,
+    state: Res<NukeState>,
     mut bombs: Query<(Entity, &mut Bomb, &mut Transform)>,
     mut hits: MessageWriter<DestroyAt>,
+    mut impacts: MessageWriter<world_3d_art::CaramelImpact>,
     assets: Option<Res<NukeAssets>>,
     mut materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
@@ -229,6 +261,9 @@ fn fall_bombs(
                 radius: BLAST_RADIUS * bomb.scale,
                 force: BLAST_FORCE,
             });
+            if state.last_moment == Some(DemoMoment::MarketCrash) {
+                impacts.write(world_3d_art::CaramelImpact(bomb.target));
+            }
             for part in [
                 CloudPart::Flash,
                 CloudPart::Stem,
@@ -237,7 +272,8 @@ fn fall_bombs(
             ] {
                 let material = cloud_material(&mut materials, part);
                 let mesh = assets.as_deref().and_then(|a| match part {
-                    CloudPart::Flash | CloudPart::Cap => a.sphere.clone(),
+                    CloudPart::Flash => a.sphere.clone(),
+                    CloudPart::Cap => a.cap.clone(),
                     CloudPart::Stem => a.stem.clone(),
                     CloudPart::Ring => a.ring.clone(),
                 });
@@ -313,25 +349,18 @@ fn grow_clouds(
 
 #[allow(clippy::too_many_arguments)]
 fn trigger_strikes(
-    mode: Option<Res<GameMode>>,
-    moment: Option<Res<DemoMoment>>,
     clock: Option<Res<DemoClock>>,
     mut state: ResMut<NukeState>,
     mut cues: MessageReader<NarrativeCue>,
+    mut was_demo: Local<bool>,
     cameras: Query<&GlobalTransform, With<Camera3d>>,
     houses: Query<(&Transform, &crate::destruction::GingerbreadHouse)>,
     mut strikes: MessageWriter<NukeStrike>,
 ) {
-    let mode = mode.as_deref().copied().unwrap_or_default();
-    if mode == GameMode::Demo {
-        let (Some(moment), Some(clock)) = (moment.as_deref().copied(), clock.as_deref()) else {
-            cues.clear();
-            return;
-        };
-        if state.last_moment != Some(moment) {
-            state.last_moment = Some(moment);
-            state.demo_fired = 0;
-        }
+    if let Some(moment) = state.last_moment {
+        *was_demo = true;
+        cues.clear();
+        let Some(clock) = clock.as_deref() else { return };
         // Fire every scheduled strike for this moment whose time has come.
         let due: Vec<_> = DEMO_STRIKES
             .iter()
@@ -345,8 +374,11 @@ fn trigger_strikes(
                 scale,
             });
         }
-        cues.clear();
         return;
+    }
+    // The last rhythm cue may have arrived after our reader on the demo frame.
+    if std::mem::take(&mut *was_demo) {
+        cues.clear();
     }
     let waves = cues
         .read()
@@ -376,11 +408,12 @@ pub struct NukePlugin;
 impl Plugin for NukePlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<NukeStrike>()
+            .add_message::<world_3d_art::CaramelImpact>()
             .init_resource::<NukeState>()
             .add_systems(Startup, setup_assets)
             .add_systems(
                 Update,
-                (trigger_strikes, launch_strikes, fall_bombs, grow_clouds)
+                (change_shot, trigger_strikes, launch_strikes, fall_bombs, grow_clouds)
                     .chain()
                     .before(crate::PhysicsSet::Destruction),
             );
@@ -501,6 +534,57 @@ mod tests {
     }
 
     #[test]
+    fn skip_and_takeover_retire_the_old_shot_before_touchdown() {
+        let mut app = app(GameMode::Demo);
+        app.world_mut().insert_resource(DemoMoment::FlightReveal);
+        app.world_mut().insert_resource(DemoClock {
+            in_moment: 9.0,
+            ..default()
+        });
+        let mut blasts = 0;
+        for _ in 0..105 {
+            app.update();
+            blasts += app.world().resource::<Messages<DestroyAt>>()
+                .iter_current_update_messages().count();
+            assert!(app.world().resource::<Messages<world_3d_art::CaramelImpact>>().is_empty());
+        }
+        assert_eq!(blasts, 1);
+        assert_eq!(app.world_mut().query::<&Cloud>().iter(app.world()).count(), 4);
+        app.world_mut().resource_mut::<DemoClock>().in_moment = 14.0;
+        app.update();
+        assert_eq!(app.world_mut().query::<&Bomb>().iter(app.world()).count(), 1);
+
+        // Skip while the first cloud and the second falling sweet are both live.
+        app.world_mut().insert_resource(DemoMoment::MarketCrash);
+        app.world_mut().resource_mut::<DemoClock>().in_moment = 1.2;
+        app.update();
+        assert_eq!(app.world_mut().query::<&Cloud>().iter(app.world()).count(), 0);
+        assert_eq!(app.world_mut().query::<&Bomb>().iter(app.world()).count(), 1);
+        let mut waves = 0;
+        for _ in 0..105 {
+            app.update();
+            for impact in app.world().resource::<Messages<world_3d_art::CaramelImpact>>()
+                .iter_current_update_messages()
+            {
+                assert_eq!(impact.0.xz(), DEMO_TARGET_XZ);
+                waves += 1;
+            }
+        }
+        assert_eq!(waves, 1);
+        app.world_mut().resource_mut::<DemoClock>().in_moment = 4.5;
+        app.update();
+        assert_eq!(app.world_mut().query::<&Bomb>().iter(app.world()).count(), 1);
+        app.world_mut().insert_resource(GameMode::Full);
+        for _ in 0..105 {
+            app.update();
+            assert!(app.world().resource::<Messages<DestroyAt>>().is_empty());
+            assert!(app.world().resource::<Messages<world_3d_art::CaramelImpact>>().is_empty());
+        }
+        assert_eq!(app.world_mut().query::<&Cloud>().iter(app.world()).count(), 0);
+        assert_eq!(app.world_mut().query::<&Bomb>().iter(app.world()).count(), 0);
+    }
+
+    #[test]
     fn scaled_strike_grows_a_bigger_cloud() {
         let mut app = app(GameMode::Full);
         app.world_mut().write_message(NukeStrike {
@@ -524,14 +608,19 @@ mod tests {
     fn every_second_glaze_wave_nukes_in_full_game() {
         let mut app = app(GameMode::Full);
         let mut strikes = 0;
+        let mut blasts = 0;
         for _ in 0..4 {
             app.world_mut().write_message(NarrativeCue::GlazeWave);
             app.update();
             strikes += app.world_mut().query::<&Bomb>().iter(app.world()).count();
             for _ in 0..200 {
                 app.update();
+                blasts += app.world().resource::<Messages<DestroyAt>>()
+                    .iter_current_update_messages().count();
+                assert!(app.world().resource::<Messages<world_3d_art::CaramelImpact>>().is_empty());
             }
         }
         assert_eq!(strikes, 2);
+        assert_eq!(blasts, 2);
     }
 }

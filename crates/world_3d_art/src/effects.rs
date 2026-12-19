@@ -194,6 +194,7 @@ fn saucer_blocks_plane(plane: Vec3, eye: Vec3, pos: Vec3) -> bool {
 }
 
 pub fn animate(
+    bomber: Res<crate::Bomber>,
     patrol: Res<crate::AirBattle>,
     view: Res<Presentation>,
     f: Res<Flight>,
@@ -380,7 +381,7 @@ pub fn animate(
                 }
             }
             Fx::Dash(i) => {
-                show = running;
+                show = running && !bomber.selected;
                 if show {
                     let lane = if i % 2 == 0 { -1. } else { 1. };
                     let q = (view.object_time * 1.9 + (i / 2) as f32 / 14.).fract();

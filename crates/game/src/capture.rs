@@ -275,7 +275,7 @@ const PLAY: [Shot; 15] = {
         ("retry", 16, Some(Enter), &[], Flying),
         ("escape-pause", 12, Some(Escape), &[], Paused),
         ("menu", 12, Some(Escape), &[], Title),
-        ("story", 110, Some(KeyB), &[], Story),
+        ("story", 110, Some(Enter), &[], Story),
         ("story-exit", 16, Some(Escape), &[], Title),
     ]
 };

@@ -34,10 +34,12 @@ pub fn village(
     let mut house_sites = vec![HOUSE, MILL];
     let orientation = Quat::from_rotation_y(MILL_YAW);
     commands.spawn((
+        crate::coating::Landscape,
         model(&server, "windmill"),
         Transform::from_translation(MILL).with_rotation(orientation),
     ));
     commands.spawn((
+        crate::coating::Landscape,
         model(&server, "rotor"),
         Transform::from_translation(MILL + orientation * Vec3::new(0., 8.6, 3.5))
             .with_rotation(orientation),
@@ -45,6 +47,7 @@ pub fn village(
     ));
     for i in 0..5 {
         commands.spawn((
+            crate::coating::Landscape,
             model(&server, &format!("crumble{i}")),
             Transform::from_translation(HOUSE).with_rotation(Quat::from_rotation_y(HOUSE_YAW)),
             Fragment(i),
@@ -73,6 +76,7 @@ pub fn village(
                 "cottage"
             };
             commands.spawn((
+                crate::coating::Landscape,
                 model(&server, name),
                 Transform::from_translation(p)
                     .with_scale(Vec3::splat(scale))
@@ -130,6 +134,7 @@ pub fn village(
         }
         let sink = 0.12 + 0.29 * slope;
         commands.spawn((
+            crate::coating::Landscape,
             model(&server, "tree"),
             Transform::from_translation(p - Vec3::Y * sink)
                 .with_rotation(Quat::from_rotation_y(dice.range(0., TAU)))
@@ -157,6 +162,7 @@ pub fn village(
                 );
             } else {
                 commands.spawn((
+                    crate::coating::Landscape,
                     model(&server, "cane"),
                     Transform::from_translation(p - Vec3::Y * 0.1)
                         .with_scale(Vec3::splat(dice.range(0.66, 1.08)))
@@ -225,6 +231,7 @@ pub fn village(
         ("Jelly bean gardens", trim, 0.62),
     ] {
         commands.spawn((
+            crate::coating::Landscape,
             Name::new(name),
             Mesh3d(meshes.add(batch.mesh())),
             MeshMaterial3d(mats.add(StandardMaterial {

@@ -26,11 +26,11 @@ The game looks for an `assets` directory beside the binary, then in the working 
 
 | Title key | Mode | Manual check |
 | --- | --- | --- |
-| **Enter** | Campaign / Continue | Deliver a parcel, visit the market, leave with Esc and continue at the same stop. |
+| **Enter** or **Space** | Story mode | Choose a reply. Press Esc during the three-second Get ready countdown and check that the card disappears at the title. |
+| **C** | Campaign / Continue | Deliver a parcel, visit the market, leave with Esc and press C to resume. Check that the snack is still unpacked. |
 | **A** | Air battle | Hold F for the first scout. Use the map to find the remaining Glaze. |
 | **O** | Open Skies | Fly straight to Berry Bend. Approach within 13 m of the gold marker inside a ring to stamp it. Tab selects another waypoint. |
 | **F** | Free flight | Toggle mouse steering with M, hold C to look around and check that releasing C recenters the camera. |
-| **B** | Story mode | Choose a reply along the narrative route. Esc returns to the title. |
 | **D** | Watch demo | Check the seven scenes, including the two aerial sequences. A switches to live Air battle. |
 
 For direct launches, append `-- --battle` or `-- --demo` to the Cargo run command. In the demo, **N** or **→** advances, **R** restarts and **Esc** launches Free flight. The Night shift scene can hold the clock for dialogue.
@@ -57,7 +57,7 @@ PATCH_CAMPAIGN_TEST="$qa/takeover" cargo run --release --locked -p game -- --dem
 | --- | --- |
 | Campaign | All three deliveries, a market checkpoint and purchase, a weapon upgrade, a deliberate loss, retry, scored duels and victory. |
 | Air battle and Open Skies | A confirmed scout hit, steering, zoom, pause, restart, defeat and retry. The same run returns home, stamps Berry Bend, switches targets with Tab and leaves through pause. Nine PNGs are checked for size, dimensions and black frames. |
-| Story | The B menu route through five chapters, using the first response at each choice and checking scene order. This dialogue test skips the gameplay objectives. The audio_narrative chapter tests exercise them separately. |
+| Story | Enter opens Story. The test checks scene order across five chapters and picks the first response at each choice. This dialogue test skips the gameplay objectives. The audio_narrative chapter tests exercise them separately. |
 | Demo takeover | The same campaign test variable with `--demo` presses A during visible dialogue. It checks dialogue cleanup, player fire, pause, return to title and entry to the first campaign briefing. |
 
 ### Checking the chapter scenery
@@ -73,7 +73,7 @@ mkdir "$qa/story-gated"
 PATCH_STORY_TEST=gated PATCH_STORY_SHOTS="$qa/story-gated" cargo run --release --locked -p game
 ```
 
-The numbered runs choose the requested reply or the last available one. Together they visit each story branch. The gated run keeps the ordinary chapter objectives active, waits through flight or the in-game fallback timers, returns through the menu and checks all six hints. Both use a virtual clock. Review the resulting images for framing and continuity.
+The numbered runs choose the requested reply or the last available one. Together they visit each story branch. The gated run keeps the ordinary chapter objectives active, waits through flight or the in-game fallback timers, reopens Story with B from the title or flight results and checks all six hints. Both use a virtual clock. Review the resulting images for framing and continuity.
 
 ### Campaign checkpoints
 

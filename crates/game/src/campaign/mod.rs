@@ -122,6 +122,7 @@ impl Plugin for CampaignPlugin {
         if app.world().get_resource::<GameMode>() != Some(&GameMode::Demo) {
             qa::install(app);
             crate::air_check::install(app);
+            crate::bomber_check::install(app);
             crate::story_check::install(app);
         } else {
             crate::takeover::install(app);
@@ -227,6 +228,8 @@ fn choose(
         if j.flight.page == Page::Title && !j.flight.was_demo {
             // Enter belongs to Story mode (the main mode); C starts the campaign.
             if keys.just_pressed(KeyCode::KeyC) || click {
+                // A checkpoint can reopen the market this frame, where C buys a snack.
+                keys.reset(KeyCode::KeyC);
                 j.enter();
             } else if keys.just_pressed(KeyCode::KeyF) {
                 keys.reset(KeyCode::KeyF);

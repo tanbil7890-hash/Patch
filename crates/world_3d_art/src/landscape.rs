@@ -86,6 +86,7 @@ pub fn landscape(
     });
     commands.spawn((
         Name::new("Pistachio sponge"),
+        crate::coating::Landscape,
         Mesh3d(meshes.add(terrain.mesh())),
         MeshMaterial3d(matte.clone()),
     ));
@@ -103,6 +104,7 @@ pub fn landscape(
     });
     commands.spawn((
         Name::new("Salted caramel"),
+        crate::coating::Landscape,
         Mesh3d(meshes.add(syrup.mesh())),
         MeshMaterial3d(mats.add(StandardMaterial {
             metallic: 0.05,
@@ -125,6 +127,7 @@ pub fn landscape(
     }
     commands.spawn((
         Name::new("Caramel highlights"),
+        crate::coating::Landscape,
         Mesh3d(meshes.add(glints.mesh())),
         MeshMaterial3d(matte.clone()),
         NotShadowCaster,
@@ -164,6 +167,7 @@ pub fn landscape(
     }
     commands.spawn((
         Name::new("Nougat peaks"),
+        crate::coating::Landscape,
         crate::battlefield::CourseBackdrop,
         Mesh3d(meshes.add(hills.mesh())),
         MeshMaterial3d(matte),

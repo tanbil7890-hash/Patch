@@ -140,7 +140,7 @@ fn drive(
                     && flight.page == Page::Story
                     && air.state == AirState::Off
                     && !air.visible,
-                "Enter did not open the first campaign briefing"
+                "C did not open the first campaign briefing"
             );
             info!("Demo takeover PASS. Live dialogue to Air battle, scout hit, pause, home and campaign.");
             exit.write(AppExit::Success);
@@ -155,7 +155,7 @@ fn drive(
         90 | 161 => (90, KeyCode::KeyF, Key::Character("f".into())),
         165 | 166 => (165, KeyCode::KeyP, Key::Character("p".into())),
         175 | 176 => (175, KeyCode::Escape, Key::Escape),
-        188 | 189 => (188, KeyCode::Enter, Key::Enter),
+        188 | 189 => (188, KeyCode::KeyC, Key::Character("c".into())),
         _ => return,
     };
     let Ok(window) = windows.single() else {

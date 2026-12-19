@@ -10,8 +10,32 @@ pub struct CourierAudio;
 
 impl Plugin for CourierAudio {
     fn build(&self, app: &mut App) {
-        app.add_systems(PostUpdate, (courier_audio, dynamics));
+        crate::turboprop::install(app);
+        app.add_systems(PostUpdate, (courier_audio, dynamics, syrup_sounds));
     }
+}
+
+fn syrup_sounds(
+    state: Res<world_3d_art::Bomber>,
+    mut was: Local<(bool, bool, bool)>,
+    mut sound: MessageWriter<PlaySfx>,
+) {
+    let now = (
+        state.selected,
+        state.drop_position.is_some(),
+        state.impact.is_some(),
+    );
+    if now.0 && !was.0 {
+        sound.write(PlaySfx(Sfx::UiConfirm));
+    }
+    if now.1 && !was.1 {
+        sound.write(PlaySfx(Sfx::Shimmer));
+    }
+    if now.2 && !was.2 {
+        sound.write(PlaySfx(Sfx::GingerbreadCrunch));
+        sound.write(PlaySfx(Sfx::SlimeSplat));
+    }
+    *was = now;
 }
 
 #[derive(Clone, Copy, Default)]
@@ -128,6 +152,7 @@ fn dynamics(
     source: Res<audio_narrative::beat::BeatClockState>,
     flight: Res<Flight>,
     mut mix: ResMut<FlightMix>,
+    bomber: Res<world_3d_art::Bomber>,
     patrol: Res<AirBattle>,
     mut last: Local<Option<(DemoMoment, i64)>>,
     mut bolts: MessageWriter<MintBolt>,
@@ -138,6 +163,7 @@ fn dynamics(
         *mix = if flight.page == Page::Flying {
             FlightMix {
                 active: true,
+                alternate_motor: bomber.selected,
                 power: flight.air.throttle,
                 rush: ((flight.air.speed - 4.) / 8.).clamp(0., 1.),
                 bank: (flight.air.bank.sin().abs() * 1.4).min(1.),
@@ -157,6 +183,7 @@ fn dynamics(
     *mix = match *moment {
         DemoMoment::FlightReveal => FlightMix {
             active: true,
+            alternate_motor: false,
             power: 0.56,
             rush: (t / 6.).min(0.9),
             bank: (1.13 * t).sin().abs(),
@@ -164,6 +191,7 @@ fn dynamics(
         },
         DemoMoment::GingerbreadCollapse => FlightMix {
             active: true,
+            alternate_motor: false,
             power: 0.08,
             rush: 0.05,
             bank: 0.12,

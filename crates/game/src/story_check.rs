@@ -1,4 +1,4 @@
-//! Drive the B menu route with scripted keyboard input. Use 1 for the
+//! Open Story with Enter and revisit it with B. Use 1 for the
 //! uninterrupted dialogue or gated for the normal playtime objectives.
 use crate::proof::ProofTarget;
 use audio_narrative::dialogue::{DialogueRunner, Phase};
@@ -93,6 +93,7 @@ const LANDMARKS: &[&str] = &[
     "first_trade",
     "ch3_start",
     "glaze_night_raid",
+    "ch3_raid_sky",
     "ch3_infirmary",
     "ch3_go",
     "old_tart_story",
@@ -120,6 +121,7 @@ struct Run {
     waiting: usize,
     hints: usize,
     cable: usize,
+    raid: usize,
     photos: Vec<PathBuf>,
 }
 
@@ -129,6 +131,7 @@ fn drive(
     proof: Option<Res<ProofTarget>>,
     book: Res<world_3d_art::StoryShot>,
     choice: Res<Reply>,
+    wave: Res<world_3d_art::Bomber>,
     progress: Res<audio_narrative::chapters::StoryProgress>,
     mut run: Local<Run>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
@@ -248,7 +251,19 @@ fn drive(
         if pull {
             run.cable += 1;
         }
-        let label = if pull && run.cable == 6 {
+        if id == "ch3_raid_sky" {
+            run.raid += 1;
+        }
+        let label = if id == "ch3_raid_sky" && run.raid == 12 {
+            Some("syrup_front")
+        } else if id == "ch3_raid_sky" && run.raid == 36 {
+            if !wave.coated() {
+                error!("Raid missed the valley");
+                exit.write(AppExit::error());
+                return;
+            }
+            Some("raid_after")
+        } else if pull && run.cable == 6 {
             Some("bell_rising")
         } else if pull && run.cable == 16 {
             Some("departing_bell")
@@ -278,13 +293,14 @@ fn drive(
             return;
         }
         if (!run.photographed && (id != "ch5_keys" || runner.index >= 3))
+            || (id == "ch3_raid_sky" && run.raid < 37)
             || (pull && run.cable <= 17)
         {
             return;
         }
     }
     let key = if run.frame == 2 && flight.page == Page::Title {
-        KeyB
+        Enter
     } else if flight.page == Page::Story && active.0 {
         match runner.phase {
             Phase::Typing => KeyZ,

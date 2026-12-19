@@ -413,6 +413,7 @@ fn edge(size: Vec2, camera_point: Vec3) -> (Vec2, Rot2) {
 
 #[allow(clippy::type_complexity)]
 fn refresh(
+    bomber: Res<crate::Bomber>,
     battle: Res<AirBattle>,
     f: Res<Flight>,
     view: Res<Presentation>,
@@ -611,6 +612,7 @@ fn refresh(
                     );
                 }
             }
+            Help if atlas.is_some() && bomber.selected => set(bomber.hint().into()),
             Help if atlas.is_some() => set(if wide {
                 "Fly through the rings in any order    Tab  Next site    M  Aim    C  Look    P  Pause"
             } else { "Tab  Next site    M  Aim    P  Pause" }.into()),

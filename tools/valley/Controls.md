@@ -4,11 +4,11 @@ Open **Galactose Galore.app** and click a mode or press its key. On a Mac, **Ret
 
 | Title screen | Key | What you'll do |
 | --- | --- | --- |
-| Campaign / Continue | **Enter** | Rescue the bell crew across three villages. Resume at your last checkpoint. |
+| Story mode | **Enter** or **Space** | Follow the five chapters of World 1 and complete objectives between them. |
+| Campaign / Continue | **C** | Rescue the bell crew across three villages. Resume at your last checkpoint. |
 | Air battle | **A** | Fly with two escorts against six Glaze interceptors. |
 | Open Skies | **O** | Collect eight landmark stamps at your own pace. |
 | Free flight | **F** | Practice the Caramel Valley courier course and beat your best ring count. |
-| Story mode | **B** | Follow the five chapters of World 1 and complete objectives between them. |
 | Watch demo | **D** | Watch the seven-scene tour or jump into the action. |
 
 ## Flying the Berry Express
@@ -101,7 +101,9 @@ Press **B** at the title. The camera follows the conversation, so you can take y
 
 Press **Enter**, **Space**, **Z** or left-click to reveal a line or advance. Highlight a reply with **↑ / ↓** or **W / S** and confirm with **Enter**, or press the reply's number. **Esc** goes back to the title.
 
-When a chapter ends, read the hint and return to play. Press **B** at the title to check the hint again or start the next chapter. In order, fly for a minute, win a rhythm duel, knock down two gingerbread structures, play for three minutes, then win a final duel midway through Chapter 5. Each objective also clears after four minutes of play. Story progress lasts for the current session. The three-delivery campaign has its own saved checkpoints.
+After a story hint, **Get ready** counts down for three seconds before takeoff. Press **Enter** or **Space** after the first half second to skip the countdown. To revisit a hint or start the next chapter, press **Enter** at the title. **B** also opens Story from the title or flight results.
+
+In order, fly for a minute, win a rhythm duel, knock down two gingerbread structures, play for three minutes, then win a final duel midway through Chapter 5. Each objective also clears after four minutes of play. Story progress lasts for the current session. The three-delivery campaign has its own saved checkpoints.
 
 ## Watch demo
 

@@ -20,10 +20,10 @@ Ralsei [worried]: Those pink clouds to the east aren't clouds, are they. Sorry. 
 
 == gingerbread_collapse
 @auto 1.6
-Ralsei [scared]: Oh! A frosting laser cut the beam, and the whole roof just -- folded. Was anybody home?
+Ralsei [scared]: Look out! They're aiming for the roof!
 (pause 0.6)
-Ralsei [worried]: Nobody in the rubble, I think. Just the welcome mat. It still says welcome. Which is... a lot, right now.
-Taffy [quiet]: Don't ask me why I stood in front of that bunk. I don't know yet.
+Ralsei [worried]: The beam gave way. I think everyone's out. The mat still says welcome.
+Taffy [quiet]: When they came for Pip's bunk, I just stood there in front of her. I still don't know why.
 
 == rhythm_intro
 @music battle
@@ -32,7 +32,7 @@ Ralsei [scared]: Glazers, coming in low! They hum on the beat. I didn't know tha
 Glaze Herald [proud]: ATTENTION, CANDY. Pink is correct. Blue and green are incorrect. We checked by squinting.
 Pip [angry]: I'm blue raspberry and I'm extremely correct.
 Ralsei [worried]: Here, the licorice laser. I don't like holding it. Fire on the beat? I'll count -- one, two...
-* Somewhere up on the ridge, the Glaze keep a ledger. Every kid in town is in it, sorted by color.
+* Later, on the ridge, they'll find the Glaze ledger. Every kid in town, sorted by color.
 Mr. Brittle [quiet]: My line's in here. "No instruction needed." ...I did that?
 
 == rhythm_won
@@ -61,14 +61,15 @@ Fizz [angry]: Pip. Drink your water.
 Old Tart [soft]: ...Still warm. Huh.
 (pause 1.4)
 * Soon the refinery will go quiet for the first time anyone can remember.
-Fizz [quiet]: So we just... stop? And then what?
+Fizz [quiet]: A strike? So we just... stop? And then what?
 
 == market_crash
 @music crash
 @auto 1.6
-* The gate board clicks over. Gingerbread Futures, down thirty-eight. Blue Raspberry, down too.
-Fizz [tired]: Wages get cut Monday. Sour line first. Blue and green kids before anybody.
-Ralsei [worried]: Oh... I'm so sorry. And -- your sugar's spiking. Maybe put the taffy down? Just for a bit?
+* Before dawn, the Glaze return. The first bomb falls into the river.
+Fizz [tired]: The whole valley's turning to caramel. Even the mill.
+Ralsei [worried]: The prices at the gate just fell again. What will they pay you on Monday?
+Fizz [quiet]: Less. Sour line first. That's why we need the vote.
 
 == sugar_warning
 @auto 1.6

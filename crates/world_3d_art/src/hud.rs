@@ -33,6 +33,7 @@ pub enum Panel {
 }
 #[derive(Component, PartialEq, Clone, Copy)]
 pub enum Label {
+    FlyingHelp,
     Count,
     Time,
     Phase,
@@ -525,7 +526,7 @@ pub fn setup(mut commands: Commands, server: Res<AssetServer>, host: Option<Res<
                 .with_child((Label::Time, faces.label("", 2.45, CREAM, true)));
         });
     commands.spawn((Panel::Instructions,Node{position_type:PositionType::Absolute,bottom:vh(3.4),width:percent(100.),justify_content:JustifyContent::Center,..default()}))
-        .with_child((plaque(INK,Node::default()),children![faces.label("W/S   Pitch      A/D   Roll      Q/E   Rudder      Shift/Ctrl   Power      F   Fire      M   Aim      C   Look      Z   Zoom      P   Pause",2.04,CREAM,false)]));
+        .with_child((plaque(INK,Node::default()),children![(Label::FlyingHelp,faces.label("",2.04,CREAM,false))]));
     commands
         .spawn((
             Panel::Feedback,
@@ -641,6 +642,7 @@ pub fn buttons(
     }
 }
 pub fn refresh(
+    bomber: Res<crate::Bomber>,
     f: Res<Flight>,
     mode: Res<GameMode>,
     moment: Res<DemoMoment>,
@@ -694,6 +696,8 @@ pub fn refresh(
     }
     for (field, mut text) in &mut fields {
         let s = match field {
+            Label::FlyingHelp if bomber.selected => bomber.hint().into(),
+            Label::FlyingHelp => "W/S   Pitch      A/D   Roll      Q/E   Rudder      Shift/Ctrl   Power      F   Fire      M   Aim      C   Look      Z   Zoom      P   Pause".into(),
             Label::Campaign => {
                 if menu.as_ref().is_some_and(|m| m.saved) {
                     "Continue".to_owned()

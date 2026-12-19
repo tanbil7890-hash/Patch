@@ -14,6 +14,8 @@ pub struct FlightMix {
     pub pursuit: f32,
     pub power: f32,
     pub active: bool,
+    /// Keep the musical layers while another aircraft supplies its own sound.
+    pub alternate_motor: bool,
 }
 
 /// One event per volley, including volleys during a demo battle.
@@ -122,6 +124,7 @@ impl FlightLoop {
                 };
                 (unit(intensity), master.music)
             }
+            Part::Motor if input.alternate_motor => (0., master.sfx),
             Part::Motor => {
                 let power = unit(input.power);
                 let speed = 0.84 + 0.46 * power;

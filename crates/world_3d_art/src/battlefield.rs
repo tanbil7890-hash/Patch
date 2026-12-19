@@ -134,7 +134,7 @@ fn margin(x: f32, z: f32) -> f32 {
     (x.abs() - EDGE_X).max(z.abs() - EDGE_Z)
 }
 
-fn soil(x: f32, z: f32) -> f32 {
+pub(crate) fn soil(x: f32, z: f32) -> f32 {
     let edge = margin(x, z);
     if edge <= 0. {
         return ground(x, z);
@@ -458,7 +458,7 @@ fn build(
         ..default()
     });
     let mut tile = |name: &'static str, mesh: Batch, material: &Handle<StandardMaterial>| {
-        commands.spawn((
+        let mut entity = commands.spawn((
             Name::new(name),
             Outskirts,
             Mesh3d(meshes.add(mesh.mesh())),
@@ -466,6 +466,7 @@ fn build(
             Visibility::Hidden,
             NotShadowCaster,
         ));
+        if name != "High cotton" { entity.insert(crate::coating::Landscape); }
     };
     for ix in -1..=1 {
         for iz in -1..=1 {

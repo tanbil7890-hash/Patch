@@ -1,4 +1,5 @@
 mod air_check;
+mod bomber_check;
 mod campaign;
 mod capture;
 mod courier_audio;
@@ -7,6 +8,7 @@ mod presentation_check;
 mod proof;
 mod story_check;
 mod takeover;
+mod turboprop;
 mod valley_assets;
 use bevy::prelude::*;
 use shared_core::config::PROJECT_NAME;

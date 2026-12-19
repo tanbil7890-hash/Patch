@@ -152,7 +152,7 @@ fn drive(
                     run.shot(&mut commands, &proof, label);
                 }
                 if age == 112 {
-                    keys.press(Enter);
+                    keys.press(KeyC);
                 }
             }
         }
@@ -200,6 +200,7 @@ fn drive(
             }
             if i == 0 {
                 if age == 14 {
+                    require!(!market.packed_snack, "C bought a snack on Continue");
                     run.continued = true;
                     run.holdings = market.holdings.iter().sum();
                     run.tier = combat.weapon_tier;

@@ -1,6 +1,6 @@
 # Galactose Galore -- World 1, Chapter 3: After the Raid.
 # Entry: `ch3_start` (card, then the existing `glaze_night_raid`).
-# `glaze_night_raid` jumps to `ch3_infirmary`; this chapter exits into `old_tart_story`.
+# `glaze_night_raid` leads through `ch3_raid_sky` into `ch3_infirmary`; this chapter exits into `old_tart_story`.
 # Format: crates/audio_narrative/STORY_FORMAT.md
 
 == ch3_start

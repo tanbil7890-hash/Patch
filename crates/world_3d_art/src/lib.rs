@@ -9,6 +9,12 @@ mod air_fx;
 mod air_hud;
 mod atlas;
 mod battlefield;
+mod bear;
+mod bomber;
+mod coating;
+mod dissolve;
+mod toffee;
+pub use bomber::{Bomber, CaramelImpact};
 mod skirmish;
 pub use air::{AirBattle, AirState};
 mod airframe;
@@ -62,6 +68,9 @@ impl Plugin for World3dArtPlugin {
         air_hud::install(app);
         evening::install(app);
         storybook::install(app);
+        bomber::install(app);
+        coating::install(app);
+        dissolve::install(app);
         app.init_resource::<Flight>()
             .init_resource::<CampaignView>()
             .init_resource::<HouseTargets>()
@@ -100,6 +109,7 @@ impl Plugin for World3dArtPlugin {
                     hud::buttons,
                     flight::drive,
                     storybook::stage,
+                    bomber::stage,
                     flight::animate,
                     effects::animate,
                     confection::light_cues,
