@@ -37,6 +37,8 @@ does the same thing interactively, once Shloak has given you SSH access.
 
 ## Requests
 <!-- add "- [ ] cargo ..." lines below this comment -->
+- [ ] cargo test -p gameplay_economy  (branch askar/rhythm-market — GlazeWave cue, ExitDemoRequested guard, sugar relief floor, 5 new headless edge-case tests)
+- [ ] cargo test --workspace  (branch askar/rhythm-market — verify all crate tests pass before merging to main)
 
 ## Results
 <!-- newest first; written by Shloak -->
