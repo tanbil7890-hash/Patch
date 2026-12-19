@@ -1,4 +1,4 @@
-# Sweets and Treats (working title)
+# Galactose Galore
 Roslyn Hackathon — 100% Rust / Bevy 0.20 rhythm action-RPG.
 
 See [PROJECT_PLAN.md](PROJECT_PLAN.md) for rules, roles and sync workflow.

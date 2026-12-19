@@ -1,10 +1,7 @@
-# `[PROJECT_NAME: Sweets and Treats]` — Master Project Plan & DevPost Playbook
+# `[PROJECT_NAME: Galactose Galore]` — Master Project Plan & DevPost Playbook
 
 > **⚠️ GLOBAL RENAME NOTICE (READ FIRST)**
-> **"Sweets and Treats"** is currently a working title matching the hackathon theme. Once we finalize our official game title, **update it everywhere simultaneously** using a global find-and-replace:
-> 1. **`crates/shared_core/src/config.rs`**: Update `pub const PROJECT_NAME: &str = "...";` (all window titles, HUD headers, and credits MUST read from this single constant).
-> 2. **`Cargo.toml`**: Update workspace metadata and binary display names.
-> 3. **Docs & Submission**: Update this `PROJECT_PLAN.md`, `README.md`, DevPost submission title, and the live presentation title slide.
+> **Official title: "Galactose Galore"** (finalized 2026-12-19; the hackathon theme is still "Sweets and Treats"). The title lives in one place, `crates/shared_core/src/config.rs` `PROJECT_NAME`: window titles, HUD headers, cards and credits must read it from there. Use "Galactose Galore" on DevPost, in the README and on the title slide.
 
 ---
 
