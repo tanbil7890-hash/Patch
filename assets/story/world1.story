@@ -340,4 +340,4 @@ Ralsei [worried]: You don't have to answer now. Sorry. Yes you do. Please answer
 @card
 @music end
 * End of World 1.
-* The cable touches the tallest smokestack. Somewhere inside the Sugar Moon, a bell rings every four minutes.
+* The cable is gone back up into the dark. Somewhere inside the Sugar Moon, a bell rings every four minutes.
