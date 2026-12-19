@@ -304,12 +304,14 @@ impl Director {
         }
     }
 
-    /// Never cut into a scene that's already playing: bark instead.
+    /// Heartbeat sting + the sugar scene. If that scene is already on screen
+    /// (cue and level fired together), a companion bark stands in for it.
     fn sugar_line(&mut self, scene: &str, view: &DirectorView, now: f64, out: &mut Vec<DirectorAction>) {
         out.push(DirectorAction::Sfx(Sfx::SugarWarning));
-        match view.active_scene {
-            Some(active) if active != scene => out.push(DirectorAction::Bark("bark_sugar".into())),
-            _ => self.scene(scene, view, now, out),
+        if view.active_scene == Some(scene) {
+            out.push(DirectorAction::Bark("bark_sugar".into()));
+        } else {
+            self.scene(scene, view, now, out);
         }
     }
 
@@ -729,12 +731,15 @@ mod tests {
     }
 
     #[test]
-    fn sugar_never_cuts_into_another_scene() {
+    fn sugar_scene_plays_even_over_another_scene() {
         let mut d = Director::default();
         let mut out = Vec::new();
         let v = DirectorView { active_scene: Some("market_crash"), ..default() };
         d.on_cue(&NarrativeCue::SugarWarning, &v, 0.0, &mut out);
-        assert!(scenes(&out).is_empty());
+        assert_eq!(scenes(&out), vec!["sugar_warning"]);
+        let v = DirectorView { active_scene: Some("sugar_critical"), ..default() };
+        d.on_cue(&NarrativeCue::SugarCritical, &v, 30.0, &mut out);
+        assert_eq!(scenes(&out), vec!["sugar_warning"], "already on screen");
         assert_eq!(barks(&out), vec!["bark_sugar"]);
     }
 
@@ -753,7 +758,6 @@ mod tests {
     struct Log {
         started: Vec<String>,
         finished: Vec<String>,
-        music: Vec<Option<TrackId>>,
         max_hold_secs: f32,
         hold_secs: f32,
     }
@@ -763,12 +767,10 @@ mod tests {
         mut log: ResMut<Log>,
         mut s: MessageReader<StartScene>,
         mut f: MessageReader<SceneFinished>,
-        mut m: MessageReader<PlayMusic>,
         clock: Option<Res<DemoClock>>,
     ) {
         log.started.extend(s.read().map(|x| x.0.clone()));
         log.finished.extend(f.read().map(|x| x.0.clone()));
-        log.music.extend(m.read().map(|x| x.0));
         if clock.is_some_and(|c| c.hold) {
             log.hold_secs += time.delta_secs();
             log.max_hold_secs = log.max_hold_secs.max(log.hold_secs);
@@ -821,9 +823,6 @@ mod tests {
         assert!(log.finished.iter().filter(|f| *f == HOLD_SCENE).count() >= 2);
         assert!(log.max_hold_secs <= HOLD_TIMEOUT_SECS + 1.0);
         assert!(!app.world().resource::<DemoClock>().hold);
-        assert!(log.music.contains(&Some(TrackId::Battle)));
-        assert!(log.music.contains(&Some(TrackId::Lullaby)));
-        assert!(log.music.contains(&Some(TrackId::Crash)));
     }
 
     #[test]

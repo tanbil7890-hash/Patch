@@ -255,6 +255,13 @@ impl StoryBook {
                 continue;
             }
 
+            if line == "@end" {
+                // Harmless anywhere: closes whatever is open.
+                let done = std::mem::replace(&mut block, Block::Ended);
+                finish_block(&mut book, done, &mut err);
+                continue;
+            }
+
             match &mut block {
                 Block::None => err(format!(
                     "`{}` is outside any scene (start one with `== scene_id`)",
@@ -282,9 +289,6 @@ impl StoryBook {
                 Block::Scene(scene) => {
                     if let Err(e) = parse_scene_statement(scene, line) {
                         err(e);
-                    } else if line == "@end" {
-                        let done = std::mem::replace(&mut block, Block::Ended);
-                        finish_block(&mut book, done, &mut err);
                     }
                 }
             }
@@ -419,9 +423,6 @@ fn finish_block(book: &mut StoryBook, block: Block, err: &mut impl FnMut(String)
 }
 
 fn parse_scene_statement(scene: &mut Scene, line: &str) -> Result<(), String> {
-    if line == "@end" {
-        return Ok(());
-    }
     if let Some(rest) = line.strip_prefix('@') {
         let (cmd, arg) = match rest.split_once(char::is_whitespace) {
             Some((c, a)) => (c, a.trim()),
@@ -767,6 +768,13 @@ Ralsei: That one was close...
             assert!(e.message.contains(needle), "{src:?} -> {e}");
             assert!(e.to_string().starts_with(&format!("line {line}:")));
         }
+    }
+
+    #[test]
+    fn end_is_harmless_anywhere() {
+        let b = StoryBook::parse("@end\n== a\n* x\n@end\n@end\n~~ p\nKid: hi\n@end\n== b\n* y\n").unwrap();
+        assert!(b.scene("a").is_some() && b.scene("b").is_some());
+        assert_eq!(b.bark_pool("p").unwrap().lines.len(), 1);
     }
 
     #[test]
