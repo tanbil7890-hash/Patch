@@ -58,7 +58,7 @@ impl Plugin for RecordPlugin {
         crate::proof::install(app, true);
         app.init_resource::<DemoClock>()
             .init_resource::<DemoMoment>()
-            .add_plugins((DialoguePlugin, DialogueUiPlugin, NarrativeDirectorPlugin));
+            .add_plugins((DialoguePlugin, DialogueUiPlugin, NarrativeDirectorPlugin, audio_narrative::captions::CaptionsPlugin));
         let Some(path) = env::var_os("PATCH_VIDEO_PIPE").map(PathBuf::from) else {
             error!("Missing PATCH_VIDEO_PIPE");
             app.add_systems(Startup, |mut exit: MessageWriter<AppExit>| {
