@@ -443,11 +443,13 @@ pub fn drive(
         view.plane_visible = false;
         view.camera = match *moment {
             DemoMoment::GingerbreadCollapse => {
-                let a = 1.2 - t * 0.082;
+                // Ease out before the orbit would cross the next cottage roof.
+                let travel = t.min(7.) + 2. * (1. - (-0.5 * (t - 7.).max(0.)).exp());
+                let a = 1.2 - travel * 0.082;
                 let pulse = (-3.8 * (t - 3.25).max(0.)).exp() * if t > 3.25 { 1. } else { 0. };
-                let r = 11.25 + 2.1 * (t * 0.37).cos();
+                let r = 11.25 + 2.1 * (travel * 0.37).cos();
                 look(
-                    HOUSE + Vec3::new(a.sin() * r, 4.85 + 2.1 * (t * 0.24).sin(), a.cos() * r),
+                    HOUSE + Vec3::new(a.sin() * r, 4.85 + 2.1 * (travel * 0.24).sin(), a.cos() * r),
                     HOUSE
                         + Vec3::Y
                             * (3.35 - 1.8 * ((t - 3.3) / 2.).clamp(0., 1.)
