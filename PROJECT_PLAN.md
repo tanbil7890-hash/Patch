@@ -60,7 +60,7 @@ We have worked extensively to obtain **official, project-specific permission** t
 | :--- | :--- | :--- | :--- | :--- |
 | **Billy** *(Comp 1)* | M4 MacBook Pro (macOS) | **Codex** | `world_3d_art` + main demo binary | **Demo Host.** AAA 3D models/assets, PBR shaders, lighting, nuclear/slime VFX, macOS fan-speed hook, final integration & profiling. |
 | **Shloak** *(Comp 2)* | Framework 13 (Fedora) | **Claude Max** (+ Chrome) | `audio_narrative` | Emotional storyline, Ralsei & Sour Patch dialogue systems, ElevenLabs music/voice/SFX pipeline (via Claude in Chrome), `bevy_kira_audio` beatmap sync. |
-| **Askar** *(Comp 3)* | Fedora Linux | **Antigravity Pro** | `gameplay_economy` | Rhythm combat judge & W1 nuclear candy alien encounters, Candy Trading Stock Market simulation & UI, Diabetes blood-sugar lose condition. |
+| **Askar** *(Comp 3)* | Arch Linux | **Antigravity Pro** | `gameplay_economy` | Rhythm combat judge & W1 nuclear candy alien encounters, Candy Trading Stock Market simulation & UI, Diabetes blood-sugar lose condition. |
 | **Jacob** *(Comp 4)* | Windows 11 | **Antigravity Pro** | `physics_destruction` | Realistic movement & flight physics (Avian/Rapier), destructible gingerbread house fracturing/debris, open-world chunk streaming & cross-platform QA. |
 
 ---
