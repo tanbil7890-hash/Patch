@@ -508,25 +508,24 @@ fn market_tick_system(
 
 fn market_world_reaction_system(
     mut collapsed: MessageReader<GingerbreadDestroyedEvent>,
-    mut cues_in: MessageReader<NarrativeCue>,
+    // Reading and writing the same message type in one system needs a
+    // ParamSet in Bevy 0.20 (otherwise B0002 panics at startup).
+    mut cues: ParamSet<(MessageReader<NarrativeCue>, MessageWriter<NarrativeCue>)>,
     mut market: ResMut<CandyMarket>,
-    mut cues_out: MessageWriter<NarrativeCue>,
 ) {
+    let saw_sugar_panic = cues
+        .p0()
+        .read()
+        .any(|cue| matches!(cue, NarrativeCue::SugarCritical));
+    if saw_sugar_panic {
+        market.apply_sugar_panic();
+    }
+
     let collapse_count = collapsed.read().count();
     for _ in 0..collapse_count {
         if let Some(crash_cue) = market.apply_gingerbread_destruction() {
-            cues_out.write(crash_cue);
+            cues.p1().write(crash_cue);
         }
-    }
-
-    let mut saw_sugar_panic = false;
-    for cue in cues_in.read() {
-        if matches!(cue, NarrativeCue::SugarCritical) {
-            saw_sugar_panic = true;
-        }
-    }
-    if saw_sugar_panic {
-        market.apply_sugar_panic();
     }
 }
 

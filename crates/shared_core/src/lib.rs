@@ -10,7 +10,7 @@ pub mod demo;
 
 use bevy::prelude::*;
 
-pub use demo::{DemoClock, DemoDirectorPlugin, DemoMoment};
+pub use demo::{DemoClock, DemoDirectorPlugin, DemoMoment, ExitDemoRequested};
 
 /// Registers every shared message and resource. Safe to add more than once.
 pub struct SharedCorePlugin;
@@ -21,6 +21,9 @@ impl Plugin for SharedCorePlugin {
             .add_message::<GingerbreadDestroyedEvent>()
             .add_message::<NarrativeCue>()
             .add_message::<CompanionLine>()
+            // Also registered by DemoDirectorPlugin; registering here too means
+            // crates can read it even when the demo director isn't loaded.
+            .add_message::<ExitDemoRequested>()
             .add_message::<DestroyAt>()
             .init_resource::<GameMode>()
             .init_resource::<SongPosition>()

@@ -115,7 +115,7 @@ fn sync_demo_moment_system(
     {
         tracker.crash_aftershock_sent = true;
         spikes.write(SugarSpikeEvent {
-            amount: 0.34,
+            amount: 0.42, // must push past CRITICAL_THRESHOLD (0.80) so the critical cue fires; DEMO_CRITICAL_CAP still clamps
             cause: "Post-crash glycemic surge".to_string(),
         });
     }
