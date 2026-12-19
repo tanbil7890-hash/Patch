@@ -17,7 +17,7 @@ Read PROJECT_PLAN.md first. The absolute latest deadline is 3:30 PM EST. It may 
 * When the toolchain allows it, run `cargo check --workspace --target aarch64-apple-darwin` before merging, and get Billy to run `cargo run -p game --release -- --demo` on the M4 after every merge to `main`.
 
 ## REMOTE BUILDS (for weak laptops)
-Need something compiled but your machine is too slow? Add `- [ ] cargo <check|test|build|clippy> ...` under **Requests** in `BUILD_REQUESTS.md` and push. A build bot compiles it on Shloak's desktop and pushes PASS/FAIL plus the output back into that file. Rules and the "which command when" table are in that file.
+Need something compiled but your machine is too slow? Add `- [ ] cargo <check|test|build|clippy> ...` under **Requests** in `BUILD_REQUESTS.md` and push. Then tell Shloak: Shloak compiles it on the desktop and writes PASS/FAIL plus the output back into that file. Rules and the "which command when" table are in that file.
 
 ## RULE: PULL IMMEDIATELY, ALWAYS (MANDATORY FOR ALL AI AGENTS)
 **Every AI agent (Claude, Codex, Antigravity, any other) MUST pull the latest `main` instantly and automatically, before every single action:** before reading code to plan, before every edit, before every build/test/run, before every commit and before every push. Use `git pull --rebase --autostash origin main`. Never work on a stale tree, never ask first. If the pull hits a conflict, resolve it right away (keep both sides' intent), re-run `cargo check --workspace`, then continue.

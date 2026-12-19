@@ -84,4 +84,4 @@ Compiled and tested on Shloak's desktop (rebased on `main`, including Billy's la
 
 ## Next time you need something compiled
 
-Use **`BUILD_REQUESTS.md`** at the repo root: add a line like `- [ ] cargo test -p gameplay_economy`, push, and the build bot compiles it on the desktop and pushes the result back within a couple of minutes. The table there says which command to use for which change.
+Use **`BUILD_REQUESTS.md`** at the repo root: add a line like `- [ ] cargo test -p gameplay_economy`, push, and tell Shloak: Shloak compiles it on the desktop and writes the result back into that file. The table there says which command to use for which change.
