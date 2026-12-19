@@ -25,6 +25,9 @@ pub struct Airframe {
     pub speed: f32,
     /// Persistent lever position, independent of instantaneous airspeed.
     pub throttle: f32,
+    /// The long-winged airframe retains the current flight path on selection.
+    pub(crate) heavy: bool,
+    pub(crate) levelled: bool,
     engine: f32,
     roll_rate: f32,
     elevator_rate: f32,
@@ -49,6 +52,8 @@ impl Airframe {
             bank: 0.0,
             speed: CRUISE,
             throttle,
+            heavy: false,
+            levelled: false,
             engine: throttle,
             roll_rate: 0.0,
             elevator_rate: 0.0,
@@ -81,20 +86,44 @@ impl Airframe {
         let approach =
             |x: f32, target: f32, rate: f32| x + (target - x) * (1.0 - (-rate * dt).exp());
 
-        self.throttle = (self.throttle + 0.58 * throttle * dt).clamp(0.0, 1.0);
-        self.engine = approach(self.engine, self.throttle, 8.0);
+        self.throttle = (self.throttle + (if self.heavy { 0.33 } else { 0.58 }) * throttle * dt)
+            .clamp(0.0, 1.0);
+        self.engine = approach(
+            self.engine,
+            self.throttle,
+            if self.heavy { 2.2 } else { 8.0 },
+        );
 
         // Angular inertia prevents a key press or release from snapping the
         // attitude. Releasing the ailerons levels along the shorter arc.
         let authority = (self.speed / CRUISE).sqrt().clamp(0.78, 1.08);
-        let level = (-1.8 * self.bank).clamp(-1.12, 1.12);
-        let roll_command = -roll * 1.98 * authority + level * (1.0 - roll.abs());
-        self.roll_rate = approach(self.roll_rate, roll_command, 7.5);
+        // A large transport seeks a bank angle, with a long roll-in and
+        // recovery. Do not inherit a fighter's roll command on the switch.
+        let roll_command = if self.heavy {
+            ((-roll * 0.79 - self.bank) * 1.52).clamp(-0.61, 0.61) * authority
+        } else {
+            let level = (-1.8 * self.bank).clamp(-1.12, 1.12);
+            -roll * 1.98 * authority + level * (1.0 - roll.abs())
+        };
+        self.roll_rate = approach(
+            self.roll_rate,
+            roll_command,
+            if self.heavy { 2.6 } else { 7.5 },
+        );
         self.bank = (self.bank + self.roll_rate * dt + PI).rem_euclid(TAU) - PI;
 
-        self.elevator_rate = approach(self.elevator_rate, 0.70 * pitch * authority, 6.0);
-        self.rudder_rate = approach(self.rudder_rate, 0.52 * rudder / authority, 4.5);
-        self.slip = approach(self.slip, 0.14 * rudder, 7.0);
+        let (elevator, yaw, response) = if self.heavy {
+            (0.285, 0.145, 2.35)
+        } else {
+            (0.70, 0.52, 6.0)
+        };
+        self.elevator_rate = approach(self.elevator_rate, elevator * pitch * authority, response);
+        self.rudder_rate = approach(self.rudder_rate, yaw * rudder / authority, response * 0.75);
+        self.slip = approach(
+            self.slip,
+            (if self.heavy { 0.055 } else { 0.14 }) * rudder,
+            response + 1.0,
+        );
 
         // Resolve lift and rudder acceleration perpendicular to the velocity.
         // Auto-trim supplies G*cos(pitch)/cos(bank) through moderate banks.
@@ -110,8 +139,13 @@ impl Airframe {
         let side = self.speed * self.rudder_rate;
         let normal = lift * cb + side * sb - gravity_normal;
         let lateral = -lift * sb + side * cb;
-        self.pitch = (self.pitch + dt * normal / self.speed).clamp(-MAX_PITCH, MAX_PITCH);
-        self.heading += dt * lateral / (self.speed * cp);
+        let limit = if self.heavy {
+            0.61_f32.max(self.pitch.abs() - dt * 0.28)
+        } else {
+            MAX_PITCH
+        };
+        self.pitch = (self.pitch + dt * normal / self.speed).clamp(-limit, limit);
+        self.heading += dt * lateral / (self.speed * cp) * if self.heavy { 0.50 } else { 1. };
 
         // Thrust balances quadratic drag at the selected trim speed. Loading
         // the wings and skidding add drag. Gravity converts altitude to speed.
@@ -141,6 +175,22 @@ mod tests {
         for _ in 0..steps {
             a.advance(DT, thrust, pitch, roll, rudder);
         }
+    }
+
+    #[test]
+    fn bomber_takes_longer_to_roll_and_can_climb_above_the_old_limit() {
+        let mut courier = Airframe::default();
+        let mut heavy = Airframe {
+            heavy: true,
+            ..courier
+        };
+        for plane in [&mut courier, &mut heavy] {
+            fly(plane, 80, [0., 0., 1., 0.]);
+        }
+        assert!(heavy.bank.abs() < 0.42 * courier.bank.abs());
+        assert!(heavy.heading.abs() < courier.heading.abs() * 0.40);
+        fly(&mut heavy, 3600, [1., 1., 0., 0.]);
+        assert!(heavy.pos.y > 150. && heavy.pos.is_finite());
     }
 
     #[test]

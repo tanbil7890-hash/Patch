@@ -387,8 +387,8 @@ fn place(node: &mut Node, p: Vec2) {
     node.top = px(p.y);
 }
 
-fn chart(node: &mut Node, p: Vec3) {
-    let position = |v: f32| percent((50. + v * (100. / 620.)).clamp(5., 95.));
+fn chart(node: &mut Node, p: Vec3, span: f32) {
+    let position = |v: f32| percent((50. + v * (50. / span)).clamp(5., 95.));
     node.left = position(p.x);
     node.top = position(p.z);
 }
@@ -445,6 +445,14 @@ fn refresh(
             .filter(|p| p.is_finite())
     };
     let atlas = battle.atlas;
+    // The stamp circuit still fills the chart at launch. Ease the scale
+    // out with distance, so the pilot never sticks to its edge out west.
+    let distance = f.air.pos.x.abs().max(f.air.pos.z.abs());
+    let span = if atlas.is_some() {
+        (distance + 90.).clamp(310., battle.limit() + 90.)
+    } else {
+        battle.limit()
+    };
     let fight = &battle.fight;
     let speed = f.air.speed * 2.4;
     let origin = view.plane.transform_point(Vec3::new(0., -0.29, -0.60));
@@ -572,7 +580,8 @@ fn refresh(
             }
             .into()),
             _ if !live => continue,
-            Shield if atlas.is_some() => set("Open skies".into()),
+            Shield if atlas.is_some() && bomber.gunning && !bomber.ready() => set("Tail burst".into()),
+            Shield if atlas.is_some() => set(crate::battlefield::district(f.air.pos).into()),
             Bar if atlas.is_some() => {
                 node.width = percent(12.5 * atlas.unwrap().count() as f32);
                 if let Some(mut bg) = bg { bg.0 = rgb(GOLD); }
@@ -630,13 +639,19 @@ fn refresh(
             Hint => {
                 let pos = f.air.pos;
                 let dir = view.plane.rotation * Vec3::NEG_Z;
-                let near_edge = 310. - (speed * 4.).max(65.);
+                // At full throttle the heavy airframe needs about 265 m
+                // for a quarter turn, plus time for the pilot to react.
+                let near_edge = battle.limit() - if f.air.heavy {
+                    (speed * 9.5).max(110.)
+                } else {
+                    (speed * 4.).max(65.)
+                };
                 let outward = (pos.x.abs() > near_edge && pos.x * dir.x > 0.)
                     || (pos.z.abs() > near_edge && pos.z * dir.z > 0.);
                 let hint =
-                    if pos.y < crate::battlefield::elevation(pos.x, pos.z) + 8. && dir.y <= 0. {
+                    if pos.y < crate::battlefield::floor(&f.air, pos) + 8. && dir.y <= 0. {
                         "Pull up   W"
-                    } else if pos.y > 89. && dir.y > 0. {
+                    } else if pos.y > 89. && dir.y > 0. && !f.air.heavy {
                         "Descend   S"
                     } else if outward {
                         "Turn back   Ctrl to slow"
@@ -661,13 +676,13 @@ fn refresh(
                 set(hint.into());
             }
             Player => {
-                chart(&mut node, view.plane.translation);
+                chart(&mut node, view.plane.translation, span);
                 transform.rotation = Rot2::radians(f.air.heading);
             }
             Blip(i) if atlas.is_some() => {
                 let map = atlas.unwrap();
                 display(&mut node, !map.found(i));
-                chart(&mut node, crate::atlas::SITES[i].1);
+                chart(&mut node, crate::atlas::SITES[i].1, span);
                 if let Some(mut bg) = bg {
                     bg.0 = rgb(if map.target == i { GOLD } else { MINT });
                 }
@@ -676,7 +691,7 @@ fn refresh(
                 let pilot = fight.pilots.get(i).filter(|p| p.hp > 0.);
                 display(&mut node, pilot.is_some());
                 if let Some(p) = pilot {
-                    chart(&mut node, p.pose.translation);
+                    chart(&mut node, p.pose.translation, span);
                     if let Some(mut bg) = bg {
                         bg.0 = rgb(if p.ally { MINT } else { RED });
                     }

@@ -176,6 +176,7 @@ fn spawn_kids(
         let color = (i * 2 + i / 5) % COLORS.len();
         let start = a;
         let mut kid = commands.spawn((
+            world_3d_art::Shelter,
             SourKid {
                 index: i,
                 role,

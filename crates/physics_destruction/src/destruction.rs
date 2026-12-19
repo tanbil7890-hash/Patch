@@ -1108,6 +1108,7 @@ pub fn spawn_house(
         .spawn((
             transform,
             Visibility::default(),
+            world_3d_art::Landscape,
             GingerbreadHouse {
                 pieces_total: n,
                 pieces_standing: n,

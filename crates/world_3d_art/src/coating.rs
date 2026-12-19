@@ -10,7 +10,29 @@ use bevy::{
 use std::collections::HashMap;
 
 #[derive(Component)]
-pub(super) struct Landscape;
+pub struct Landscape;
+
+/// Non-combatants and balloons leave the flight area during the blast.
+/// The raid in Story and the demo both keep their authored cast.
+#[derive(Component)]
+pub struct Shelter;
+fn shelter(
+    b: Res<Bomber>,
+    mut last: Local<bool>,
+    mut actors: Query<&mut Visibility, With<Shelter>>,
+) {
+    let away = b.visible && !b.scripted && (b.drop_position.is_some() || b.impact.is_some());
+    if away != *last {
+        *last = away;
+        for mut vis in &mut actors {
+            *vis = if away {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            };
+        }
+    }
+}
 #[derive(Component)]
 struct Original(Handle<StandardMaterial>);
 
@@ -29,7 +51,11 @@ type Frosted = ExtendedMaterial<StandardMaterial, Caramel>;
 pub(super) fn install(app: &mut App) {
     if app.is_plugin_added::<AssetPlugin>() {
         app.add_plugins(MaterialPlugin::<Frosted>::default())
-            .add_systems(Update, glaze.after(crate::WorldUpdate));
+            .add_systems(Startup, plain)
+            .add_systems(
+                Update,
+                (glaze, advance_floor, shelter).after(crate::WorldUpdate),
+            );
     }
 }
 
@@ -40,7 +66,7 @@ fn glaze(
     roots: Query<(), With<Landscape>>,
     parents: Query<&ChildOf>,
     normal: Query<(Entity, &MeshMaterial3d<StandardMaterial>), Without<Original>>,
-    coated: Query<(Entity, &Original)>,
+    coated: Query<(Entity, &Original, Has<MeshMaterial3d<Frosted>>)>,
     bases: Res<Assets<StandardMaterial>>,
     mut materials: ResMut<Assets<Frosted>>,
     mut cache: Local<HashMap<AssetId<StandardMaterial>, Handle<Frosted>>>,
@@ -56,7 +82,7 @@ fn glaze(
         if cache.is_empty() {
             return;
         }
-        for (id, base) in &coated {
+        for (id, base, _) in &coated {
             commands
                 .entity(id)
                 .remove::<(MeshMaterial3d<Frosted>, Original)>()
@@ -65,7 +91,19 @@ fn glaze(
         cache.clear();
         return;
     }
-    let wave = if let Some(p) = state.impact {
+    // Once the front reaches the horizon, stop drawing the original meshes
+    // entirely. Original stores the exact material to restore on restart.
+    let cleared = !state.scripted && state.coated();
+    if cleared {
+        for (id, _, drawn) in &coated {
+            if drawn {
+                commands.entity(id).remove::<MeshMaterial3d<Frosted>>();
+            }
+        }
+    }
+    let wave = if let Some(p) = state.impact.filter(|_| !state.scripted) {
+        Vec4::new(p.x, p.z, state.radius, -1.)
+    } else if let Some(p) = state.impact {
         Vec4::new(p.x, p.z, state.radius, if state.coated() { 1. } else { 0. })
     } else {
         Vec4::new(0., 0., -10., 0.)
@@ -95,9 +133,68 @@ fn glaze(
                 extension: Caramel { wave },
             })
         });
-        commands
-            .entity(entity)
+        let mut entity = commands.entity(entity);
+        entity
             .remove::<MeshMaterial3d<StandardMaterial>>()
-            .insert((Original(base.0.clone()), MeshMaterial3d(handle.clone())));
+            .insert(Original(base.0.clone()));
+        if !cleared {
+            entity.insert(MeshMaterial3d(handle.clone()));
+        }
+    }
+}
+
+// The shock front exposes a new, flat surface at the flight solver's datum.
+// Its world-space pattern stays fixed while the visible radius expands.
+#[derive(Component)]
+struct Plain;
+
+fn plain(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<Frosted>>,
+) {
+    commands.spawn((
+        Plain,
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(2., 2.))),
+        MeshMaterial3d(mats.add(Frosted {
+            base: StandardMaterial {
+                perceptual_roughness: 0.97,
+                ..default()
+            },
+            extension: Caramel {
+                wave: Vec4::new(0., 0., 0., -2.),
+            },
+        })),
+        Transform::default(),
+        bevy::light::NotShadowCaster,
+        Visibility::Hidden,
+    ));
+}
+
+fn advance_floor(
+    state: Res<Bomber>,
+    mut mats: ResMut<Assets<Frosted>>,
+    mut field: Query<(&MeshMaterial3d<Frosted>, &mut Transform, &mut Visibility), With<Plain>>,
+) {
+    for (handle, mut tf, mut vis) in &mut field {
+        let Some(p) = state
+            .impact
+            .filter(|_| state.visible && !state.scripted && state.radius > 0.)
+        else {
+            vis.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        vis.set_if_neq(Visibility::Inherited);
+        tf.set_if_neq(Transform::from_xyz(p.x, 0.06, p.z).with_scale(Vec3::new(
+            state.radius + 0.1,
+            1.,
+            state.radius + 0.1,
+        )));
+        let wave = Vec4::new(p.x, p.z, state.radius, -2.);
+        if mats.get(handle).is_some_and(|m| m.extension.wave != wave) {
+            if let Some(mut m) = mats.get_mut(handle) {
+                m.extension.wave = wave;
+            }
+        }
     }
 }

@@ -115,12 +115,12 @@ pub fn decorations(
         ..default()
     });
     commands.spawn((
-        Mesh3d(meshes.add(wires.mesh())),
+        crate::Landscape, Mesh3d(meshes.add(wires.mesh())),
         MeshMaterial3d(dark.clone()),
     ));
-    commands.spawn((Mesh3d(meshes.add(glass.mesh())), MeshMaterial3d(dark)));
+    commands.spawn((crate::Landscape, Mesh3d(meshes.add(glass.mesh())), MeshMaterial3d(dark)));
     commands.spawn((
-        Mesh3d(meshes.add(lights.mesh())),
+        crate::Landscape, Mesh3d(meshes.add(lights.mesh())),
         MeshMaterial3d(luminous),
         NotShadowCaster,
     ));
@@ -151,6 +151,7 @@ pub fn decorations(
     for _ in 0..24 {
         commands.spawn((
             Lantern,
+            crate::Landscape,
             Mesh3d(mote.clone()),
             MeshMaterial3d(glow.clone()),
             NotShadowCaster,

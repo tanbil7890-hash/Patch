@@ -153,12 +153,12 @@ fn river_lights(
         ..default()
     });
     commands.spawn((
-        Name::new("The towpath"),
+        crate::Landscape, Name::new("The towpath"),
         Mesh3d(meshes.add(iron.mesh())),
         MeshMaterial3d(brass),
     ));
     commands.spawn((
-        Name::new("Toffee lamps"),
+        crate::Landscape, Name::new("Toffee lamps"),
         Mesh3d(meshes.add(light.mesh())),
         MeshMaterial3d(lamp.clone()),
         NotShadowCaster,
@@ -207,7 +207,7 @@ fn river_lights(
     for i in 0..33 {
         let z = -75. + i as f32 * 4.7 + random.range(-1.55, 1.55);
         commands.spawn((
-            Mesh3d(mesh.clone()),
+            crate::Landscape, Mesh3d(mesh.clone()),
             MeshMaterial3d(lamp.clone()),
             Float {
                 home: Vec3::new(river(z) + random.range(-2.1, 2.1), 0.142, z),
@@ -231,7 +231,7 @@ fn river_lights(
     let mote = meshes.add(fleck.mesh());
     for _ in 0..108 {
         commands.spawn((
-            Mesh3d(mote.clone()),
+            crate::Landscape, Mesh3d(mote.clone()),
             MeshMaterial3d(lamp.clone()),
             Float {
                 home: Vec3::new(

@@ -1,5 +1,5 @@
-//! Open Skies uses the patrol map without a timer or enemy waves. Stamps
-//! can be collected in any order. Tab changes the navigation aid only.
+//! The central stamp circuit sits inside the wider Open Skies counties.
+//! No timer or waves. Collect in any order, and use Tab to move the guide.
 use bevy::prelude::*;
 pub const SITES: [(&str, Vec3); 8] = [
     ("Berry Bend", Vec3::new(0., 38., 35.)),
@@ -58,7 +58,7 @@ impl Atlas {
         }
         let (spot, mark) = SITES[self.target];
         format!(
-            "{}    {:.0} m    Alt {:.0} m",
+            "{}    {:.0} m    Gate {:.0} m",
             spot,
             pos.distance(mark),
             mark.y

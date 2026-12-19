@@ -511,10 +511,10 @@ pub(super) fn animate(
 ) {
     let age = state.age;
     let k = if state.wide { 1. } else { 0.47 };
-    let falling = state.drop_position.filter(|_| state.visible);
+    let falling = state.drop_position.filter(|_| state.visible && state.scripted);
     let impact = state
         .impact
-        .filter(|_| state.visible && (0.0..6.7).contains(&age));
+        .filter(|_| state.visible && state.scripted && (0.0..6.7).contains(&age));
     let show = falling.is_some() || impact.is_some();
     if !show && !*active {
         return;

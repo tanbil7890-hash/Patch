@@ -11,6 +11,11 @@ mod atlas;
 mod battlefield;
 mod bear;
 mod bomber;
+mod blast;
+mod contrails;
+mod interceptors;
+pub use interceptors::Pursuit;
+pub use coating::{Landscape, Shelter};
 mod coating;
 mod dissolve;
 mod toffee;
@@ -69,6 +74,9 @@ impl Plugin for World3dArtPlugin {
         evening::install(app);
         storybook::install(app);
         bomber::install(app);
+        interceptors::install(app);
+        contrails::install(app);
+        blast::install(app);
         coating::install(app);
         dissolve::install(app);
         app.init_resource::<Flight>()

@@ -250,6 +250,7 @@ pub fn village(
     .enumerate()
     {
         commands.spawn((
+            crate::Shelter,
             model(&server, "balloon"),
             Transform::from_translation(*base),
             Balloon {

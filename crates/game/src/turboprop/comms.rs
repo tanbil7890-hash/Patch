@@ -1,0 +1,260 @@
+//! Event-driven Tu-95 mix. Original radio phrases rendered offline with
+//! eSpeak NG (two Russian voices), handset filtering and squelch.
+use super::{noise, Clips, RATE, TAU};
+use audio_narrative::music::AudioMix;
+use bevy::{
+    audio::{AudioPlayer, PlaybackSettings, Volume},
+    prelude::*,
+};
+use world_3d_art::{Bomber, Flight, Page, Pursuit};
+
+// Two alternating reports, an approaching jet and the long low-frequency
+// release. Keep the transient in the middle of the stereo image so a laptop
+// still carries the attack if the two channels are summed.
+pub(super) fn effects() -> impl Iterator<Item = Vec<f32>> {
+    [burst(0), burst(1), flyby(), thunder()].into_iter()
+}
+fn burst(side: usize) -> Vec<f32> {
+    let mut seed = 0x10203 + side as u32;
+    let mut out = vec![0.; RATE * 3];
+    for i in 0..8 {
+        let start = (RATE as f32 * (0.012 + i as f32 * 0.077 + noise(&mut seed) * 0.003)) as usize;
+        let pitch = 1. + noise(&mut seed) * 0.11;
+        let mut body = 0.;
+        let mut mid = 0.;
+        for frame in 0..RATE * 7 / 10 {
+            let t = frame as f32 / RATE as f32;
+            let wind = noise(&mut seed);
+            body += 0.044 * (wind - body);
+            mid += 0.32 * (wind - mid);
+            let crack = (wind - mid) * (-t * 135.).exp() * 0.83;
+            let recoil = (TAU * pitch * (83. * t + 1.38 * (1. - (-t * 141.).exp()))).sin()
+                * (-t * 44.).exp();
+            let bolt = (TAU * t * 1920. * pitch).sin() * (-((t - 0.026) * 195.).abs()).exp();
+            let tail = body * (1. + 0.18 * (t * 41.).cos()) * (-t * 8.3).exp();
+            let shot = (1. - (-t * 2600.).exp())
+                * (crack
+                    + 0.81 * recoil
+                    + mid * 0.80 * (-t * 31.).exp()
+                    + 0.16 * bolt
+                    + 1.23 * tail);
+            for c in 0..2 {
+                let near = c == (i + side) % 2;
+                let direct = start + frame + if near { 0 } else { 12 };
+                out[direct * 2 + c] += shot * if near { 1. } else { 0.73 };
+                out[(direct + 1925 + c * 224) * 2 + c] += shot * 0.14;
+            }
+        }
+    }
+    out.iter_mut().for_each(|s| *s = (*s * 1.12).tanh() * 0.91);
+    out
+}
+fn flyby() -> Vec<f32> {
+    let mut seed = 0x42344;
+    let mut out = Vec::with_capacity(4 * RATE);
+    let (mut wind, mut p) = (0., 0.);
+    for frame in 0..RATE * 2 {
+        let t = frame as f32 / RATE as f32;
+        let x = (t - 0.48) * 5.;
+        let n = noise(&mut seed);
+        wind += 0.12 * (n - wind);
+        p += TAU * (535. - 219. * x.tanh()) / RATE as f32;
+        let a = (t * 6.).min(1.) * ((2. - t) * 4.).min(1.) / (1. + x * x);
+        let s = a * (wind * 1.5 + n * 0.106 + 0.094 * p.sin() + 0.047 * (p * 2.01).sin());
+        out.extend([s * (1. - x.tanh() * 0.55), s * (1. + x.tanh() * 0.55)]);
+    }
+    out
+}
+fn thunder() -> Vec<f32> {
+    let mut seed = 0xad427;
+    let mut out = Vec::with_capacity(RATE * 13);
+    let (mut bass, mut mid, mut deep, mut air) = (0., 0., 0., 0.);
+    for i in 0..RATE * 13 / 2 {
+        let t = i as f32 / RATE as f32;
+        let w = noise(&mut seed);
+        bass += 0.019 * (w - bass);
+        deep += 0.006 * (bass - deep);
+        mid += 0.149 * (w - mid);
+        air += 0.0015 * (w - air);
+        let envelope = (1. - (-t * 570.).exp()) * ((6.5 - t) / 1.2).clamp(0., 1.);
+        let crack = (w * 0.50 + mid * 1.6) * (-t * 10.).exp();
+        let pulse = TAU * (39. * t + 2.8 * (1. - (-t * 24.).exp()) + 0.007 * air);
+        let punch = (pulse.sin() * 0.81 + (1.99 * pulse).sin() * 0.44) * (-t * 2.6).exp();
+        let billow = 1. + 0.23 * (t * 9.3).sin() + 0.14 * (t * 19.8 + 1.47).cos();
+        let rumble = ((bass - deep) * 3.8 + deep * 6.1) * billow * (-t * 0.49).exp();
+        let shock = (mid * 1.28 + bass * 3.3) * (-t * 1.8).exp();
+        let growl =
+            ((TAU * t * 63.).sin() + 0.7 * (TAU * t * 90.).sin()) * 0.148 * (-t * 0.84).exp();
+        let src = (crack + punch + shock + rumble + growl) * envelope;
+        for c in 0..2 {
+            let mut x = src;
+            for (frames, mix) in [
+                (8294 + c * 1283, 0.34),
+                (19980 - c * 726, 0.22),
+                (38080 + c * 1812, 0.156),
+            ] {
+                if i >= frames {
+                    x += mix * out[(i - frames) * 2 + c];
+                }
+            }
+            out.push(0.97 * (x * 1.65_f32).tanh() * ((6.5 - t) * 1.7).min(1.));
+        }
+    }
+    out
+}
+
+#[derive(Resource)]
+pub(super) struct Voices([Handle<AudioSource>; 8]);
+
+pub(super) fn prepare(mut commands: Commands, server: Res<AssetServer>) {
+    commands.insert_resource(Voices(std::array::from_fn(|i| {
+        server.load(format!("audio/crew/{i}.ogg"))
+    })));
+}
+#[derive(Component)]
+pub(crate) struct Voice;
+#[derive(Component)]
+pub(crate) struct Report;
+#[derive(Default)]
+pub(super) struct Radio {
+    elapsed: f32,
+    next: f32,
+    schedule: u32,
+    last_burst: u32,
+    last_pass: u32,
+    dropped: bool,
+    struck: bool,
+    post_impact: bool,
+    crossed: bool,
+    last_age: f32,
+}
+
+impl Radio {
+    fn update(&mut self, b: &Bomber, patrol: &Pursuit, dt: f32) -> Option<usize> {
+        self.elapsed += dt;
+        let line = if b.impact.is_some() && !self.struck {
+            self.struck = true;
+            self.dropped = true;
+            self.next = self.elapsed + 1.48;
+            self.post_impact = true;
+            return None;
+        } else if b.drop_position.is_some() && !self.dropped {
+            self.dropped = true;
+            5
+        } else if self.elapsed < self.next {
+            return None;
+        } else if std::mem::take(&mut self.post_impact) {
+            self.schedule = 2;
+            6
+        } else if b.contrails && !self.crossed {
+            self.crossed = true;
+            4
+        } else {
+            self.schedule += 1;
+            match self.schedule {
+                1 => 0,
+                2 => 1,
+                n if n % 3 == 0 => 2,
+                n if n % 3 == 1 && patrol.repelled > 0 => 3,
+                _ => 7,
+            }
+        };
+        self.next = self.elapsed
+            + match line {
+                0 => 3.65,
+                1 => 7.75,
+                5 => 6.,
+                _ => 10.4,
+            };
+        Some(line)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn mix(
+    mut cmd: Commands,
+    clips: Option<Res<Clips>>,
+    voices: Res<Voices>,
+    b: Res<Bomber>,
+    f: Res<Flight>,
+    patrol: Res<Pursuit>,
+    master: Res<AudioMix>,
+    mut radio: Local<Radio>,
+    playing: Query<(Entity, Has<Voice>), Or<(With<Voice>, With<Report>)>>,
+) {
+    let Some(clips) = clips else {
+        return;
+    };
+    // Strictly scoped to the selected aircraft. In particular no Story,
+    // live presentation, or ordinary flight can hear the radio.
+    if !b.visible || !b.selected || f.page != Page::Flying {
+        for (e, _) in &playing {
+            cmd.entity(e).try_despawn();
+        }
+        if !b.visible || !b.selected {
+            *radio = default();
+        }
+        return;
+    }
+    let gain = master.sfx.clamp(0., 1.);
+    let dt = (f.course_time - radio.last_age).clamp(0., 0.15);
+    radio.last_age = f.course_time;
+    if radio.elapsed == 0. && b.impact.is_some() && b.age > 0.1 {
+        radio.struck = true; // switching back over an already flattened map
+        radio.dropped = true;
+    }
+    let impact = b.impact.is_some() && !radio.struck;
+    let line = radio.update(&b, &patrol, dt);
+    if impact || line.is_some() {
+        for (e, voice) in &playing {
+            if voice || impact {
+                cmd.entity(e).try_despawn();
+            }
+        }
+    }
+    if let Some(index) = line {
+        cmd.spawn((
+            Voice,
+            AudioPlayer::new(voices.0[index].clone()),
+            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(gain * 0.29)),
+        ));
+    }
+    let mut sound = |index: usize, level: f32, rate: f32| {
+        cmd.spawn((
+            Report,
+            AudioPlayer::new(clips.0[index].clone()),
+            PlaybackSettings::DESPAWN
+                .with_volume(Volume::Linear(gain * level))
+                .with_speed(rate),
+        ));
+    };
+    if impact {
+        sound(9, 0.87, 1.);
+    }
+    if patrol.bursts != radio.last_burst && (!radio.struck || b.age > 1.1) {
+        sound(
+            6 + (patrol.bursts as usize % 2),
+            0.42,
+            0.97 + 0.02 * (patrol.bursts % 4) as f32,
+        );
+    }
+    if patrol.swoops != radio.last_pass && (!radio.struck || b.age > 1.1) {
+        sound(8, 0.24, 1.);
+    }
+    radio.last_burst = patrol.bursts;
+    radio.last_pass = patrol.swoops;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reports_and_boom_decay_without_clipping() {
+        for x in effects() {
+            assert!(x.len().is_multiple_of(2) && x.iter().all(|v| v.is_finite()));
+            let peak = x.iter().map(|s| s.abs()).fold(0., f32::max);
+            assert!(peak > 0.45 && peak <= 1.25, "peak {peak}");
+            assert!(x[x.len() - 30..].iter().all(|s| s.abs() < 0.02));
+        }
+    }
+}

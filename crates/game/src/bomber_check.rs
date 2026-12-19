@@ -7,7 +7,10 @@ use bevy::{
     time::TimeUpdateStrategy,
 };
 use std::{env, fs, io::Read, path::PathBuf, time::Duration};
-use world_3d_art::{AirBattle, AirState, Bomber, Flight, Page};
+use world_3d_art::{AirBattle, AirState, Bomber, Flight, Page, Pursuit};
+
+// Eight per drop, then a flyby, climb and high-altitude cruise on the second Atlas run.
+const EXPECTED_SHOTS: usize = 2 * 8 + 3;
 
 pub fn install(app: &mut App) {
     let Some(dir) = env::var_os("PATCH_BOMBER_TEST").map(PathBuf::from) else {
@@ -62,13 +65,17 @@ enum Step {
     Falling,
     PauseDrop,
     Landing,
+    Flash,
     Expanding,
     Spreading,
     PauseCoating,
+    Cloud,
     Coating,
     Coast,
     AfterCoast,
     Restart,
+    Climb,
+    LevelOff,
     NormalFire,
     Leave,
     Home,
@@ -82,12 +89,14 @@ struct Run {
     saved: usize,
     dark: bool,
     engine_seen: bool,
+    radio_seen: bool,
+    guns_heard: bool,
     turn_heard: bool,
     route: Route,
     step: Step,
     age: u32,
     total: u32,
-    frozen: (Option<Vec3>, f32, f32, f32),
+    frozen: (Option<Vec3>, f32, f32, f32, (u32, u32, u32, bool)),
     impact_time: f32,
     partial_radius: f32,
 }
@@ -138,7 +147,7 @@ impl Run {
     }
 
     fn valid_pngs(&self) -> bool {
-        self.shots.len() == 12
+        self.shots.len() == EXPECTED_SHOTS
             && self.shots.iter().all(|path| {
                 let mut header = [0; 24];
                 let valid = fs::metadata(path).is_ok_and(|file| file.len() >= 32_000)
@@ -159,6 +168,7 @@ impl Run {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn drive(
     proof: Res<ProofTarget>,
     mut commands: Commands,
@@ -167,11 +177,16 @@ fn drive(
     battle: Res<AirBattle>,
     flight: Res<Flight>,
     bomb: Res<Bomber>,
+    pursuit: Res<Pursuit>,
     engines: Query<Option<&bevy::audio::AudioSink>, With<crate::turboprop::Motor>>,
     flex: Query<(), With<crate::turboprop::Strain>>,
+    radio: Query<Option<&bevy::audio::AudioSink>, With<crate::turboprop::comms::Voice>>,
+    reports: Query<&bevy::audio::AudioSink, With<crate::turboprop::comms::Report>>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    use KeyCode::{Digit5, Escape, KeyA, KeyF, KeyO, KeyP, KeyR, ShiftLeft, ShiftRight, Space};
+    use KeyCode::{
+        Digit5, Escape, KeyA, KeyF, KeyO, KeyP, KeyR, KeyW, ShiftLeft, ShiftRight, Space,
+    };
     use Step::*;
     if engines.iter().flatten().count() == 2 && !run.engine_seen {
         info!("Tu-95 propeller and turbine sinks active");
@@ -199,7 +214,17 @@ fn drive(
         && bomb.impact.is_none()
         && !bomb.coated()
         && bomb.radius == 0.;
-    let idle = !bomb.selected && blank;
+    let passes = (
+        pursuit.bursts,
+        pursuit.swoops,
+        pursuit.repelled,
+        pursuit.gunning,
+    );
+    let idle = !bomb.selected
+        && blank
+        && !bomb.contrails
+        && passes == (0, 0, 0, false)
+        && !bomb.flattened_at(Vec3::ZERO);
     let home = flight.page == Page::Title
         && battle.state == AirState::Off
         && battle.atlas.is_none()
@@ -229,10 +254,27 @@ fn drive(
             }
         };
     }
+    if !armed {
+        require!(radio.is_empty(), "radio outside active bomber");
+    }
+    if !run.radio_seen && radio.iter().flatten().next().is_some() {
+        run.radio_seen = true;
+        info!("Tu-95 Russian flight radio active");
+    }
+    if !run.guns_heard && bomb.impact.is_none() && !reports.is_empty() {
+        run.guns_heard = true;
+        info!("Tu-95 defensive reports active");
+    }
+    if run.step == Finish && run.engine_seen {
+        require!(
+            run.radio_seen && run.guns_heard,
+            "missing radio or gun audio"
+        );
+    }
     let shot = |run: &mut Run, commands: &mut Commands, atlas, courier| {
         run.capture(commands, &proof, if wide { atlas } else { courier });
     };
-    require!(run.total < 1_500, "walkthrough timeout");
+    require!(run.total < 2_100, "walkthrough timeout");
     require!(!run.dark, "black screenshot");
     require!(
         flight.air.pos.is_finite() && bomb.age.is_finite() && bomb.radius.is_finite(),
@@ -246,7 +288,7 @@ fn drive(
     }
     if matches!(
         run.step,
-        Expanding | Spreading | Coating | Coast | AfterCoast
+        Flash | Expanding | Spreading | Cloud | Coating | Coast | AfterCoast
     ) {
         require!(
             armed && bomb.impact.is_some_and(|p| p.is_finite()),
@@ -256,7 +298,7 @@ fn drive(
         require!((elapsed - bomb.age).abs() < 0.09, "effect timer drift");
         require!(
             elapsed < 3.65 || bomb.coated(),
-            "map not coated after 3.6 seconds"
+            "map not flattened after 3.6 seconds"
         );
     }
 
@@ -313,6 +355,10 @@ fn drive(
         Switched => {
             require!(armed && blank, "switch failed or dropped early");
             if t == 14 {
+                require!(
+                    pursuit.gunning && pursuit.bursts == 1 && pursuit.repelled == 0,
+                    "the tail gunner did not engage the first Sabre"
+                );
                 shot(&mut run, &mut commands, "open-switched", "free-switched");
             }
             if t == 19 {
@@ -326,6 +372,10 @@ fn drive(
                 "drop missing or premature impact"
             );
             if t == 19 {
+                require!(
+                    pursuit.repelled == 1 && pursuit.swoops == 1,
+                    "missing first smoking breakaway"
+                );
                 shot(&mut run, &mut commands, "open-falling", "free-falling");
             }
             if t == 21 {
@@ -343,6 +393,7 @@ fn drive(
                 bomb.age,
                 bomb.radius,
                 flight.course_time,
+                passes,
             );
             if t == 1 {
                 run.frozen = snapshot;
@@ -356,7 +407,7 @@ fn drive(
                 let next = if run.step == PauseDrop {
                     Landing
                 } else {
-                    Coating
+                    Cloud
                 };
                 run.advance(next);
             }
@@ -368,7 +419,18 @@ fn drive(
                     p.is_finite() && bomb.age < 0.1 && bomb.drop_position.is_none(),
                     "invalid impact"
                 );
+                require!(
+                    bomb.flattened_at(p) && !bomb.flattened_at(p + Vec3::X * 80.),
+                    "impact did not begin at the touchdown point"
+                );
                 run.impact_time = flight.course_time - bomb.age;
+                run.advance(Flash);
+            }
+        }
+        Flash => {
+            // Sample the falling edge, after the near-white peak.
+            if bomb.age >= 0.32 {
+                shot(&mut run, &mut commands, "open-flash", "free-flash");
                 run.advance(Expanding);
             }
         }
@@ -377,6 +439,12 @@ fn drive(
                 require!(
                     !bomb.coated() && bomb.radius > 0.,
                     "expected partial spread"
+                );
+                let center = bomb.impact.unwrap();
+                require!(
+                    bomb.flattened_at(center + Vec3::X * (bomb.radius - 1.))
+                        && !bomb.flattened_at(center + Vec3::X * (bomb.radius + 1.)),
+                    "flattening did not follow the shockwave"
                 );
                 shot(&mut run, &mut commands, "open-spread", "free-spread");
                 run.partial_radius = bomb.radius;
@@ -390,8 +458,20 @@ fn drive(
                 run.advance(PauseCoating);
             }
         }
+        Cloud => {
+            if bomb.age >= 1.48 {
+                shot(&mut run, &mut commands, "open-mushroom", "free-mushroom");
+                run.advance(Coating);
+            }
+        }
         Coating => {
             if bomb.age >= 4.2 {
+                let edge = if wide { 1_200. } else { 55. };
+                require!(
+                    bomb.flattened_at(Vec3::new(edge, 0., -edge))
+                        && bomb.flattened_at(Vec3::new(-edge, 0., edge)),
+                    "map corners survived the wave"
+                );
                 require!(
                     bomb.coated() && bomb.radius > run.partial_radius,
                     "spread did not expand"
@@ -401,14 +481,18 @@ fn drive(
             }
         }
         Coast => {
-            if wide && (4..=19).contains(&t) {
+            if wide && (4..=40).contains(&t) {
                 keys.press(KeyA);
                 keys.press(ShiftLeft);
             }
-            if wide && t == 40 && run.engine_seen {
+            if wide && t == 54 && run.engine_seen {
                 require!(run.turn_heard, "bank did not trigger a creak");
             }
             if bomb.age >= 7.4 {
+                require!(
+                    pursuit.bursts >= 3 && pursuit.swoops >= 2 && pursuit.repelled >= 2,
+                    "pursuit did not replenish after the initial pass"
+                );
                 shot(&mut run, &mut commands, "open-coast", "free-coast");
                 run.advance(AfterCoast);
             }
@@ -425,6 +509,45 @@ fn drive(
                 "R did not reset Open Skies"
             );
             if t == 6 {
+                keys.press(ShiftLeft);
+                keys.press(Digit5);
+                run.advance(Climb);
+            }
+        }
+        Climb => {
+            require!(
+                wide && armed && blank && t <= 420,
+                "climb stalled or hit the old ceiling"
+            );
+            if t == 38 {
+                require!(
+                    pursuit.swoops == 1 && pursuit.repelled == 1,
+                    "missing Sabre flyby on restart"
+                );
+                run.capture(&mut commands, &proof, "open-flyby");
+            }
+            if flight.air.pos.y >= 140. {
+                info!("Climbed to {:.1} m", flight.air.pos.y);
+                run.capture(&mut commands, &proof, "open-high");
+                run.advance(LevelOff);
+            } else if t >= 42 {
+                keys.press(ShiftLeft);
+                keys.press(KeyW);
+            }
+        }
+        LevelOff => {
+            require!(
+                armed && blank && flight.air.pos.y > 120.,
+                "flight lost above cloud level"
+            );
+            if t == 72 {
+                require!(
+                    bomb.contrails && pursuit.bursts >= 2,
+                    "missing contrails or high-altitude pursuit"
+                );
+                run.capture(&mut commands, &proof, "open-contrails");
+            }
+            if t == 78 {
                 keys.press(Escape);
                 run.advance(Leave);
             }
@@ -475,7 +598,7 @@ fn drive(
             require!(home, "title did not persist");
             if run.saved == run.shots.len() {
                 require!(run.valid_pngs(), "invalid PNG set");
-                info!("Bomber PASS: Open Skies, Free Flight, pauses, resets and normal Space firing. 12 screenshots in {}",run.dir.display());
+                info!("Bomber PASS: pursuit, contrails, shockwave, pauses, resets and ordinary Space firing. {} screenshots in {}", run.saved,run.dir.display());
                 exit.write(AppExit::Success);
             }
         }

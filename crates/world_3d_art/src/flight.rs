@@ -118,7 +118,7 @@ impl Flight {
     }
     pub fn warning(&self) -> bool {
         let p = self.air.pos;
-        p.x.abs() > 40. || p.z > 82. || p.y > 36.
+        p.x.abs() > 40. || p.z > 82. || (!self.air.heavy && p.y > 36.)
     }
     fn step(&mut self, dt: f32, controls: Controls) {
         // Limit angular steps and collision segments even on a slow display.
@@ -154,8 +154,8 @@ impl Flight {
             self.passed += 1;
             self.feedback = 0.88;
         }
-        let ground_contact = p.y <= ground(p.x, p.z).max(0.) + 0.77;
-        if ground_contact || p.x.abs() > 56. || p.y > 49. || p.z > 96. || p.z <= END {
+        let ground_contact = p.y <= (if self.air.levelled { 0. } else { ground(p.x, p.z).max(0.) }) + 0.77;
+        if ground_contact || p.x.abs() > 56. || (!self.air.heavy && p.y > 49. && old.y <= 49.) || p.z > 96. || p.z <= END {
             self.finish = if ground_contact {
                 Finish::Ground
             } else if p.z <= END {
@@ -401,6 +401,8 @@ pub fn drive(
         }
     }
     bomber.controls(f, &patrol, &keys, !demo && !campaign.active && !talking);
+    f.air.heavy = bomber.selected && bomber.visible;
+    f.air.levelled = bomber.flattened_at(f.air.pos);
     f.was_demo = demo;
     if demo || f.page != Page::Paused {
         f.seconds += dt;

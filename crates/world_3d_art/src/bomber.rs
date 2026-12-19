@@ -12,6 +12,8 @@ pub struct Bomber {
     pub visible: bool,
     pub(crate) scripted: bool,
     pub selected: bool,
+    pub(crate) gunning: bool,
+    pub contrails: bool,
     pub wide: bool,
     pub drop_position: Option<Vec3>,
     pub impact: Option<Vec3>,
@@ -36,7 +38,7 @@ pub(super) fn surface(wide: bool, x: f32, z: f32) -> f32 {
 fn reach(point: Vec3, wide: bool) -> f32 {
     // Include the outer skirt beyond the playable airfields and valley.
     let span = if wide {
-        Vec2::splat(710.)
+        Vec2::splat(battlefield::OPEN_SKIRT)
     } else {
         Vec2::new(170., 185.)
     };
@@ -44,6 +46,18 @@ fn reach(point: Vec3, wide: bool) -> f32 {
 }
 
 impl Bomber {
+    pub(super) fn travel(&self) -> Vec3 {
+        self.velocity.normalize_or(Vec3::NEG_Y)
+    }
+
+    pub fn flattened_at(&self, p: Vec3) -> bool {
+        !self.scripted
+            && self.visible
+            && self.impact.is_some_and(|origin| {
+                self.coated() || p.xz().distance_squared(origin.xz()) <= self.radius * self.radius
+            })
+    }
+
     pub fn coated(&self) -> bool {
         self.impact.is_some() && self.age >= SPREAD
     }
@@ -54,13 +68,17 @@ impl Bomber {
 
     pub(crate) fn hint(&self) -> &'static str {
         if self.ready() {
-            "Tu-95     ·     Space   Drop caramel bomb"
+            if self.gunning {
+                "Tu-95   ·   Tail guns firing   ·   Space   Drop nuke"
+            } else {
+                "Tu-95   ·   Auto gunners   ·   Space   Drop nuke"
+            }
         } else if self.drop_position.is_some() {
-            "Tu-95     ·     Caramel away"
+            "Tu-95     ·     Bomb away"
         } else if !self.coated() {
-            "Tu-95     ·     Caramel wave"
+            "Tu-95     ·     Shockwave"
         } else {
-            "Tu-95     ·     Map caramelized     ·     R   Restart"
+            "Tu-95     ·     Valley flattened     ·     R   Restart"
         }
     }
 
@@ -135,7 +153,12 @@ impl Bomber {
             let t = (self.age / SPREAD).min(1.);
             // A soft start keeps the nearby buildings in the moving front
             // long enough to see the syrup climb their walls.
-            self.radius = self.max_radius * t * (0.13 + 0.87 * t);
+            self.radius = if self.scripted {
+                self.max_radius * t * (0.13 + 0.87 * t)
+            } else {
+                let local = if self.wide { 58. } else { 26. };
+                local * self.age.min(SPREAD) + (self.max_radius - local * SPREAD) * t.powi(4)
+            };
         }
     }
 }
@@ -328,8 +351,39 @@ pub(super) fn stage(
         let scale = if b.wide { 2.3 } else { 1. };
         eye += k * scale * (Vec3::Y * 7. + side * 6.);
         target = target.lerp(p + Vec3::Y * (scale * 1.2), k * 0.75);
+        if b.impact.is_some() && !keys.pressed(KeyCode::KeyC) {
+            // Cross to the side under the single flash. The flight path
+            // intersects the top of the plume, so a downward chase shot
+            // would otherwise spend the whole reveal inside the cloud.
+            let ease = |t: f32| {
+                let s = t.clamp(0., 1.);
+                s * s * (3. - 2. * s)
+            };
+            let show =
+                ease(b.age / 0.13) * (1. - ease((b.age - 1.77) / 1.85)) * (1. - f.chase.zoom);
+            let size = if b.wide { 1. } else { 0.54 };
+            let dir = (b.velocity * Vec3::new(1., 0., 1.)).normalize_or(Vec3::NEG_Z);
+            let across = dir.cross(Vec3::Y);
+            let rise = 1. - (-b.age * 0.69).exp();
+            let center = Vec3::new(p.x, 0., p.z);
+            let wide = center
+                + size
+                    * (across * (52. + 38. * rise) - dir * (27. - 4. * rise)
+                        + Vec3::Y * (20. + 20. * rise));
+            eye = eye.lerp(wide, show);
+            eye.y += size * 32. * show * (1. - show);
+            target = target.lerp(center + size * Vec3::Y * (4. + 25. * rise), show);
+        }
     }
-    eye.y = eye.y.max(surface(b.wide, eye.x, eye.z) + 1.1);
+    eye.y = eye.y.max(if b.flattened_at(eye) {
+        1.1
+    } else {
+        surface(b.wide, eye.x, eye.z) + 1.1
+    });
+    if b.impact.is_some() && b.age < 1.7 {
+        let shake = (1. - b.age / 1.7).powi(2);
+        eye += shake * Vec3::new(0.15 * (73. * b.age).sin(), 0.21 * (53. * b.age).sin(), 0.);
+    }
     let forward = (target - eye).normalize_or(Vec3::NEG_Z);
     if forward.y.abs() < 0.9999 {
         view.camera = Transform::from_translation(eye).looking_to(forward, Vec3::Y);

@@ -67,6 +67,10 @@ impl AirBattle {
         self.state != AirState::Off
     }
 
+    pub(crate) fn limit(&self) -> f32 {
+        if self.atlas.is_some() { battlefield::OPEN_LIMIT } else { 310. }
+    }
+
     fn launch(&mut self, f: &mut Flight) {
         if self.atlas.is_some() {
             self.atlas = Some(default());
@@ -149,9 +153,13 @@ impl AirBattle {
                 (f.prop_angle + h * (18. + 36. * f.air.throttle)) % std::f32::consts::TAU;
             f.course_time += h;
             let pos = f.air.pos;
-            self.reason = if pos.y <= battlefield::elevation(pos.x, pos.z).max(0.) + 0.77 {
+            // Switching back to the courier above its ceiling gives the pilot
+            // a chance to descend. The ordinary ceiling resumes once below it.
+            let too_high = pos.y > 110.
+                && (self.atlas.is_none() || (!f.air.heavy && prev.y <= 110.));
+            self.reason = if pos.y <= battlefield::floor(&f.air, pos) + 0.77 {
                 "Clipped the terrain"
-            } else if pos.x.abs() > 310. || pos.z.abs() > 310. || pos.y > 110. {
+            } else if pos.x.abs().max(pos.z.abs()) > self.limit() || too_high {
                 "Left the patrol zone"
             } else {
                 ""
@@ -187,7 +195,7 @@ impl AirBattle {
         view.plane = f.air.pose();
         view.camera = f.chase.camera(&f.air);
         let p = &mut view.camera.translation;
-        p.y = p.y.max(battlefield::elevation(p.x, p.z) + 1.2);
+        p.y = p.y.max(battlefield::floor(&f.air, *p) + 1.2);
         view.fov = f.chase.fov();
     }
 
@@ -422,6 +430,47 @@ mod reel_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outer_counties_and_high_flight_are_survey_only() {
+        let mut b = AirBattle::default();
+        let mut f = Flight::default();
+        b.launch(&mut f);
+        f.air.pos = Vec3::new(320., 85., 0.);
+        b.fly(&mut f, 1. / 60., [0.; 4], false);
+        assert_eq!(b.state, AirState::Lost);
+
+        b.atlas = Some(default());
+        b.launch(&mut f);
+        f.air.pos = Vec3::new(1200., 103., -950.);
+        b.fly(&mut f, 1. / 60., [0.; 4], false);
+        assert_eq!(b.state, AirState::Flying);
+        f.air.heavy = true;
+        f.air.pos.y = 640.;
+        b.fly(&mut f, 1. / 60., [0.; 4], false);
+        f.air.heavy = false;
+        b.fly(&mut f, 1. / 60., [0.; 4], false);
+        assert_eq!(b.state, AirState::Flying);
+        f.air.pos.x = battlefield::OPEN_LIMIT + 1.;
+        b.fly(&mut f, 1. / 60., [0.; 4], false);
+        assert_eq!(b.state, AirState::Lost);
+    }
+
+    #[test]
+    fn only_the_heavy_airframe_may_cross_the_survey_ceiling() {
+        for heavy in [false, true] {
+            let mut b = AirBattle { atlas: Some(default()), ..default() };
+            let mut f = Flight::default();
+            b.launch(&mut f);
+            f.air.pos.y = 109.99;
+            f.air.heavy = heavy;
+            f.air.pitch = 0.37;
+            f.air.velocity.y = 2.5;
+            b.fly(&mut f, 1. / 60., [0.; 4], false);
+            assert_eq!(b.state == AirState::Flying, heavy);
+        }
+    }
+
     #[test]
     fn patrol_pauses_restarts_and_can_leave_from_results() {
         let mut b = AirBattle::default();

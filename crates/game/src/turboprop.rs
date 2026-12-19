@@ -9,6 +9,7 @@ use bevy::{
 };
 use std::f32::consts::TAU;
 use world_3d_art::{Bomber, Flight, Page};
+pub(super) mod comms;
 mod flex;
 
 const RATE: usize = 48000;
@@ -114,6 +115,7 @@ fn render() -> Vec<Vec<u8>> {
     discs()
         .into_iter()
         .chain((0..4).map(flex::creak))
+        .chain(comms::effects())
         .map(|v| wav_bytes(&v, RATE as u32))
         .collect()
 }
@@ -269,7 +271,12 @@ fn play(
     }
     for (e, mut m, sink) in &mut looping {
         let (level, rpm) = levels(m.layer, power, speed, motion.force);
-        let target = if flying { level * master } else { 0. };
+        let duck = if b.impact.is_some() {
+            0.27 + 0.73 * (b.age / 3.6).min(1.)
+        } else {
+            1.
+        };
+        let target = if flying { level * master * duck } else { 0. };
         m.speed += (rpm - m.speed) * (1. - (-dt * 3.3).exp());
         m.gain += (target - m.gain) * (1. - (-dt * if flying { 7. } else { 19. }).exp());
         if !flying && m.gain < 0.001 {
@@ -282,9 +289,9 @@ fn play(
 }
 
 pub(super) fn install(app: &mut App) {
-    app.add_systems(Startup, prepare)
+    app.add_systems(Startup, (prepare, comms::prepare))
         .add_systems(Update, finish.run_if(resource_exists::<Rendering>))
-        .add_systems(PostUpdate, play);
+        .add_systems(PostUpdate, (play, comms::mix));
 }
 
 #[cfg(test)]

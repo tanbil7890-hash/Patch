@@ -9,11 +9,26 @@ use crate::{
 use bevy::{light::NotShadowCaster, prelude::*};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+mod counties;
+pub(crate) use counties::district;
+
+pub(crate) const OPEN_LIMIT: f32 = 1240.;
+const INNER: f32 = 360.;
+pub(crate) const OPEN_SKIRT: f32 = INNER + 4. * 340.;
+
+pub(crate) fn floor(air: &crate::airframe::Airframe, p: Vec3) -> f32 {
+    if air.levelled { 0.06 } else { elevation(p.x, p.z).max(0.) }
+}
+
 #[derive(Component)]
 pub(crate) struct CourseBackdrop;
 
 #[derive(Component)]
-struct Outskirts;
+enum Outskirts {
+    Shared,
+    Patrol,
+    County,
+}
 
 pub(crate) fn install(app: &mut App) {
     app.add_systems(Startup, build)
@@ -24,29 +39,44 @@ type Scenery = Or<(With<Outskirts>, With<CourseBackdrop>, With<CloudBank>)>;
 
 fn show(
     battle: Res<AirBattle>,
-    mut visible: Local<bool>,
-    mut parts: Query<(&mut Visibility, Has<Outskirts>), Scenery>,
+    view: Res<crate::Presentation>,
+    mut previous: Local<(bool, bool)>,
+    mut parts: Query<(&mut Visibility, Option<&Outskirts>), Scenery>,
     mut sky: Query<&mut Transform, With<Sky>>,
-    mut camera: Query<&mut DistanceFog, With<ValleyCamera>>,
+    mut camera: Query<(&mut DistanceFog, &mut Projection), With<ValleyCamera>>,
 ) {
-    if battle.visible == *visible {
+    let open = battle.visible && battle.atlas.is_some();
+    let state = (battle.visible, open);
+    if *previous != state {
+        *previous = state;
+        for (mut visibility, outside) in &mut parts {
+            let visible = match outside {
+                Some(Outskirts::Shared) => battle.visible,
+                Some(Outskirts::Patrol) => battle.visible && !open,
+                Some(Outskirts::County) => open,
+                None => !battle.visible,
+            };
+            *visibility = if visible { Visibility::Inherited } else { Visibility::Hidden };
+        }
+    } else if !open {
         return;
     }
-    *visible = battle.visible;
-    for (mut visibility, outside) in &mut parts {
-        *visibility = if outside == *visible {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-    }
+    // Sky follows the eye in flight::animate. Even the inner painted hills
+    // at radius 286 must clear the far corner when looking straight down.
+    let high = view.camera.translation.y.max(0.);
+    let scale = if open {
+        high.hypot((OPEN_LIMIT + OPEN_SKIRT) * 1.43) / 280.
+    } else if battle.visible { 4. } else { 1. };
     for mut dome in &mut sky {
-        // Keep even the nearest sky layer behind the opposite corner of
-        // the candy range when the pilot approaches the edge of the map.
-        dome.scale = Vec3::splat(if *visible { 4.0 } else { 1. });
+        dome.scale = Vec3::splat(scale);
     }
-    for mut fog in &mut camera {
-        let (start, end) = if *visible { (70., 370.) } else { (24., 142.) };
+    for (mut fog, mut projection) in &mut camera {
+        if let Projection::Perspective(lens) = &mut *projection {
+            lens.far = (scale * 345.).max(1400.);
+        }
+        let (start, end) = if open {
+            (100. + high * 0.75, 600. + high * 1.62)
+        } else if battle.visible { (70., 370.) } else { (24., 142.) };
         fog.falloff = FogFalloff::Linear { start, end };
     }
 }
@@ -135,6 +165,10 @@ fn margin(x: f32, z: f32) -> f32 {
 }
 
 pub(crate) fn soil(x: f32, z: f32) -> f32 {
+    let extent = x.abs().max(z.abs());
+    if extent >= INNER {
+        return counties::land(x, z);
+    }
     let edge = margin(x, z);
     if edge <= 0. {
         return ground(x, z);
@@ -157,12 +191,18 @@ pub(crate) fn soil(x: f32, z: f32) -> f32 {
     if edge < 18. {
         y = blend(ground(x, z), y, ease(edge / 18.));
     }
+    if extent > 310. {
+        y = blend(y, counties::land(x, z), ease((extent - 310.) / (INNER - 310.)));
+    }
     y
 }
 
 /// Surface under the plane, including the bridges, hangar roofs and control towers.
 pub(crate) fn elevation(x: f32, z: f32) -> f32 {
     let mut y = soil(x, z).max(0.06);
+    if x.abs().max(z.abs()) >= INNER {
+        return counties::rooftops(x, z, y);
+    }
     if (z.abs() - CROSSING).abs() <= 4.6 && (x - canal(CROSSING * z.signum()).0).abs() <= 20. {
         y = 3.1;
     }
@@ -191,6 +231,9 @@ pub(crate) fn elevation(x: f32, z: f32) -> f32 {
 }
 
 fn meadow(x: f32, z: f32) -> (Vec3, Vec3, Vec3) {
+    if x.abs().max(z.abs()) >= INNER - 0.001 {
+        return counties::edge(x, z);
+    }
     let y = soil(x, z);
     let e = 0.4;
     let normal = Vec3::new(
@@ -248,17 +291,21 @@ fn meadow(x: f32, z: f32) -> (Vec3, Vec3, Vec3) {
             .lerp(pigment(0xd7ad99), road);
         color = edge.lerp(color, outer);
     }
+    let mix = ease((x.abs().max(z.abs()) - 312.) / 48.);
+    if mix > 0. {
+        color = color.lerp(counties::color(x, z, y), mix);
+    }
     (Vec3::new(x, y, z), normal, color)
 }
 
-// Maintain the exact central edge spacing. Beyond the playable area, stretch
-// the grid to continue the horizon even when the plane faces out at the limit.
+// Retain the original resolution over the complete patrol zone.
 fn axis(index: i32, f: f32, edge: f32) -> f32 {
     if index == 0 {
         return (f - 0.5) * 2. * edge;
     }
     let t = if index < 0 { 1. - f } else { f };
-    index as f32 * (edge + t * (397. - edge) + ((t - 0.8) * 5.).max(0.).powi(3) * 307.)
+    let raw = edge + t * (397. - edge);
+    index as f32 * if raw <= 310. { raw } else { blend(310., INNER, (raw - 310.) / 87.) }
 }
 
 fn canals(batch: &mut Batch, side: f32) {
@@ -457,16 +504,25 @@ fn build(
         perceptual_roughness: 0.36,
         ..default()
     });
-    let mut tile = |name: &'static str, mesh: Batch, material: &Handle<StandardMaterial>| {
+    let mut tile = |name: &'static str, mesh: Batch, material: &Handle<StandardMaterial>, kind| {
         let mut entity = commands.spawn((
             Name::new(name),
-            Outskirts,
+            kind,
             Mesh3d(meshes.add(mesh.mesh())),
             MeshMaterial3d(material.clone()),
             Visibility::Hidden,
             NotShadowCaster,
         ));
         if name != "High cotton" { entity.insert(crate::coating::Landscape); }
+        if name == "Beacon villages" {
+            // Batch origins are at the world origin. Cull by the actual
+            // bounds of each settlement tile well beyond the haze instead.
+            entity.insert(bevy::camera::visibility::VisibilityRange {
+                start_margin: 0.0..0.0,
+                end_margin: 1250.0..1250.0,
+                use_aabb: true,
+            });
+        }
     };
     for ix in -1..=1 {
         for iz in -1..=1 {
@@ -479,14 +535,14 @@ fn build(
                 if iz == 0 { 424 } else { 88 },
                 |u, v| meadow(axis(ix, u, EDGE_X), axis(iz, v, EDGE_Z)),
             );
-            tile("Sponge fields", terrain, &sponge);
+            tile("Sponge fields", terrain, &sponge, Outskirts::Shared);
         }
     }
     let mut trees = Batch::default();
     for (x, z, fruit) in GROVES {
         orchard(&mut trees, x, z, fruit);
     }
-    tile("Sugar orchards", trees, &sponge);
+    tile("Sugar orchards", trees, &sponge, Outskirts::Shared);
     let mut water = Batch::default();
     let mut bridges = Batch::default();
     for side in [-1., 1.] {
@@ -494,15 +550,16 @@ fn build(
         bridge(&mut bridges, side);
         let mut buildings = Batch::default();
         airfield(&mut buildings, side);
-        tile("Long wafer airfield", buildings, &sponge);
+        tile("Long wafer airfield", buildings, &sponge, Outskirts::Shared);
     }
-    tile("Mintwater canal", water, &gloss);
-    tile("Biscuit crossings", bridges, &sponge);
+    tile("Mintwater canal", water, &gloss, Outskirts::Shared);
+    tile("Biscuit crossings", bridges, &sponge, Outskirts::Shared);
     let mut hills = Batch::default();
     let mut clouds = Batch::default();
     horizon(&mut hills, &mut clouds);
-    tile("Candy drop range", hills, &sponge);
-    tile("High cotton", clouds, &sponge);
+    tile("Candy drop range", hills, &sponge, Outskirts::Patrol);
+    tile("High cotton", clouds, &sponge, Outskirts::Shared);
+    counties::build(|name, mesh, kind| tile(name, mesh, &sponge, kind));
 }
 
 #[cfg(test)]
