@@ -4,7 +4,15 @@ A candy valley is being bombed by aliens made of radioactive frosting. They only
 
 We made it in one day for the Roslyn Code Club hackathon. The theme was Sweets and Treats.
 
-<!-- SCREENSHOTS -->
+![Galactose Galore title screen](docs/images/title.png)
+
+| | |
+| --- | --- |
+| ![Flying over the valley at dawn](docs/images/flight.png) | ![A Glaze attack, fought on the beat](docs/images/glaze-attack.png) |
+| ![A gingerbread house coming apart](docs/images/gingerbread.png) | ![The Sour Patch Kids on their night shift break](docs/images/night-shift.png) |
+| ![The candy stock market crashing while blood sugar goes critical](docs/images/sugar-crash.png) | |
+
+All of these are straight out of the game's demo mode.
 
 ## What's in it
 
