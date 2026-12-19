@@ -168,13 +168,24 @@ mod tests {
         assert_eq!(deck.slides[0].layout, Layout::Title);
         assert_eq!(deck.slides[0].title, PROJECT_NAME);
         assert_eq!(deck.slides[deck.intro_len - 1].layout, Layout::Window);
-        assert_eq!(deck.slides[3].title, "22,230");
+        // The line count changes with the build. Check the role of this slide
+        // here and verify exact punctuation with a fixed example below.
+        let count = &deck.slides[3];
+        assert_eq!(count.layout, Layout::Number);
+        assert!(count.title.replace(',', "").parse::<u64>().is_ok_and(|n| n > 0));
         assert_eq!(deck.slides[4].lines.len(), 2);
         let last = deck.slides.last().unwrap();
         assert_eq!(last.layout, Layout::Closing);
         assert_eq!(last.lines[0], format!("{PROJECT_NAME}, 100% Rust."));
         assert!(deck.slides.iter().all(|s| !s.title.contains("{PROJECT_NAME}")));
         assert_eq!(deck.slides[0].speaker, "Shloak");
+    }
+
+    #[test]
+    fn number_title_preserves_thousands_separator() {
+        let deck = parse("=== number\ntitle: 30,574\n=== demo\n");
+        assert_eq!(deck.slides[0].layout, Layout::Number);
+        assert_eq!(deck.slides[0].title, "30,574");
     }
 
     #[test]
