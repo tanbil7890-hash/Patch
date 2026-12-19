@@ -22,12 +22,12 @@ speaker: Shloak
 
 === statement
 title: Aliens made of radioactive frosting are attacking a candy town.
-sub: They only shoot the blue and green candy. You fly around and shoot them on the beat. Eat too much candy and you lose.
+sub: The Glaze pick their targets by candy color. Fly to their defense, fire on the beat and keep your sugar level down.
 speaker: Shloak
 
 === number
-title: 30,574
-sub: lines of Rust we wrote today. No game engine editor, no physics library. Started at 10:13 this morning.
+title: 33,884
+sub: lines of Rust across the project, including tests. We built the world in code and wrote our own flight and destruction physics.
 speaker: Billy
 
 === pair
@@ -44,9 +44,9 @@ speaker: Billy
 === demo
 
 === pair
-title: What you didn't see
-line: The full game has five chapters of story. Playing straight through takes about an hour.
-line: A candy stock market that crashes when you wreck gingerbread houses. There are a lot of gingerbread houses.
+title: Beyond the tour
+line: World 1 has five chapters. Choose how to answer, then fly, fight and bring down gingerbread houses to continue.
+line: The campaign lets you spend delivery earnings on supplies and upgrades. Every fallen gingerbread house can move the candy market.
 speaker: Askar
 
 === statement
@@ -55,11 +55,11 @@ speaker: Askar
 
 === statement
 title: Our engine changed under us.
-sub: Bevy 0.20 renamed events to messages. The first build of the market crashed on launch because one system read and wrote the same message.
+sub: Bevy uses messages for buffered events. The first build of the market crashed on launch because one system read and wrote the same message.
 speaker: Askar
 
 === statement
-title: We can't build for a Mac on Linux.
+title: We needed a real Mac to test the game.
 sub: So most changes got tested for real only when Billy pulled them. We wrote a lot of tests to make up for it.
 speaker: Billy
 

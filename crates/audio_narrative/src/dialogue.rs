@@ -11,7 +11,7 @@ use std::collections::{HashMap, VecDeque};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use shared_core::{CompanionLine, DialogueActive, GameMode};
+use shared_core::{CompanionLine, DemoMoment, DialogueActive, GameMode, Presenting};
 
 use crate::story::{builtin_story, Line, Statement, StoryBook};
 use crate::{PlayMusic, PlaySfx, PlayVoiceBlip, Sfx, TrackId, VoiceId};
@@ -702,10 +702,18 @@ struct DialogueOut<'w> {
     lines: MessageWriter<'w, CompanionLine>,
 }
 
+// The live pitch uses TitleCard for the slides and for the R restart.
+pub(crate) fn presenter_title(mode: GameMode, moment: Option<&DemoMoment>, pitch: Option<&Presenting>) -> bool {
+    mode == GameMode::Demo && moment == Some(&DemoMoment::TitleCard) && pitch.is_some_and(|p| p.active)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_dialogue(
     time: Res<Time>,
     mode: Option<Res<GameMode>>,
+    moment: Option<Res<DemoMoment>>,
+    pitch: Option<Res<Presenting>>,
+    anim: Option<ResMut<crate::ui::UiAnim>>,
     book: Option<Res<StoryBook>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
@@ -717,11 +725,26 @@ fn run_dialogue(
 ) {
     let empty = StoryBook::default();
     let book = book.as_deref().unwrap_or(&empty);
-    let auto = mode.is_some_and(|m| *m == GameMode::Demo);
+    let mode = mode.as_deref().copied().unwrap_or_default();
+    let auto = mode == GameMode::Demo;
     let input = read_input(keys.as_deref(), mouse.as_deref());
     let dt = time.delta_secs().clamp(0.0, 0.25);
 
     let mut events = Vec::new();
+    if presenter_title(mode, moment.as_deref(), pitch.as_deref()) {
+        // End can cut through a line or an entire queue of barks. Close
+        // the interrupted chain before typing or consuming slide keys.
+        starts.clear();
+        barks.clear();
+        if runner.is_active() {
+            runner.finish(&mut events, false);
+        }
+        runner.bark = None;
+        runner.bark_queue.clear();
+        if let Some(mut anim) = anim {
+            *anim = default();
+        }
+    }
     // A scene that starts this frame shouldn't also eat this frame's click.
     let mut input_now = input;
     for StartScene(id) in starts.read() {

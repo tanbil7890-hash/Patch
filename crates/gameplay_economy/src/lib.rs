@@ -46,6 +46,10 @@ fn activity(
         .map(|h| h.campaign)
 }
 
+fn hotkeys_enabled(show: Option<Res<shared_core::Presenting>>) -> bool {
+    !show.is_some_and(|s| s.active && s.slides_on_screen)
+}
+
 fn economy_enabled(hosted: Option<Res<DemoOnlyEconomy>>, mode: Res<shared_core::GameMode>) -> bool {
     activity(hosted.as_deref(), *mode) != Some(CampaignActivity::Off)
 }

@@ -96,3 +96,19 @@ When a chapter ends, read the hint and return to play. Press **B** at the title 
 ## Watch demo
 
 Press **N** or **→** for the next scene, **R** to restart the tour, **A** to start Air battle or **Esc** to start Free flight. Once dialogue ends, tap **D, F, J or K** to take over the rhythm lanes or press **M** to toggle the candy market. The tour loops automatically.
+
+## Live presentation
+
+Double-click **Start Presentation.app** on the Mac or run `cargo run --release -p game -- --present` in the workspace. The live show starts on slide 1. Slide 6 shows the running game through a cutout. Advance once more to fly into the tour. After the end card the deck returns automatically on slide 7. Slide 14 stays up for questions.
+
+| Where | Key | What happens |
+| --- | --- | --- |
+| Slides | **Right**, **Space**, **Enter**, **N** or **Page Down** | Advance one slide |
+| Slides | **Left**, **P** or **Page Up** | Back one slide within the current section |
+| Slides | **Home** or **Fn + Left** | Restart at slide 1 |
+| Live tour | **H** | Pause or resume the game and its audio |
+| Live tour | **Right**, **N** or **Page Down** | Skip one scene |
+| Live tour | **R** | Replay the tour from the title |
+| Live tour | **End** or **Fn + Right** | Go straight to the closing section |
+
+**Esc** stays in the presentation. Use **Command + Q** to quit. For interactive flying, open **Galactose Galore.app** separately.

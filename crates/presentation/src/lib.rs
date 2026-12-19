@@ -11,12 +11,13 @@
 //! Keys on slides: next = Right, Down, Space, Enter, PageDown, N;
 //! back = Left, Up, PageUp, Backspace, P. During the demo: H pauses the tour,
 //! PageDown (clicker) skips a moment, End flies out early; the demo
-//! director's own Right/N/R keep working.
+//! Right/N skip a scene, R replays the tour. Home restarts from a slide.
 
 pub mod deck;
 pub mod flow;
 
 use bevy::prelude::*;
+use bevy::audio::{AudioSink, AudioSinkPlayback};
 use bevy::text::{FontSize, FontWeight, LineHeight};
 use bevy::ui::UiSystems;
 use bevy::window::PrimaryWindow;
@@ -25,11 +26,11 @@ use shared_core::{DemoClock, DemoMoment, GameMode, Presenting};
 use deck::{Deck, Layout, Slide};
 use flow::{Hole, Input, Phase, State};
 
-// The palette. Raspberry slides make a claim, licorice slides show something.
-const RASPBERRY: Color = Color::srgb(0xB3 as f32 / 255.0, 0x26 as f32 / 255.0, 0x4F as f32 / 255.0);
-const LICORICE: Color = Color::srgb(0x22 as f32 / 255.0, 0x14 as f32 / 255.0, 0x1C as f32 / 255.0);
-const CREAM: Color = Color::srgb(1.0, 0xF4 as f32 / 255.0, 0xEC as f32 / 255.0);
-const BUTTER: Color = Color::srgb(1.0, 0xD1 as f32 / 255.0, 0x66 as f32 / 255.0);
+// Use the menu inks here so the paper opens into the same evening sky.
+const RASPBERRY: Color = Color::srgb_u8(0x35, 0x27, 0x47);
+const LICORICE: Color = Color::srgb_u8(0x15, 0x15, 0x2a);
+const CREAM: Color = Color::srgb_u8(0xff, 0xf2, 0xdc);
+const BUTTER: Color = Color::srgb_u8(0xe6, 0xc4, 0x87);
 
 /// Above every other UI layer in the game (the highest elsewhere is 520).
 const Z_PAPER: i32 = 10_000;
@@ -58,7 +59,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Startup, setup)
             .add_systems(
                 PostUpdate,
-                (drive_show, fallback_fonts, sync_paper, sync_layers, sync_tag)
+                (drive_show, pause_playback, fallback_fonts, sync_paper, sync_layers, sync_tag)
                     .chain()
                     .before(UiSystems::Prepare),
             );
@@ -185,6 +186,7 @@ struct SlideLayer(usize);
 enum Tint {
     Text { slide: usize, base: Color },
     Rule { slide: usize, base: Color },
+    Fill { slide: usize, base: Color },
 }
 
 /// The window slide's caption sits under the live window.
@@ -206,7 +208,7 @@ fn window_size(windows: &Query<&Window, With<PrimaryWindow>>) -> Vec2 {
 fn setup(mut commands: Commands, assets: Option<Res<AssetServer>>) {
     let fonts = match assets {
         Some(server) => Fonts {
-            display: server.load("fonts/LilitaOne.ttf"),
+            display: server.load("fonts/Nunito.ttf"),
             copy: server.load("fonts/Nunito.ttf"),
             settled: false,
         },
@@ -262,8 +264,8 @@ fn setup(mut commands: Commands, assets: Option<Res<AssetServer>>) {
             Pickable::IGNORE,
         ))
         .with_child((
-            Text::new("paused"),
-            TextFont::from_font_size(FontSize::Vh(1.8))
+            Text::new("Paused    ·    H to resume"),
+            TextFont::from_font_size(FontSize::Vh(2.35))
                 .with_font(fonts.copy.clone())
                 .with_font_weight(FontWeight(700)),
             TextColor(CREAM),
@@ -339,7 +341,14 @@ fn drive_show(
             c.in_moment = flow::hover_time(show.hover);
         }
         Phase::Demo => {
-            if out.skip_moment {
+            let pressed = |key| keys.as_deref().is_some_and(|k| k.just_pressed(key));
+            if before.phase == Phase::Demo && pressed(KeyCode::KeyR) {
+                *m = DemoMoment::TitleCard;
+                c.in_moment = 0.0;
+                c.hold = false;
+                show.state.paused = false;
+            } else if before.phase == Phase::Demo &&
+                (out.skip_moment || pressed(KeyCode::ArrowRight) || pressed(KeyCode::KeyN)) {
                 if *m == DemoMoment::EndCard {
                     c.in_moment = c.in_moment.max(DemoMoment::EndCard.duration_secs());
                 } else {
@@ -348,16 +357,6 @@ fn drive_show(
                     c.in_moment = 0.0;
                     c.hold = false;
                 }
-            }
-            if out.state.paused {
-                c.hold = true;
-                // Let the shot finish its move, but don't run past the moment.
-                let cap = (m.duration_secs() - 0.05).max(0.0);
-                if c.in_moment > cap {
-                    c.in_moment = cap;
-                }
-            } else if before.paused {
-                c.hold = false;
             }
         }
         Phase::FlyIn => {}
@@ -484,7 +483,7 @@ fn sync_layers(
     fonts: Res<Fonts>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut layers: Query<(Entity, &SlideLayer, &mut UiTransform)>,
-    mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BorderColor>)>,
+    mut tints: Query<(&Tint, Option<&mut TextColor>, Option<&mut BorderColor>, Option<&mut BackgroundColor>)>,
     mut captions: Query<&mut Node, With<UnderHole>>,
 ) {
     let win = window_size(&windows);
@@ -506,15 +505,16 @@ fn sync_layers(
             }
         }
     }
-    for (tint, text, border) in &mut tints {
+    for (tint, text, border, fill) in &mut tints {
         let (slide, base) = match *tint {
-            Tint::Text { slide, base } | Tint::Rule { slide, base } => (slide, base),
+            Tint::Text { slide, base } | Tint::Rule { slide, base } | Tint::Fill { slide, base } => (slide, base),
         };
         let a = layer_look(s, slide, win).map_or(0.0, |(a, _)| a);
         let color = base.with_alpha(base.alpha() * a);
-        match (*tint, text, border) {
-            (Tint::Text { .. }, Some(mut t), _) => t.0 = color,
-            (Tint::Rule { .. }, _, Some(mut b)) => *b = BorderColor::all(color),
+        match (*tint, text, border, fill) {
+            (Tint::Fill { .. }, _, _, Some(mut f)) => f.0 = color,
+            (Tint::Text { .. }, Some(mut t), _, _) => t.0 = color,
+            (Tint::Rule { .. }, _, Some(mut b), _) => *b = BorderColor::all(color),
             _ => {}
         }
     }
@@ -523,6 +523,39 @@ fn sync_layers(
         node.left = px(r.min.x);
         node.top = px(r.max.y + win.y * 0.03);
         node.width = px(r.width());
+    }
+}
+
+// H owns the virtual clock. The story owns DemoClock.hold independently,
+// so resuming a pitch never releases an unfinished line of dialogue.
+fn pause_playback(
+    show: Res<Show>,
+    mut time: ResMut<Time<Virtual>>,
+    sinks: Query<(Entity, &AudioSink)>,
+    mut paused_here: Local<bool>,
+    mut voices: Local<Vec<Entity>>,
+) {
+    if show.state.paused {
+        if !time.is_paused() {
+            time.pause();
+            *paused_here = true;
+        }
+        for (entity, sink) in &sinks {
+            if !sink.is_paused() {
+                sink.pause();
+                voices.push(entity);
+            }
+        }
+    } else {
+        if *paused_here {
+            time.unpause();
+            *paused_here = false;
+        }
+        for id in voices.drain(..) {
+            if let Ok((_, sink)) = sinks.get(id) {
+                sink.play();
+            }
+        }
     }
 }
 
@@ -545,15 +578,15 @@ struct Builder<'a> {
 impl Builder<'_> {
     fn text(&self, s: &str, display: bool, size_vh: f32, color: Color) -> impl Bundle {
         let (font, role, line) = if display {
-            (self.fonts.display.clone(), FontRole::Display, 1.04)
+            (self.fonts.display.clone(), FontRole::Display, 1.12)
         } else {
-            (self.fonts.copy.clone(), FontRole::Copy, 1.38)
+            (self.fonts.copy.clone(), FontRole::Copy, 1.30)
         };
         (
             Text::new(s.to_string()),
             TextFont::from_font_size(FontSize::Vh(size_vh))
                 .with_font(font)
-                .with_font_weight(FontWeight(if display { 400 } else { 600 })),
+                .with_font_weight(FontWeight(if display { 800 } else { 600 })),
             LineHeight::RelativeToFont(line),
             TextColor(color.with_alpha(0.0)),
             Tint::Text { slide: self.slide, base: color },
@@ -576,10 +609,58 @@ fn column(left_vw: f32, top_vh: Option<f32>, bottom_vh: Option<f32>, width_vw: f
     }
 }
 
+// A cut-paper moon and a trail of stars, kept out of the live cutouts.
+fn night_sky(p: &mut ChildSpawnerCommands, slide: usize, cover: bool) {
+    let anchor = if cover { (76., 31.) } else { (86., 71.) };
+    p.spawn(Node {
+        position_type: PositionType::Absolute,
+        left: vw(anchor.0),
+        top: vh(anchor.1),
+        ..default()
+    }).with_children(|sky| {
+        let mut piece = |x: f32, y: f32, w: f32, h: f32, base: Color| {
+            sky.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: vmin(x - w * 0.5),
+                    top: vmin(y - h * 0.5),
+                    width: vmin(w),
+                    height: vmin(h),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+                Tint::Fill { slide, base },
+                Pickable::IGNORE,
+            ));
+        };
+        if cover {
+            for i in 0..7 {
+                let size = 25. + 3. * i as f32;
+                piece(0., 0., size, size, BUTTER.with_alpha(0.014));
+            }
+            piece(0., 0., 22., 22., CREAM);
+            piece(4.1, -3.4, 21.7, 21.7, RASPBERRY);
+        }
+        let scale = if cover { 1. } else { 0.48 };
+        for (x, y, r) in [
+            (-47., 11., 0.57), (-42., 6., 1.13), (-35., 8., 0.42),
+            (-28., 2., 0.84), (-22., 3., 0.36), (-19., -3., 1.22),
+            (-13., -12., 0.61), (5., -1., 0.72), (13., -11., 1.22),
+            (17., -6., 0.44), (21., -4., 0.88), (12., 7., 0.62),
+        ] {
+            let (x, y, r) = (x * scale, y * scale, r * scale);
+            piece(x, y, r * 0.23, r * 2.2, BUTTER);
+            piece(x, y, r * 1.65, r * 0.23, BUTTER);
+            piece(x, y, r * 0.42, r * 0.42, CREAM);
+        }
+    });
+}
+
 fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usize) {
     let b = Builder { fonts, slide: index };
     let soft = CREAM.with_alpha(0.88);
-    let quiet = CREAM.with_alpha(0.6);
+    let quiet = CREAM.with_alpha(0.86);
     commands
         .spawn((
             SlideLayer(index),
@@ -596,13 +677,16 @@ fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usi
             Pickable::IGNORE,
         ))
         .with_children(|p| {
+            if matches!(slide.layout, Layout::Title | Layout::Statement) {
+                night_sky(p, index, slide.layout == Layout::Title);
+            }
             let gap = |vh_: f32| Node { margin: UiRect::top(vh(vh_)), ..default() };
             match slide.layout {
                 Layout::Title => {
                     p.spawn(column(LEFT_MARGIN_VW, None, Some(21.0), 80.0)).with_children(|c| {
                         c.spawn(b.text(&slide.title, true, 11.0, CREAM));
                         if !slide.sub.is_empty() {
-                            c.spawn((b.text(&slide.sub, false, 2.6, soft), Node { max_width: vw(58.0), ..gap(2.6) }));
+                            c.spawn((b.text(&slide.sub, false, 3.1, soft), Node { max_width: vw(58.0), ..gap(2.6) }));
                         }
                         for line in &slide.lines {
                             c.spawn((b.text(line, false, 2.2, soft), gap(0.8)));
@@ -610,13 +694,13 @@ fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usi
                     });
                 }
                 Layout::Statement => {
-                    p.spawn(column(LEFT_MARGIN_VW, Some(17.0), None, 65.0)).with_children(|c| {
+                    p.spawn(column(LEFT_MARGIN_VW, Some(21.0), None, 77.5)).with_children(|c| {
                         c.spawn(b.text(&slide.title, true, 6.5, CREAM));
                         if !slide.sub.is_empty() {
-                            c.spawn((b.text(&slide.sub, false, 2.7, soft), Node { max_width: vw(50.0), ..gap(4.6) }));
+                            c.spawn((b.text(&slide.sub, false, 3.3, soft), Node { max_width: vw(57.0), ..gap(4.6) }));
                         }
                         for line in &slide.lines {
-                            c.spawn((b.text(line, false, 2.7, soft), Node { max_width: vw(50.0), ..gap(1.2) }));
+                            c.spawn((b.text(line, false, 3.3, soft), Node { max_width: vw(57.0), ..gap(1.2) }));
                         }
                     });
                 }
@@ -625,7 +709,7 @@ fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usi
                         c.spawn(b.text(&slide.title, true, 24.0, BUTTER));
                         for line in std::iter::once(&slide.sub).chain(slide.lines.iter()).filter(|l| !l.is_empty()) {
                             c.spawn((
-                                b.text(line, false, 2.8, CREAM),
+                                b.text(line, false, 3.2, CREAM),
                                 Node { max_width: vw(46.0), margin: UiRect::new(vw(0.5), px(0.0), vh(1.6), px(0.0)), ..default() },
                             ));
                         }
@@ -661,25 +745,25 @@ fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usi
                                 BorderColor::all(BUTTER.with_alpha(0.0)),
                                 Tint::Rule { slide: index, base: BUTTER },
                             ))
-                            .with_child(b.text(line, false, 2.8, CREAM));
+                            .with_child(b.text(line, false, 3.2, CREAM));
                         }
                     });
                 }
                 Layout::Window => {
-                    p.spawn(column(LEFT_MARGIN_VW, Some(15.0), None, 34.0)).with_children(|c| {
+                    p.spawn(column(LEFT_MARGIN_VW, Some(19.0), None, 32.0)).with_children(|c| {
                         c.spawn(b.text(&slide.title, true, 6.5, CREAM));
                         for line in &slide.lines {
-                            c.spawn((b.text(line, false, 2.6, soft), gap(1.6)));
+                            c.spawn((b.text(line, false, 3.1, soft), gap(1.6)));
                         }
                     });
                     if !slide.sub.is_empty() {
                         p.spawn((UnderHole, Node { position_type: PositionType::Absolute, ..default() }))
-                            .with_child(b.text(&slide.sub, false, 2.1, CREAM.with_alpha(0.72)));
+                            .with_child(b.text(&slide.sub, false, 2.65, CREAM.with_alpha(0.90)));
                     }
                 }
                 Layout::Closing => {
-                    p.spawn(column(LEFT_MARGIN_VW, Some(20.0), None, 50.0)).with_children(|c| {
-                        c.spawn(b.text(&slide.title, true, 9.0, CREAM));
+                    p.spawn(column(LEFT_MARGIN_VW, Some(20.0), None, 32.0)).with_children(|c| {
+                        c.spawn(b.text(&slide.title, true, 7.6, CREAM));
                         let mut first = true;
                         for line in std::iter::once(&slide.sub).chain(slide.lines.iter()).filter(|l| !l.is_empty()) {
                             c.spawn((b.text(line, false, 3.0, soft), gap(if first { 4.4 } else { 1.2 })));
@@ -688,7 +772,28 @@ fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usi
                     });
                 }
             }
-            // Footer: who's talking, and just the slide number.
+            // Gold rule with a lozenge at each end, echoing the menu.
+            p.spawn((
+                Node {
+                    position_type: PositionType::Absolute, left: vw(LEFT_MARGIN_VW),
+                    bottom: vh(10.), width: vw(84.), border: UiRect::top(px(1.)),
+                    ..default()
+                },
+                BorderColor::all(Color::NONE),
+                Tint::Rule { slide: index, base: BUTTER.with_alpha(0.53) },
+            ));
+            for x in [LEFT_MARGIN_VW, 92.] {
+                p.spawn((
+                    Node {
+                        position_type: PositionType::Absolute, left: vw(x), bottom: vh(9.59),
+                        width: vh(0.88), height: vh(0.88), border: UiRect::all(vh(0.44)),
+                        ..default()
+                    },
+                    UiTransform::from_rotation(Rot2::degrees(45.)),
+                    BorderColor::all(Color::NONE),
+                    Tint::Rule { slide: index, base: BUTTER },
+                ));
+            }
             if !slide.speaker.is_empty() {
                 p.spawn(Node {
                     position_type: PositionType::Absolute,
@@ -696,15 +801,15 @@ fn spawn_layer(commands: &mut Commands, fonts: &Fonts, slide: &Slide, index: usi
                     bottom: vh(4.5),
                     ..default()
                 })
-                .with_child(b.text(&slide.speaker, false, 1.9, quiet));
+                .with_child(b.text(&slide.speaker, false, 2.35, quiet));
             }
             p.spawn(Node {
                 position_type: PositionType::Absolute,
-                right: vw(5.0),
+                right: vw(8.0),
                 bottom: vh(4.5),
                 ..default()
             })
-            .with_child(b.text(&(index + 1).to_string(), false, 1.9, quiet));
+            .with_child(b.text(&format!("{:02}", index + 1), false, 2.35, BUTTER));
         });
 }
 
@@ -825,6 +930,8 @@ mod tests {
         assert_eq!(moment(&app), DemoMoment::FlightReveal);
         assert!(!app.world().resource::<Presenting>().slides_on_screen);
         assert!(!clock(&app).hold);
+        tap(&mut app, KeyCode::ArrowRight);
+        assert_eq!(moment(&app), DemoMoment::FlightReveal);
         frames(&mut app, (flow::FLY_IN * 60.0) as usize + 2);
         assert_eq!(phase(&app), Phase::Demo);
         assert_eq!(count::<SlideLayer>(&mut app), 0);
@@ -832,9 +939,11 @@ mod tests {
         // Pause holds the tour.
         tap(&mut app, KeyCode::KeyH);
         let held_at = moment(&app);
+        let held_time = clock(&app).in_moment;
         frames(&mut app, 60 * 60);
         assert_eq!(moment(&app), held_at);
-        assert!(clock(&app).hold);
+        assert!(app.world().resource::<Time<Virtual>>().is_paused());
+        assert!((clock(&app).in_moment - held_time).abs() < 0.001);
         tap(&mut app, KeyCode::KeyH);
         assert!(!clock(&app).hold);
 
@@ -871,6 +980,28 @@ mod tests {
         // Escape on slides does nothing.
         tap(&mut app, KeyCode::Escape);
         assert_eq!(*app.world().resource::<GameMode>(), GameMode::Demo);
+    }
+
+    #[test]
+    fn presenter_pause_preserves_a_story_hold_and_home_resets_the_deck() {
+        let mut app = app(true);
+        frames(&mut app, 3);
+        for _ in 0..app.world().resource::<Show>().deck.intro_len {
+            tap(&mut app, KeyCode::Space);
+        }
+        frames(&mut app, 120);
+        app.world_mut().resource_mut::<DemoClock>().hold = true;
+        tap(&mut app, KeyCode::KeyH);
+        frames(&mut app, 5);
+        tap(&mut app, KeyCode::KeyH);
+        assert!(clock(&app).hold);
+        tap(&mut app, KeyCode::KeyH);
+        tap(&mut app, KeyCode::End);
+        frames(&mut app, 100);
+        assert_eq!(phase(&app), Phase::Outro);
+        tap(&mut app, KeyCode::Home);
+        assert_eq!(phase(&app), Phase::Intro);
+        assert_eq!(app.world().resource::<Show>().state.slide, 0);
     }
 
     #[test]

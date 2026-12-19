@@ -475,7 +475,7 @@ impl Plugin for MarketPlugin {
                 (
                     market_tick_system,
                     market_world_reaction_system,
-                    market_keyboard_system.run_if(crate::market_enabled),
+                    market_keyboard_system.run_if(crate::market_enabled).run_if(crate::hotkeys_enabled),
                     process_market_orders_system.run_if(crate::market_enabled),
                     market_restart_system,
                 )

@@ -124,8 +124,8 @@ fn demo_keys(
     presenting: Option<Res<crate::Presenting>>,
 ) {
     let Some(keys) = keys else { return };
-    // Slide keys (arrows, Space) must not also skip demo moments.
-    if presenting.as_deref().is_some_and(|p| p.slides_on_screen) {
+    // The live presenter owns navigation through slides and transitions.
+    if presenting.as_deref().is_some_and(|p| p.active || p.slides_on_screen) {
         return;
     }
     if keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyN) {
@@ -139,7 +139,7 @@ fn demo_keys(
         clock.hold = false;
     }
     // In a live pitch, Esc must never drop out of the show mid-demo.
-    if keys.just_pressed(KeyCode::Escape) && !presenting.as_deref().is_some_and(|p| p.active) {
+    if keys.just_pressed(KeyCode::Escape) {
         *mode = GameMode::Full;
         exit.write(ExitDemoRequested);
     }

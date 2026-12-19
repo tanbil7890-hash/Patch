@@ -132,3 +132,17 @@ ditto -x -k "$dist/Galactose Galore.zip" "$check"
 codesign --verify --strict "$check/Galactose Galore.app"
 test -f "$check/Galactose Galore.app/Contents/MacOS/assets/valley/glider.glb"
 ```
+
+## Verify the live pitch
+
+Run from the workspace root. Each presentation test needs its own empty absolute directory. Both tests send key-down and key-up events to the real game and capture the camera with the slide overlay. The first waits for the automatic handoff to slide 7. The second pauses the night scene and uses End to leave early.
+
+```sh
+show=$(mktemp -d "$PWD/target/pitch.XXXXXXXX")
+mkdir "$show/normal" "$show/early"
+PATCH_PRESENT_TEST="$show/normal" cargo run --release --locked -p game -- --present
+PATCH_PRESENT_TEST="$show/early" PATCH_PRESENT_EARLY_END=1 cargo run --release --locked -p game -- --present
+bash tools/valley/package_presentation.sh "$show"
+```
+
+Open **Start Presentation.app** in the output directory. This last packaging step needs a Mac with Rust and the release game binary. The app is signed locally and includes the game assets. See [Controls](Controls.md#live-presentation) for the keyboard and clicker shortcuts.

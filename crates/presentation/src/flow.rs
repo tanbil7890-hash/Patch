@@ -43,6 +43,7 @@ pub enum Action {
     ClickerNext,
     /// End: wrap up the demo now and fly out.
     EndDemo,
+    Restart,
 }
 
 pub fn action_for(key: KeyCode) -> Option<Action> {
@@ -53,13 +54,15 @@ pub fn action_for(key: KeyCode) -> Option<Action> {
         }
         KeyCode::ArrowLeft | KeyCode::ArrowUp | KeyCode::PageUp | KeyCode::Backspace | KeyCode::KeyP => Action::Prev,
         KeyCode::KeyH => Action::Pause,
+        KeyCode::Home => Action::Restart,
         KeyCode::End => Action::EndDemo,
         _ => return None,
     })
 }
 
 /// Every key the show listens to, for polling `ButtonInput`.
-pub const KEYS: [KeyCode; 14] = [
+pub const KEYS: [KeyCode; 15] = [
+    KeyCode::Home,
     KeyCode::PageDown,
     KeyCode::ArrowRight,
     KeyCode::ArrowDown,
@@ -144,6 +147,9 @@ pub struct Outcome {
 
 /// Advance the show. `intro_len` slides come before the demo, `len` in all.
 pub fn step(s: State, intro_len: usize, len: usize, input: Input, dt: f32) -> Outcome {
+    if input.action == Some(Action::Restart) && matches!(s.phase, Phase::Intro | Phase::Outro) {
+        return Outcome { state: State::new(), skip_moment: false };
+    }
     let mut s = s;
     s.t += dt;
     s.fade += dt;
@@ -270,21 +276,18 @@ pub fn full_rect(window: Vec2) -> Rect {
 
 /// The "photo pinned to the slide": ~46% of the width, 16:9, right of centre.
 pub fn window_slide_rect(window: Vec2) -> Rect {
-    let w = window.x * 0.46;
-    let h = (w * 9.0 / 16.0).min(window.y * 0.7);
-    let w = h * 16.0 / 9.0;
-    let right = window.x * 0.94;
-    let cy = window.y * 0.47;
-    Rect::new(right - w, cy - h * 0.5, right, cy + h * 0.5)
+    // The camera is fixed in vertical field of view. Follow its projected
+    // centre as the presenter moves from a laptop to a 16:9 projector.
+    let w = (window.x * 0.46).max(window.y * 0.81)
+        .min(window.x * 0.57).min(window.y * 0.70 * 16.0 / 9.0);
+    let h = w * 9.0 / 16.0;
+    let cx = (window.x * 0.5 + window.y * 0.30).min(window.x * 0.99 - w * 0.5);
+    Rect::from_center_size(Vec2::new(cx, window.y * 0.435), Vec2::new(w, h))
 }
 
-/// Small live window in the bottom-right of the closing slide.
+/// The title camera returns after the show. Frame the whole plane again.
 pub fn closing_rect(window: Vec2) -> Rect {
-    let w = window.x * 0.27;
-    let h = w * 9.0 / 16.0;
-    let right = window.x * 0.92;
-    let bottom = window.y * 0.86;
-    Rect::new(right - w, bottom - h, right, bottom)
+    window_slide_rect(window)
 }
 
 pub fn slide_hole(layout: Layout, window: Vec2) -> Option<Hole> {

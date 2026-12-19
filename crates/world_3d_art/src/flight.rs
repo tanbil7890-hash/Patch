@@ -494,6 +494,9 @@ pub fn drive(
                 )
             }
             DemoMoment::SourPatchBeat => {
+                // Settle beside the bridge before the next roof can cross
+                // the lantern, including when the dialogue outlasts the shot.
+                let t = t.min(11.) + 5. * (1. - (-(t - 11.).max(0.) / 5.).exp());
                 let a = t * 0.057 - 0.85;
                 look(
                     MILL + Vec3::new(

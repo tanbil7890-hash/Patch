@@ -3,6 +3,7 @@ mod campaign;
 mod capture;
 mod courier_audio;
 mod narrative;
+mod presentation_check;
 mod proof;
 mod story_check;
 mod takeover;
@@ -43,6 +44,7 @@ fn main() -> AppExit {
             courier_audio::CourierAudio,
             capture::CapturePlugin,
             presentation::PresentationPlugin,
+            presentation_check::PresentationCheck,
         ))
         .run()
 }

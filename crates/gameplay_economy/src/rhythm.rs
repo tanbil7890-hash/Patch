@@ -770,7 +770,7 @@ impl Plugin for RhythmCombatPlugin {
             .add_systems(
                 Update,
                 (
-                    rhythm_hotkeys_system,
+                    rhythm_hotkeys_system.run_if(crate::hotkeys_enabled),
                     start_encounter_system.run_if(crate::combat_enabled),
                     apply_snack_buff_system.run_if(crate::combat_enabled),
                     rhythm_combat_update_system.run_if(crate::combat_enabled),

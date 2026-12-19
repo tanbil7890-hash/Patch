@@ -433,17 +433,23 @@ fn run_director(
         }
     }
 
+    if crate::dialogue::presenter_title(mode, inp.moment.as_deref(), inp.presenting.as_deref()) {
+        // Leave the slide clock to the presenter. Discard late gameplay
+        // cues even on later frames so nothing restarts behind the paper.
+        if director.last_moment != Some(DemoMoment::TitleCard) {
+            director.last_moment = Some(DemoMoment::TitleCard);
+            director.release_hold_state();
+            out.music.write(PlayMusic(Some(TrackId::Title)));
+        }
+        inp.cues.clear();
+        inp.gingerbread.clear();
+        return;
+    }
     if mode == GameMode::Demo {
         if let Some(moment) = inp.moment.as_deref().copied() {
             if director.last_moment != Some(moment) {
                 director.last_moment = Some(moment);
-                let presenting = inp.presenting.as_deref().is_some_and(|p| p.active);
-                if presenting && moment == DemoMoment::TitleCard {
-                    // The slides are the title card in a live pitch; keep the music.
-                    actions.push(DirectorAction::Music(Some(TrackId::Title)));
-                } else {
-                    director.on_moment(moment, &view, now, &mut actions);
-                }
+                director.on_moment(moment, &view, now, &mut actions);
             }
         }
     }
@@ -838,6 +844,69 @@ mod tests {
             .init_resource::<Log>()
             .add_systems(Update, record.after(NarrativeSet::Ui));
         app
+    }
+
+    #[test]
+    fn presenter_title_cancels_held_scene_and_discards_late_cues() {
+        let mut app = app(GameMode::Demo);
+        app.world_mut().resource_mut::<shared_core::Presenting>().active = true;
+        app.insert_resource(DemoMoment::SourPatchBeat);
+        app.update();
+        app.world_mut().write_message(PlayBark("bark_flight".into()));
+        app.update();
+        assert!(app.world().resource::<Director>().holding);
+        assert_eq!(app.world().resource::<DialogueRunner>().queued_barks(), 1);
+
+        // End during the night shift, followed by an event from the old shot.
+        app.world_mut().resource_mut::<shared_core::Presenting>().slides_on_screen = true;
+        app.insert_resource(DemoMoment::TitleCard);
+        app.world_mut().write_message(NarrativeCue::RhythmEncounterWon);
+        app.update();
+        let world = app.world();
+        assert!(!world.resource::<Director>().holding);
+        assert_eq!(world.resource::<Director>().pending_hold, None);
+        assert!(world.resource::<DemoClock>().hold, "the presentation owns this hold");
+        assert_eq!(world.resource::<Log>().finished, [HOLD_SCENE.to_owned()]);
+        let music = world.resource::<Messages<PlayMusic>>().iter_current_update_messages();
+        assert_eq!(music.copied().collect::<Vec<_>>(), [PlayMusic(Some(TrackId::Title))]);
+
+        let book = crate::story::builtin_story();
+        let mut runner = app.world_mut().resource_mut::<DialogueRunner>();
+        runner.play_bark(&book, "bark_flight", &mut Vec::new());
+        assert!(runner.bark.is_some());
+        app.world_mut().write_message(StartScene("market_crash".into()));
+        app.world_mut().write_message(PlayBark("bark_hit".into()));
+        app.world_mut().write_message(NarrativeCue::SugarCritical);
+        app.update();
+        let world = app.world();
+        let runner = world.resource::<DialogueRunner>();
+        assert!(!runner.is_active() && !world.resource::<DialogueActive>().0);
+        assert!(runner.bark.is_none() && runner.queued_barks() == 0);
+        assert_eq!(world.resource::<Messages<PlayMusic>>().iter_current_update_messages().count(), 0);
+        assert_eq!(world.resource::<Messages<crate::PlayVoiceBlip>>().iter_current_update_messages().count(), 0);
+
+        app.world_mut().resource_mut::<shared_core::Presenting>().slides_on_screen = false;
+        app.insert_resource(DemoMoment::FlightReveal);
+        app.update();
+        assert_eq!(app.world().resource::<DialogueRunner>().root_id(), Some("flight_reveal"));
+    }
+
+    #[test]
+    fn presenter_restart_clears_fading_end_card_without_suppressing_regular_demo() {
+        let mut app = app(GameMode::Demo);
+        app.world_mut().resource_mut::<shared_core::Presenting>().active = true;
+        app.insert_resource(DemoMoment::EndCard);
+        app.update();
+        app.update();
+        assert!(app.world().resource::<crate::ui::UiAnim>().card_alpha > 0.);
+        app.insert_resource(DemoMoment::TitleCard);
+        app.update();
+        assert!(app.world().resource::<crate::ui::UiAnim>().last_card.is_empty());
+        assert!(!app.world().resource::<DialogueActive>().0);
+
+        let mut regular = self::app(GameMode::Demo);
+        regular.update();
+        assert_eq!(regular.world().resource::<DialogueRunner>().root_id(), Some("demo_title"));
     }
 
     #[test]
