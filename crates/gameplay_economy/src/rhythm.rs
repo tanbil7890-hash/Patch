@@ -797,6 +797,9 @@ fn start_encounter_system(
             market.apply_color_targeting(enc.targeted_color.label());
         }
         cues.write(NarrativeCue::RhythmEncounterStarted);
+        // A wave of Glazers arrives with every encounter: the narrative answers
+        // with a color-purity taunt (bark_alien).
+        cues.write(NarrativeCue::GlazeWave);
     }
 }
 

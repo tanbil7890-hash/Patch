@@ -80,6 +80,37 @@ fn spawn_destructible_houses(
     }
 }
 
+/// Winning a rhythm fight brings down the Glaze-held gingerbread house
+/// nearest the camera: a licorice-laser hit at its base. (The fights are a
+/// HUD game with no world position, so the house closest to the view stands in
+/// for "the one the Glazers were holding".)
+fn knock_down_house_on_win(
+    mut cues: MessageReader<shared_core::NarrativeCue>,
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
+    houses: Query<(&Transform, &destruction::GingerbreadHouse)>,
+    mut hits: MessageWriter<shared_core::DestroyAt>,
+) {
+    let wins = cues
+        .read()
+        .filter(|c| matches!(c, shared_core::NarrativeCue::RhythmEncounterWon))
+        .count();
+    if wins == 0 {
+        return;
+    }
+    let eye = cameras.iter().next().map(|t| t.translation()).unwrap_or(Vec3::ZERO);
+    if let Some(base) = nearest_standing_house(eye, houses.iter().map(|(t, h)| (t.translation, h.collapsed))) {
+        hits.write(shared_core::DestroyAt { position: base + Vec3::Y * 1.0, radius: 6.0, force: 14.0 });
+    }
+}
+
+/// Position of the closest house that hasn't collapsed yet.
+pub fn nearest_standing_house(eye: Vec3, houses: impl Iterator<Item = (Vec3, bool)>) -> Option<Vec3> {
+    houses
+        .filter(|(_, collapsed)| !collapsed)
+        .map(|(p, _)| p)
+        .min_by(|a, b| a.distance_squared(eye).total_cmp(&b.distance_squared(eye)))
+}
+
 pub struct PhysicsDestructionPlugin;
 
 impl Plugin for PhysicsDestructionPlugin {
@@ -88,16 +119,43 @@ impl Plugin for PhysicsDestructionPlugin {
             .init_resource::<GroundHeight>()
             .configure_sets(Update, PhysicsSet::Destruction)
             .add_plugins((destruction::DestructionPlugin, debris::DebrisPlugin))
-            .add_systems(
-                PostStartup,
-                spawn_destructible_houses,
-            );
+            .add_systems(PostStartup, spawn_destructible_houses)
+            .add_systems(Update, knock_down_house_on_win.before(PhysicsSet::Destruction));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nearest_standing_house_skips_collapsed() {
+        let houses = [(Vec3::new(1.0, 0.0, 0.0), true), (Vec3::new(5.0, 0.0, 0.0), false), (Vec3::new(9.0, 0.0, 0.0), false)];
+        assert_eq!(nearest_standing_house(Vec3::ZERO, houses.into_iter()), Some(Vec3::new(5.0, 0.0, 0.0)));
+        assert_eq!(nearest_standing_house(Vec3::ZERO, [(Vec3::ONE, true)].into_iter()), None);
+    }
+
+    #[test]
+    fn winning_a_fight_damages_the_nearest_house() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(GameMode::Full)
+            .add_plugins(PhysicsDestructionPlugin);
+        app.update();
+        app.world_mut().write_message(shared_core::NarrativeCue::RhythmEncounterWon);
+        let mut standing_before = 0;
+        for (_, h) in app.world_mut().query::<(Entity, &destruction::GingerbreadHouse)>().iter(app.world()) {
+            standing_before += h.pieces_standing;
+        }
+        for _ in 0..30 {
+            app.update();
+        }
+        let mut standing_after = 0;
+        for (_, h) in app.world_mut().query::<(Entity, &destruction::GingerbreadHouse)>().iter(app.world()) {
+            standing_after += h.pieces_standing;
+        }
+        assert!(standing_after < standing_before, "{standing_after} !< {standing_before}");
+    }
 
     #[test]
     fn house_sites_sit_on_billys_ground() {
