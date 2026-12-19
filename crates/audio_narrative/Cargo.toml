@@ -1,0 +1,8 @@
+[package]
+name = "audio_narrative"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bevy.workspace = true
+shared_core.workspace = true

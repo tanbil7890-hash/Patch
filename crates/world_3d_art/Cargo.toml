@@ -1,0 +1,8 @@
+[package]
+name = "world_3d_art"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bevy.workspace = true
+shared_core.workspace = true

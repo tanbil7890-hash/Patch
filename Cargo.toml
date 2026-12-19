@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/shared_core",
+    "crates/world_3d_art",
+    "crates/audio_narrative",
+    "crates/gameplay_economy",
+    "crates/physics_destruction",
+    "crates/game",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+bevy = "0.20"
+shared_core = { path = "crates/shared_core" }
+world_3d_art = { path = "crates/world_3d_art" }
+audio_narrative = { path = "crates/audio_narrative" }
+gameplay_economy = { path = "crates/gameplay_economy" }
+physics_destruction = { path = "crates/physics_destruction" }
+
+# Keep dev builds playable
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
