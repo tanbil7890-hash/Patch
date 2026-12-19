@@ -6,6 +6,7 @@ members = [
     "crates/audio_narrative",
     "crates/gameplay_economy",
     "crates/physics_destruction",
+    "crates/presentation",
     "crates/game",
 ]
 
@@ -20,6 +21,7 @@ world_3d_art = { path = "crates/world_3d_art" }
 audio_narrative = { path = "crates/audio_narrative" }
 gameplay_economy = { path = "crates/gameplay_economy" }
 physics_destruction = { path = "crates/physics_destruction" }
+presentation = { path = "crates/presentation" }
 
 # Keep dev builds playable
 [profile.dev]

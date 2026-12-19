@@ -2809,6 +2809,7 @@ dependencies = [
  "bevy",
  "gameplay_economy",
  "physics_destruction",
+ "presentation",
  "serde",
  "serde_json",
  "shared_core",
@@ -4529,6 +4530,14 @@ dependencies = [
  "serde_core",
  "writeable",
  "zerovec",
+]
+
+[[package]]
+name = "presentation"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "shared_core",
 ]
 
 [[package]]
