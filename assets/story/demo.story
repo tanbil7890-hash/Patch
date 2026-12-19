@@ -7,8 +7,8 @@
 @music title
 @auto 2.2
 * {PROJECT_NAME}
-* Two minutes out of World 1. The rest of the game is a good deal bigger.
-* Somewhere past the frosting line, the refinery whistle is still blowing.
+* Two minutes of World 1. There's much more.
+* Past the frosting line, a whistle is still blowing.
 
 == flight_reveal
 @music flight
@@ -43,19 +43,16 @@ Ralsei [determined]: Listen for the big drum next time. I'll tap my foot louder.
 == sour_patch_break
 @music lullaby
 @auto 2.6
-* Behind the refinery. Night shift break. The air tastes like burnt sugar.
-Pip [happy]: Guess how many sprinkles I counted last night before I fell asleep. Guess. Ralsei, guess.
-Ralsei [soft]: Oh -- um. Forty?
-Pip: Three hundred and six. Then one rolled under the bunk, so three hundred and five.
-(pause 1.0)
-Pip [quiet]: Old Tart... were you ever really sour? Like, the sourest?
+* Night shift break, behind the refinery. Burnt sugar in the air.
+Pip [happy]: I counted three hundred and six sprinkles last night. Then one rolled under the bunk.
+Pip [quiet]: Old Tart... were you ever really sour?
 Old Tart [tired]: Could pucker a foreman at forty feet.
-(pause 1.6)
-Fizz [quiet]: First they're sour, then they're sweet. They print it on the box. Like it's a nice thing.
-Old Tart [soft]: Line wears the sour off you. Then you're sweet. Then they don't need you so much.
-(pause 1.4)
+(pause 1.2)
+Fizz [quiet]: First they're sour, then they're sweet. They print it on the box. Like it's nice.
+Old Tart [soft]: Line wears the sour off. Then you're sweet. Then they don't need you much.
+(pause 1.0)
 Fizz [angry]: Pip. Drink your water.
-* Ralsei pours the last of his thermos into Pip's dented cup. Then, without asking, into Old Tart's.
+* Ralsei pours the last of his thermos into Pip's dented cup. Then into Old Tart's.
 Old Tart [soft]: ...Still warm. Huh.
 
 == market_crash
@@ -73,7 +70,7 @@ Ralsei [worried]: Your hands are a little shaky. Maybe a glass of water before t
 @auto 1.6
 Ralsei [scared]: Oh -- your sugar's way too high. No more candy. I'm not joking. I'm very bad at joking.
 (pause 0.5)
-Ralsei [worried]: Water. Sit. I'll keep watch.
+Ralsei [worried]: Sit down for me? I'll get you some water. And keep watch.
 
 == diabetes_game_over
 @music none
@@ -87,8 +84,7 @@ Ralsei [happy]: I'll find you a plain cracker. A very boring one. Then we try ag
 @music end
 @auto 2.4
 * That was a sliver.
-* More worlds past the Sugar Moon. A market that never closes. A refinery line about to put its scoops down.
-* Old Tart has a story, too. It takes a while to tell.
+* Past the Sugar Moon there are more worlds, a market that eats the news, a strike brewing -- and Old Tart, who takes her time.
 * Thank you for playing {PROJECT_NAME}.
 
 # ---------------------------------------------------------------------------
