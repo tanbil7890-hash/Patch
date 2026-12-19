@@ -265,6 +265,11 @@ mod tests {
             .add_plugins((SharedCorePlugin, GameplayEconomyPlugin))
             .add_systems(Update, collect_cues);
 
+        app.update();
+        let blue_before = app.world().resource::<market::CandyMarket>().commodities
+            [market::CommodityId::Fizz.index()]
+        .price;
+
         app.world_mut()
             .write_message(rhythm::StartEncounterRequest {
                 alien_index: 0,
@@ -275,5 +280,303 @@ mod tests {
 
         let seen = &app.world().resource::<SeenCues>().0;
         assert!(seen.contains(&NarrativeCue::RhythmEncounterStarted));
+        assert!(
+            seen.contains(&NarrativeCue::GlazeWave),
+            "starting a Glazer wave must emit NarrativeCue::GlazeWave"
+        );
+
+        let blue_after = app.world().resource::<market::CandyMarket>().commodities
+            [market::CommodityId::Fizz.index()]
+        .price;
+        assert!(
+            blue_after < blue_before * 0.92,
+            "targeting Blue Raspberry should dip BLUE index: before={blue_before}, after={blue_after}"
+        );
+    }
+
+    #[test]
+    fn hot_adopts_external_beatmap_and_skips_already_past_notes() {
+        use shared_core::{ActiveBeatmap, BeatNote, Beatmap, SongPosition};
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(GameMode::Full)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(16),
+            ))
+            .add_plugins((SharedCorePlugin, GameplayEconomyPlugin));
+
+        // Start encounter with no external beatmap yet (falls back initially).
+        app.world_mut()
+            .write_message(rhythm::StartEncounterRequest {
+                alien_index: 0,
+                demo_auto_play: false,
+            });
+        app.update();
+        assert!(
+            app.world()
+                .resource::<rhythm::RhythmCombatState>()
+                .active
+                .as_ref()
+                .unwrap()
+                .using_fallback_chart
+        );
+
+        // Next frame: song is already playing at 1.5s and Shloak's ActiveBeatmap arrives.
+        app.world_mut().resource_mut::<SongPosition>().playing = true;
+        app.world_mut().resource_mut::<SongPosition>().seconds = 1.5;
+        app.world_mut().resource_mut::<SongPosition>().bpm = 120.0;
+        app.world_mut().resource_mut::<ActiveBeatmap>().0 = Some(Beatmap {
+            name: "late_arrival".to_string(),
+            bpm: 120.0, // 0.5s per beat
+            offset_secs: 0.0,
+            notes: vec![
+                BeatNote { beat: 0.0, lane: 0 }, // 0.0s (past -> Skipped)
+                BeatNote { beat: 2.0, lane: 1 }, // 1.0s (past -> Skipped)
+                BeatNote { beat: 5.0, lane: 2 }, // 2.5s (future -> Pending)
+            ],
+        });
+        app.update();
+
+        let enc = app
+            .world()
+            .resource::<rhythm::RhythmCombatState>()
+            .active
+            .as_ref()
+            .unwrap();
+        assert!(!enc.using_fallback_chart);
+        assert_eq!(enc.beatmap.name, "late_arrival");
+        assert_eq!(enc.note_states[0], rhythm::NoteState::Skipped);
+        assert_eq!(enc.note_states[1], rhythm::NoteState::Skipped);
+        assert_eq!(enc.note_states[2], rhythm::NoteState::Pending);
+        assert_eq!(enc.misses, 0, "already-past notes must be Skipped, not Missed");
+    }
+
+    #[test]
+    fn surplus_candy_and_bitter_tea_fallback_chain() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(GameMode::Full)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(16),
+            ))
+            .add_plugins((SharedCorePlugin, GameplayEconomyPlugin));
+
+        // Start encounter and damage shield so we can verify snack shield restore.
+        app.world_mut()
+            .write_message(rhythm::StartEncounterRequest {
+                alien_index: 0,
+                demo_auto_play: false,
+            });
+        app.update();
+        app.world_mut()
+            .resource_mut::<rhythm::RhythmCombatState>()
+            .active
+            .as_mut()
+            .unwrap()
+            .player_shield = 40.0;
+
+        // Spike sugar high first so Bitter Tea relief is clearly observable.
+        app.world_mut().resource_mut::<BloodSugarLevel>().0 = 0.70;
+        app.world_mut()
+            .write_message(market::MarketOrderEvent::ConsumeSurplusCandy);
+        app.update();
+        app.update();
+
+        let shield = app
+            .world()
+            .resource::<rhythm::RhythmCombatState>()
+            .active
+            .as_ref()
+            .unwrap()
+            .player_shield;
+        assert!((shield - 65.0).abs() < 1e-3, "expected +25 shield, got {shield}");
+        assert!(app.world().resource::<BloodSugarLevel>().0 > 0.80);
+
+        // Give 1 INSL share so we can test: 2 doses -> 1 INSL share -> emergency cash.
+        let insl_idx = market::CommodityId::Insl.index();
+        app.world_mut().resource_mut::<market::CandyMarket>().buy(insl_idx, 1).unwrap();
+        let start_doses = app.world().resource::<diabetes::DiabetesState>().bitter_tea_doses;
+        assert_eq!(start_doses, 2);
+
+        // 1st & 2nd tea consume Bitter Tea doses.
+        for expected_left in [1, 0] {
+            app.world_mut().resource_mut::<BloodSugarLevel>().0 = 0.70;
+            app.world_mut()
+                .write_message(market::MarketOrderEvent::RedeemBitterTea);
+            app.update();
+            app.update();
+            assert_eq!(
+                app.world().resource::<diabetes::DiabetesState>().bitter_tea_doses,
+                expected_left
+            );
+            assert!(app.world().resource::<BloodSugarLevel>().0 < 0.50);
+        }
+
+        // 3rd tea consumes the INSL share.
+        app.world_mut().resource_mut::<BloodSugarLevel>().0 = 0.70;
+        app.world_mut()
+            .write_message(market::MarketOrderEvent::RedeemBitterTea);
+        app.update();
+        app.update();
+        assert_eq!(
+            app.world().resource::<market::CandyMarket>().holdings[insl_idx],
+            0
+        );
+        assert!(app.world().resource::<BloodSugarLevel>().0 < 0.50);
+
+        // 4th tea falls back to emergency cash purchase.
+        let cash_before = app.world().resource::<market::CandyMarket>().cash;
+        let insl_price = app.world().resource::<market::CandyMarket>().commodities[insl_idx].price;
+        app.world_mut().resource_mut::<BloodSugarLevel>().0 = 0.70;
+        app.world_mut()
+            .write_message(market::MarketOrderEvent::RedeemBitterTea);
+        app.update();
+        app.update();
+        let cash_after = app.world().resource::<market::CandyMarket>().cash;
+        assert!(
+            (cash_after - (cash_before - insl_price)).abs() < 1e-2,
+            "expected emergency INSL purchase of {insl_price}, cash {cash_before} -> {cash_after}"
+        );
+        assert!(app.world().resource::<BloodSugarLevel>().0 < 0.50);
+    }
+
+    #[test]
+    fn dialogue_active_pauses_market_rhythm_and_blood_sugar() {
+        use shared_core::DialogueActive;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(GameMode::Full)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(100),
+            ))
+            .add_plugins((SharedCorePlugin, GameplayEconomyPlugin));
+
+        app.world_mut()
+            .write_message(rhythm::StartEncounterRequest {
+                alien_index: 0,
+                demo_auto_play: false,
+            });
+        app.update();
+
+        app.world_mut().resource_mut::<DialogueActive>().0 = true;
+        let ticks_before = app.world().resource::<market::CandyMarket>().tick_count;
+        let sugar_before = app.world().resource::<BloodSugarLevel>().0;
+        let clock_before = app
+            .world()
+            .resource::<rhythm::RhythmCombatState>()
+            .active
+            .as_ref()
+            .unwrap()
+            .local_clock_secs;
+
+        app.world_mut().write_message(diabetes::SugarSpikeEvent {
+            amount: 0.40,
+            cause: "Paused cutscene spike".to_string(),
+        });
+        for _ in 0..20 {
+            app.update();
+        }
+
+        assert_eq!(
+            app.world().resource::<market::CandyMarket>().tick_count,
+            ticks_before,
+            "market ticks should pause while DialogueActive"
+        );
+        assert!(
+            (app.world().resource::<BloodSugarLevel>().0 - sugar_before).abs() < 1e-5,
+            "blood sugar spikes should pause while DialogueActive"
+        );
+        let enc = app
+            .world()
+            .resource::<rhythm::RhythmCombatState>()
+            .active
+            .as_ref()
+            .unwrap();
+        assert!(
+            (enc.local_clock_secs - clock_before).abs() < 1e-5,
+            "rhythm clock should pause while DialogueActive"
+        );
+        assert_eq!(enc.misses, 0);
+    }
+
+    #[test]
+    fn exit_demo_requested_resets_market_diabetes_and_combat() {
+        use shared_core::demo::ExitDemoRequested;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(GameMode::Demo)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(50),
+            ))
+            .add_plugins((SharedCorePlugin, DemoDirectorPlugin, GameplayEconomyPlugin));
+
+        // Advance into rhythm encounter & dirty market/sugar state.
+        app.world_mut()
+            .write_message(rhythm::StartEncounterRequest {
+                alien_index: 0,
+                demo_auto_play: false,
+            });
+        app.world_mut().resource_mut::<BloodSugarLevel>().0 = 0.85;
+        app.world_mut().resource_mut::<market::CandyMarket>().terminal_open = true;
+        app.world_mut().resource_mut::<market::CandyMarket>().cash = 123.0;
+        app.update();
+
+        // Simulate Escape leaving demo mode.
+        *app.world_mut().resource_mut::<GameMode>() = GameMode::Full;
+        app.world_mut().write_message(ExitDemoRequested);
+        app.update();
+
+        assert!(app.world().resource::<rhythm::RhythmCombatState>().active.is_none());
+        assert!(!app.world().resource::<market::CandyMarket>().terminal_open);
+        assert!((app.world().resource::<market::CandyMarket>().cash - market::STARTING_CASH).abs() < 1e-3);
+        assert!((app.world().resource::<BloodSugarLevel>().0 - diabetes::STARTING_SUGAR_LEVEL).abs() < 1e-4);
+        assert!(app.world().resource::<demo::GameplayDemoTracker>().last_moment.is_none());
+    }
+
+    #[test]
+    fn restart_run_requested_resets_all_gameplay_state_after_game_over() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(GameMode::Full)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(16),
+            ))
+            .add_plugins((SharedCorePlugin, GameplayEconomyPlugin));
+
+        app.world_mut()
+            .write_message(rhythm::StartEncounterRequest {
+                alien_index: 1,
+                demo_auto_play: false,
+            });
+        app.world_mut().resource_mut::<market::CandyMarket>().cash = 42.0;
+        app.world_mut().resource_mut::<rhythm::RhythmCombatState>().weapon_tier = 3;
+        app.world_mut().resource_mut::<rhythm::RhythmCombatState>().encounters_won = 2;
+        app.world_mut().write_message(diabetes::SugarSpikeEvent {
+            amount: 1.5,
+            cause: "Test diabetic crisis".to_string(),
+        });
+        app.update();
+        app.update();
+        assert!(app.world().resource::<diabetes::DiabetesState>().is_game_over());
+
+        // Reset via RestartRunRequested (same path as pressing [R] on Game Over).
+        let mut sugar = app.world_mut().resource_mut::<BloodSugarLevel>();
+        let mut d_state = diabetes::DiabetesState::default();
+        d_state.reset(&mut sugar);
+        drop(sugar);
+        app.world_mut().insert_resource(d_state);
+        app.world_mut().write_message(diabetes::RestartRunRequested);
+        app.update();
+
+        assert!(!app.world().resource::<diabetes::DiabetesState>().is_game_over());
+        assert!((app.world().resource::<BloodSugarLevel>().0 - diabetes::STARTING_SUGAR_LEVEL).abs() < 1e-4);
+        assert!((app.world().resource::<market::CandyMarket>().cash - market::STARTING_CASH).abs() < 1e-3);
+        let combat = app.world().resource::<rhythm::RhythmCombatState>();
+        assert!(combat.active.is_none());
+        assert_eq!(combat.weapon_tier, 1);
+        assert_eq!(combat.encounters_won, 0);
     }
 }

@@ -6,7 +6,7 @@
 
 use bevy::prelude::*;
 use shared_core::{
-    config::DEMO_SEED, BloodSugarLevel, DemoClock, DemoMoment, ExitDemoRequested, GameMode,
+    config::DEMO_SEED, demo::ExitDemoRequested, BloodSugarLevel, DemoClock, DemoMoment, GameMode,
     NarrativeCue,
 };
 
@@ -24,6 +24,9 @@ pub struct GameplayDemoPlugin;
 
 impl Plugin for GameplayDemoPlugin {
     fn build(&self, app: &mut App) {
+        if !app.world().contains_resource::<Messages<ExitDemoRequested>>() {
+            app.add_message::<ExitDemoRequested>();
+        }
         app.init_resource::<GameplayDemoTracker>().add_systems(
             Update,
             (
@@ -96,7 +99,7 @@ fn sync_demo_moment_system(
                 // The narrative director already plays the sting on this transition.
                 market.trigger_demo_crash();
                 spikes.write(SugarSpikeEvent {
-                    amount: 0.42,
+                    amount: 0.46,
                     cause: "Candy market panic + frosting fallout".to_string(),
                 });
             }
